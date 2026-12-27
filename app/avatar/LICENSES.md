@@ -8,6 +8,7 @@
 | עור בהיר | onlytheghosts | [Skins 01](https://static.makehumancommunity.org/assets/assetpacks/skins01.html) | CC0 |
 | נעליים וגרביים (TennisShoes) | punkduck | [Shoes 02](https://static.makehumancommunity.org/assets/assetpacks/shoes02.html) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | שיער, סרט ראש, גופייה וטייץ | LiftN | `tools/avatar/build.py` | שלנו, על בסיס הגוף |
-| תצוגה תלת-ממדית | three.js authors | [three.js](https://github.com/mrdoob/three.js) | MIT |
+| תצוגה תלת-ממדית | three.js authors | [three.js](https://github.com/mrdoob/three.js) | MIT, הנוסח ב-`app/vendor/three-LICENSE.txt` |
+| פתיחת הדחיסה | Arseny Kapoulkine | [meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT, באותו קובץ |
 
 **שינויים בנעליים:** הסרנו את הסימנים והכיתוב, שינינו צבעים, הוספנו פס טורקיז וקיצרנו את הגרב.

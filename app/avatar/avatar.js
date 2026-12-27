@@ -1,14 +1,68 @@
 // הדמות: טעינה, חומרים, ושינוי מבנה הגוף. בלי נתוני משתמש ובלי רשת מעבר לקבצים שכאן.
-import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import * as THREE from "../vendor/three.js";
+import { SIZES } from "./model/files.js";
 
-const tex = (loader, url, color = true) => loader.loadAsync(url).then((t) => {
-  t.flipY = false;
-  t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  t.anisotropy = 8;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-});
+const STALL = 20000;                    // הורדה שלא התקדמה 20 שניות נחשבת תקועה
+
+// מורידה כל קובץ פעם אחת, ורק כשצריך אותו. קובץ שנכשל אפשר לבקש שוב.
+export class Files {
+  constructor(dir, onProgress = () => {}) { this.dir = dir; this.onProgress = onProgress; this.jobs = {}; this.got = {}; }
+
+  once(name, run) {
+    return this.jobs[name] ??= run().catch((e) => { delete this.jobs[name]; delete this.got[name]; throw e; });
+  }
+
+  async bytes(name) {
+    const stop = new AbortController(); let timer;
+    const alive = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), STALL); };
+    this.got[name] = 0; alive();
+    try {
+      const r = await fetch(this.dir + name, { signal: stop.signal });
+      if (!r.ok) throw new Error(`${name}: ${r.status}`);
+      const reader = r.body.getReader(), parts = [];
+      for (let x = await reader.read(); !x.done; x = await reader.read()) { parts.push(x.value); this.got[name] += x.value.length; alive(); this.report(); }
+      return new Blob(parts);
+    } finally { clearTimeout(timer); }
+  }
+
+  report() {
+    const names = Object.keys(this.got), sum = (f) => names.reduce((s, n) => s + f(n), 0);
+    this.onProgress(Math.min(1, sum((n) => this.got[n]) / sum((n) => SIZES[n])));
+  }
+
+  model(name) {
+    return this.once(name, async () => {
+      const data = await new Response((await this.bytes(name)).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+      return (await new THREE.GLTFLoader().setMeshoptDecoder(THREE.MeshoptDecoder).parseAsync(data, "")).scene;
+    });
+  }
+
+  texture(name, color = true) {
+    return this.once(name, async () => {
+      const image = await createImageBitmap(await this.bytes(name), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+      const t = new THREE.Texture(image);
+      t.flipY = false; t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true;
+      return t;
+    });
+  }
+
+  hair(kind) { return this.model(`hair_${kind}.glbz`); }
+
+  async skin(kind) {
+    const [body, face] = await Promise.all([this.texture(`skin_${kind}.webp`), this.texture(`face_${kind}.webp`)]);
+    return { kind, body, face };
+  }
+
+  // כמה דמויות מאותה הורדה. לכל אחת שלד וחומרים משלה.
+  async avatars(count, { skin, hair }) {
+    const names = ["face_h", "eye_brown", "brow", "lash", "shoes", "shoes_n"];
+    const [scene, tail, look, ...maps] = await Promise.all([this.model("body.glbz"), this.hair(hair), this.skin(skin),
+      ...names.map((n) => this.texture(n + ".webp", !["shoes_n", "face_h"].includes(n)))]);
+    const map = Object.fromEntries(names.map((n, i) => [n, maps[i]]));
+    return Array.from({ length: count }, () => { const a = new Avatar(scene, map); a.setSkin(look); a.setHair(hair, tail); return a; });
+  }
+}
 
 // כמה תוספות לאותו חומר
 const patch = (m, ...fns) => { m.onBeforeCompile = (s) => fns.forEach((f) => f(s)); m.customProgramCacheKey = () => fns.map((f) => f.key || f.name).join(); return m; };
@@ -147,34 +201,27 @@ const hairShader = (u, cap) => Object.assign((s) => {
     #define RE_Direct RE_Direct_Hair`);
 }, { key: cap ? "cap" : "tail" });
 
-export async function loadAvatar(dir) {
-  const tl = new THREE.TextureLoader();
-  const names = ["skin_light", "skin_dark", "face_light", "face_dark", "face_h", "eye_brown", "brow", "lash", "shoes", "shoes_n"];
-  const [gltf, ...maps] = await Promise.all([
-    new GLTFLoader().loadAsync(dir + "avatar.glb"),
-    ...names.map((n) => tex(tl, `${dir}${n}.webp`, !["shoes_n", "face_h"].includes(n))),
-  ]);
-  const map = Object.fromEntries(names.map((n, i) => [n, maps[i]]));
-  return new Avatar(gltf, map);
-}
-
 export class Avatar {
-  constructor(gltf, map) {
-    this.root = gltf.scene;
-    this.info = gltf.scene.userData;
+  constructor(scene, map) {
+    this.root = THREE.cloneSkinned(scene);
+    this.info = scene.userData;
     this.map = map;
     this.mesh = {};
     this.root.traverse((o) => { if (o.isSkinnedMesh) this.mesh[o.name] = o; });
     this.bones = Object.values(this.mesh)[0].skeleton.bones;
     this.bone = Object.fromEntries(this.bones.map((b) => [b.name, b]));
+    // שלד אחד לכל חלקי הדמות, ולא משותף עם הדמות השנייה
+    this.skeleton = new THREE.Skeleton(this.bones, this.bones.map(() => new THREE.Matrix4()));
+    for (const m of Object.values(this.mesh)) this.attach(m);
     this.rest = this.info.bones.map((n) => this.bone[n].getWorldPosition(new THREE.Vector3()));
     const U = (value) => ({ value }), C = (h) => U(new THREE.Color(h));
     this.skinU = { scatter: U(new THREE.Vector3()), tint: U(new THREE.Vector3()), sat: U(1), tone: U(0), turn: U(new THREE.Matrix3()), poreScale: U(900), poreAmount: U(.3), faceBump: U(1.6), faceMap: U(null), faceH: U(map.face_h), hairRoot: C(0x120b08) };
     this.hairU = { shine: C(0xffe2c4) };
     this.materials();
-    for (const m of Object.values(this.mesh)) { m.frustumCulled = false; m.castShadow = m.receiveShadow = true; }
-    this.setSkin("light"); this.setHair("ponytail"); this.setShape(.5, .5);
+    this.setShape(.5, .5);
   }
+
+  attach(m) { m.bind(this.skeleton, m.bindMatrix); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; }
 
   materials() {
     const P = (o) => new THREE.MeshPhysicalMaterial(o), { map, mesh } = this;
@@ -183,8 +230,8 @@ export class Avatar {
     const card = (m, o) => P({ map: m, side: THREE.DoubleSide, transparent: true, ...o });
     mesh.eyebrows.material = card(map.brow, { roughness: .8, depthWrite: false, color: 0x21130c });
     mesh.eyelashes.material = patch(card(map.lash, { roughness: .8, depthWrite: false, color: 0x120c0a }), lashShader);
-    const hair = (cap) => (o) => patch(P({ color: 0x1a110d, roughness: .75, specularIntensity: .12, side: THREE.DoubleSide, ...o }), hairShader(this.hairU, cap), occlusion);
-    this.layers(mesh.cap, hair(true)); this.layers(mesh.hair_ponytail, hair(false)); this.layers(mesh.hair_braid, hair(false));
+    this.hairMaterial = (cap) => (o) => patch(P({ color: 0x1a110d, roughness: .75, specularIntensity: .12, side: THREE.DoubleSide, ...o }), hairShader(this.hairU, cap), occlusion);
+    this.layers(mesh.cap, this.hairMaterial(true));
     const cloth = (c, r) => P({ color: c, roughness: r, sheen: .5, sheenRoughness: .5, sheenColor: 0x5a6a8c, side: THREE.DoubleSide });
     mesh.shorts.material = patch(cloth(0x1d2439, .74), clothShader(.42, 0x262b38), occlusion);
     mesh.top.material = patch(cloth(0x1d2439, .7), clothShader(.27, 0x343842, true), occlusion);
@@ -206,18 +253,24 @@ export class Avatar {
     m.userData.soft = soft;
   }
 
-  setSkin(k) {
-    const m = this.mesh.body.material, dark = k === "dark", u = this.skinU;
-    u.faceMap.value = this.map["face_" + k]; m.map = this.map["skin_" + k]; m.needsUpdate = true;
+  setSkin({ kind, body, face }) {
+    const m = this.mesh.body.material, dark = kind === "dark", u = this.skinU;
+    u.faceMap.value = face; m.map = body; m.needsUpdate = true;
     m.sheenColor.set(dark ? 0x9a7060 : 0xffc9b0); m.roughness = dark ? .56 : .5; u.faceBump.value = dark ? 1.1 : 1.6;
     u.scatter.value.set(...(dark ? [.16, .08, .05] : [.32, .13, .07]));
     u.tint.value.set(...(dark ? [.92, .96, 1.02] : [.93, .85, .81])); u.sat.value = dark ? .62 : .84;
     this.mesh.eyes.material.color.set(dark ? 0xd2c8c0 : 0xfaf5f1);
   }
 
-  setHair(k) {
-    const on = { hair_ponytail: k === "ponytail", hair_braid: k === "braid" };
-    for (const [n, v] of Object.entries(on)) { const m = this.mesh[n]; m.visible = m.userData.soft.visible = v; }
+  setHair(kind, scene) {
+    const name = "hair_" + kind;
+    if (!this.mesh[name]) {
+      let m; scene.traverse((o) => { if (o.isSkinnedMesh) m = o; });
+      m = this.mesh[name] = m.clone(); this.root.add(m); this.attach(m);
+      m.morphTargetInfluences = this.mesh.body.morphTargetInfluences.slice();
+      this.layers(m, this.hairMaterial(false));
+    }
+    for (const [n, m] of Object.entries(this.mesh)) if (n.startsWith("hair_")) m.visible = m.userData.soft.visible = n === name;
   }
 
   // muscle ו-fat בין 0 ל-1. height במטרים.
@@ -237,9 +290,7 @@ export class Avatar {
       const p = at[b.name], q = b.parent?.isBone ? at[b.parent.name] : new THREE.Vector3();
       b.position.copy(p).sub(q);
     }
-    this.bones.forEach((b, i) => {
-      for (const o of Object.values(this.mesh)) o.skeleton.boneInverses[i].makeTranslation(-at[b.name].x, -at[b.name].y, -at[b.name].z);
-    });
+    this.bones.forEach((b, i) => this.skeleton.boneInverses[i].makeTranslation(-at[b.name].x, -at[b.name].y, -at[b.name].z));
     const step = (x, p, q) => { const t = Math.min(1, Math.max(0, (x - p) / (q - p))); return t * t * (3 - 2 * t); };
     this.skinU.tone.value = step(muscle, .55, .88) * (1 - step(fat, .7, 1));
     this.mesh.body.onBeforeRender = () => this.skinU.turn.value.setFromMatrix4(this.root.matrixWorld);

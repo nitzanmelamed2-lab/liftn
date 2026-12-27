@@ -1,6 +1,6 @@
 // דחיסת הדמות לאתר: avatar.glb הופך לקובץ גוף ולקובץ לכל תסרוקת.
 // שימוש: node pack.mjs <תיקיית מקור> <תיקיית יעד>   (צריך את החבילה meshoptimizer)
-import { readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { MeshoptEncoder as E } from "meshoptimizer";
 
@@ -73,10 +73,16 @@ function pack(names, file, keepMorph) {
   let js = Buffer.from(JSON.stringify(J)); js = Buffer.concat([js, Buffer.alloc(-js.length & 3, 32)]);
   const h = Buffer.alloc(20); h.write("glTF"); h.writeUInt32LE(2, 4); h.writeUInt32LE(28 + js.length + size, 8); h.writeUInt32LE(js.length, 12); h.write("JSON", 16);
   const c = Buffer.alloc(8); c.writeUInt32LE(size, 0); c.write("BIN\0", 4);
-  const out = Buffer.concat([h, js, c, ...parts]); writeFileSync(`${dst}/${file}`, out);
+  const out = Buffer.concat([h, js, c, ...parts]); writeFileSync(`${dst}/${file}z`, gzipSync(out, { level: 9 }));   // glbz: הקובץ הדחוס עוד פעם ב-gzip, והדפדפן פותח אותו
   console.log(file, (out.length / 1e6).toFixed(2), "MB, gzip", (gzipSync(out, { level: 9 }).length / 1e6).toFixed(2), Object.entries(cost).map(([k, v]) => `${k}:${(v / 1e3).toFixed(0)}`).join(" "));
 }
 
 const all = G.meshes.map((m) => m.name), hair = all.filter((n) => n.startsWith("hair_"));
 pack(all.filter((n) => !hair.includes(n)), "body.glb", true);
 for (const h of hair) pack([h], h + ".glb", true);
+
+// המרקמים שהאתר טוען, וגודל כל קובץ בשביל פס ההתקדמות
+const maps = ["skin_light", "skin_dark", "face_light", "face_dark", "face_h", "eye_brown", "brow", "lash", "shoes", "shoes_n"].map((n) => n + ".webp");
+for (const f of maps) copyFileSync(`${src}/${f}`, `${dst}/${f}`);
+const sizes = Object.fromEntries(readdirSync(dst).filter((f) => /\.(glbz|webp)$/.test(f)).sort().map((f) => [f, statSync(`${dst}/${f}`).size]));
+writeFileSync(`${dst}/files.js`, `// נוצר ב-tools/avatar/pack.mjs. גודל כל קובץ בבייטים, בשביל פס ההתקדמות.\nexport const SIZES = ${JSON.stringify(sizes, null, 2)};\n`);

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>היום והמטרה | LiftN</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="page.css">
+  <link rel="modulepreload" href="avatar.js">
+  <link rel="modulepreload" href="../vendor/three.js">
+</head>
+<body>
+  <main class="wide">
+    <h1>היום והמטרה</h1>
+    <p class="note">דף בדיקה. המספרים הם דוגמה: לא להזין פרטים אמיתיים. שום דבר לא נשמר ולא נשלח.</p>
+    <noscript><p class="message">כדי לראות את הדמויות צריך להפעיל JavaScript בדפדפן.</p></noscript>
+
+    <div class="layout">
+      <section id="stage" aria-labelledby="stage-title">
+        <h2 id="stage-title" class="sr-only">הדמויות</h2>
+        <div class="names"><h3>היום</h3><h3>המטרה</h3></div>
+        <div id="view">
+          <canvas id="canvas" role="img" aria-label="שתי דמויות תלת-ממדיות: היום מימין, המטרה משמאל" aria-describedby="description" hidden></canvas>
+          <div id="loading">
+            <label for="progress">הדמויות נטענות…</label>
+            <progress id="progress" max="100" value="0"></progress>
+            <span id="percent" aria-hidden="true">0%</span>
+          </div>
+          <div id="failed" role="alert" hidden>
+            <p id="failed-text"></p>
+            <button id="retry" type="button">ניסיון נוסף</button>
+          </div>
+        </div>
+        <p class="always"><strong>המחשה בלבד, לא תחזית.</strong> הדמות היא קירוב, ולא יכולה להציג כל מבנה גוף.</p>
+        <div class="turn" role="group" aria-label="סיבוב שתי הדמויות יחד">
+          <button id="turn-right" type="button" class="secondary">ימינה</button>
+          <button id="turn-front" type="button" class="secondary">מלפנים</button>
+          <button id="turn-left" type="button" class="secondary">שמאלה</button>
+        </div>
+      </section>
+
+      <form id="controls">
+        <section>
+          <h2>לשתי הדמויות</h2>
+          <div class="field" data-name="height"></div>
+        </section>
+        <section>
+          <fieldset data-who="today">
+            <legend>היום</legend>
+            <div class="field" data-name="weight"></div>
+            <div class="field" data-name="fat"></div>
+            <div class="field" data-name="muscle"></div>
+            <p class="issue" id="today-issue" role="status"></p>
+          </fieldset>
+        </section>
+        <section>
+          <fieldset data-who="goal">
+            <legend>המטרה</legend>
+            <div class="field" data-name="weight"></div>
+            <div class="field" data-name="fat"></div>
+            <p class="hint" id="goal-fat-hint">המחוון מתחיל ב-21%, תחתית הטווח המקובל לנשים בגיל 20 עד 39 <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5349253/table/table001">במקור הזה</a>. הערך זמני, ועוד יאומת.</p>
+            <div class="field" data-name="muscle"></div>
+            <p class="issue" id="goal-issue" role="status"></p>
+          </fieldset>
+        </section>
+        <section>
+          <h2>מראה</h2>
+          <label for="hair">תסרוקת</label>
+          <select id="hair"><option value="ponytail">קוקו</option><option value="braid">צמה</option></select>
+          <label for="skin">גוון עור</label>
+          <select id="skin"><option value="light">בהיר</option><option value="dark">כהה</option></select>
+          <p id="look-status" role="status"></p>
+        </section>
+        <section>
+          <h2>תיאור הדמויות בטקסט</h2>
+          <div id="description"></div>
+        </section>
+      </form>
+    </div>
+    <nav class="links" aria-label="קישורים"><a href="../credits.html">מקורות ורישיונות</a> <a href="../">חזרה לדף הבדיקה</a></nav>
+  </main>
+  <script type="module" src="page.js"
+    onerror="document.getElementById('loading').hidden = true; document.getElementById('failed').hidden = false; document.getElementById('failed-text').textContent = 'הדף לא נטען. כדאי לבדוק את החיבור לאינטרנט ולרענן.'; document.getElementById('retry').onclick = () => location.reload()"></script>
+</body>
+</html>

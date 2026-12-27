@@ -26,7 +26,7 @@ CFG = dict(
         U + "eyebrows-left-inner-up": .12, U + "eyebrows-right-inner-up": .12,
         "eyebrows/eyebrows-angle-up": .45, "head/head-oval": .6, "ears/l-ear-scale-decr": .8, "ears/r-ear-scale-decr": .8,
         "ears/l-ear-wing-decr": .5, "ears/r-ear-wing-decr": .5,
-        "torso/measure-shoulder-dist-decr": .5, "arms/measure-upperarm-circ-decr": .35,
+        "torso/measure-shoulder-dist-decr": .5, "arms/measure-upperarm-circ-decr": .7,
         **{f"arms/{a}-upperarm-shoulder-muscle-decr": .3 for a in "lr"}, "neck/neck-scale-vert-incr": .08, "neck/neck-scale-horiz-decr": .35,
         "forehead/forehead-scale-vert-decr": .4, "head/head-age-decr": .2, "head/head-fat-incr": .1,
         "chin/chin-width-decr": .35, "chin/chin-bones-decr": .4, "chin/chin-height-decr": .15,
@@ -592,7 +592,18 @@ def volume(v):
     return float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum() / 6)
 
 
-extras = dict(targets=names, bones=bones,
+# BMI של כל שילוב שריר ושומן, לפי נפח הגוף בגובה 1.65 מ' ובצפיפות 1.03. כך המשקל שנבחר קובע את נפח הדמות
+def bmi_grid(n=11):
+    t = np.array([[f[0], f[i], f[i + 1]] for f, _ in base.faces["body"] for i in range(1, len(f) - 1)])
+    part = lambda x: [max(0, 1 - 2 * x), 1 - abs(2 * x - 1), max(0, 2 * x - 1)]
+    def one(m, f):
+        v = sum(part(m)[i] * part(f)[j] * corners[i, j] for i in range(3) for j in range(3))
+        q = np.einsum("ij,ij->i", v[t[:, 0]], np.cross(v[t[:, 1]], v[t[:, 2]])).sum() / 6
+        return round(float(q * 1.03 * (1.65 / (np.ptp(v[:13380, 1]) / 10)) ** 3 / 1.65 ** 2), 2)
+    return [[one(m, f) for f in np.linspace(0, 1, n)] for m in np.linspace(0, 1, n)]
+
+
+extras = dict(bmi=bmi_grid(), targets=names, bones=bones,
               joints=[np.round(p - jp[0], 5).ravel().tolist() for p in jp[1:]],
               height=[round(float(np.ptp(v[:13380, 1]) * SCALE), 4) for v in ALL],
               volume=[round(volume(v), 2) for v in ALL])
