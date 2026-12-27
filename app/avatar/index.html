@@ -22,6 +22,7 @@
         <div class="names"><h3>היום</h3><h3>המטרה</h3></div>
         <div id="view">
           <canvas id="canvas" role="img" aria-label="שתי דמויות תלת-ממדיות: היום מימין, המטרה משמאל" aria-describedby="description" hidden></canvas>
+          <span id="goal-held" aria-hidden="true" hidden>המטרה לא עודכנה</span>
           <div id="loading">
             <label for="progress">הדמויות נטענות…</label>
             <progress id="progress" max="100" value="0"></progress>
@@ -49,19 +50,19 @@
           <fieldset data-who="today">
             <legend>היום</legend>
             <div class="field" data-name="weight"></div>
+            <p class="issue" id="today-issue" role="status"></p>
             <div class="field" data-name="fat"></div>
             <div class="field" data-name="muscle"></div>
-            <p class="issue" id="today-issue" role="status"></p>
           </fieldset>
         </section>
         <section>
           <fieldset data-who="goal">
             <legend>המטרה</legend>
             <div class="field" data-name="weight"></div>
+            <p class="issue" id="goal-issue" role="status"></p>
             <div class="field" data-name="fat"></div>
             <p class="hint" id="goal-fat-hint">המחוון מתחיל ב-21%, תחתית הטווח המקובל לנשים בגיל 20 עד 39 <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5349253/table/table001">במקור הזה</a>. הערך זמני, ועוד יאומת.</p>
             <div class="field" data-name="muscle"></div>
-            <p class="issue" id="goal-issue" role="status"></p>
           </fieldset>
         </section>
         <section>

@@ -71,6 +71,7 @@ function update() {
     if ($(`${who}-issue`).textContent !== text) $(`${who}-issue`).textContent = text;   // רק שינוי מוקרא
     if (who === "today" || !now[who]) shown[who] = values(who);
   }
+  $("goal-held").hidden = !now.goal;
   const both = document.createElement("p");
   both.textContent = `שתי הדמויות הן אותה אישה, בעמידה ישרה ורגועה, עם חיוך קל. שיער חום ב${NAMES[look.hair]}, סרט ראש שחור, גוון עור ${NAMES[look.skin]}, גופיית ספורט וטייץ קצר בכחול כהה ונעלי ספורט בהירות.`;
   $("description").replaceChildren(both, describe("today"), describe("goal"));
