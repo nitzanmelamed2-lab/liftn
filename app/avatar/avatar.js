@@ -152,6 +152,11 @@ const FOLDS = `
       h+=exp(-pow((p.y-.108)/.022,2.))*crease(p.y*50.+w*2.2+s*5.)*.55;                  // מתחת לחגורה
       h+=exp(-pow((p.y+.155)/.03,2.))*crease(p.y*46.+w*2.4)*.35; }                      // מעל הברך
     return h; }`;
+// בגוף גדול או שרירי העור נוגע בבד מבפנים. במקומות שרחוקים מהידיים הבד מצויר כ-2 ס"מ קרוב יותר, כדי שעור לא יבצבץ
+const closer = (where) => Object.assign((s) => { s.vertexShader = s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+  { vec3 p=position; vec4 near=projectionMatrix*(mvPosition+vec4(0.,0.,.02*${where},0.)); gl_Position.z=near.z/near.w*gl_Position.w; }`); }, { key: where });
+const WAISTBAND = "smoothstep(.07,.11,p.y)*smoothstep(0.,.03,p.z)*(1.-smoothstep(.12,.15,abs(p.x)))", STRAPS = "smoothstep(.41,.45,p.y)";
+
 const clothShader = (band, second, panels, baseY = .3) => Object.assign((s) => {
   s.uniforms.band = { value: band }; s.uniforms.second = { value: new THREE.Color(second) };
   vert(s, `attribute float _hem; varying float vHem; varying vec3 vP; ${panels ? "attribute float _panel;" : ""} varying float vPanel;`,
@@ -218,7 +223,7 @@ export class Avatar {
     this.skinU = { scatter: U(new THREE.Vector3()), tint: U(new THREE.Vector3()), sat: U(1), tone: U(0), turn: U(new THREE.Matrix3()), poreScale: U(900), poreAmount: U(.3), faceBump: U(1.6), faceMap: U(null), faceH: U(map.face_h), hairRoot: C(0x120b08) };
     this.hairU = { shine: C(0xffe2c4) };
     this.materials();
-    this.setShape(.5, .5);
+    this.setShape({ muscle: .5, fat: .5 });
   }
 
   attach(m) { m.bind(this.skeleton, m.bindMatrix); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; }
@@ -233,8 +238,8 @@ export class Avatar {
     this.hairMaterial = (cap) => (o) => patch(P({ color: 0x1a110d, roughness: .75, specularIntensity: .12, side: THREE.DoubleSide, ...o }), hairShader(this.hairU, cap), occlusion);
     this.layers(mesh.cap, this.hairMaterial(true));
     const cloth = (c, r) => P({ color: c, roughness: r, sheen: .5, sheenRoughness: .5, sheenColor: 0x5a6a8c, side: THREE.DoubleSide });
-    mesh.shorts.material = patch(cloth(0x1d2439, .74), clothShader(.42, 0x262b38), occlusion);
-    mesh.top.material = patch(cloth(0x1d2439, .7), clothShader(.27, 0x343842, true), occlusion);
+    mesh.shorts.material = patch(cloth(0x1d2439, .74), clothShader(.42, 0x262b38), occlusion, closer(WAISTBAND));
+    mesh.top.material = patch(cloth(0x1d2439, .7), clothShader(.27, 0x343842, true), occlusion, closer(STRAPS));
     const knit = (s) => { vert(s, "varying vec3 vP;", "vP=position;"); frag(s, "#include <common>", "varying vec3 vP;");
       frag(s, "#include <normal_fragment_maps>", "{ vec3 q=vP*1100.; float f=1.-smoothstep(.15,.6,length(fwidth(q))); normal=normalize(normal+f*.22*vec3(sin(q.x+q.z),sin(q.y),0.)); }"); };
     mesh.headband.material = patch(P({ color: 0x15171d, roughness: .85, sheen: .4, sheenRoughness: .5, sheenColor: 0x555a66, side: THREE.DoubleSide }), knit, occlusion);
@@ -273,11 +278,17 @@ export class Avatar {
     for (const [n, m] of Object.entries(this.mesh)) if (n.startsWith("hair_")) m.visible = m.userData.soft.visible = n === name;
   }
 
-  // muscle ו-fat בין 0 ל-1. height במטרים.
-  setShape(muscle, fat, height = 1.65) {
+  // muscle ו-fat מתוך shapeFor: 0 עד 1 הוא הטווח של MakeHuman. מתחת ל-0.15 הגוף נעשה רך יותר, ומעל 1 ממשיכים באותו כיוון.
+  // tone: הגדרת בטן, 0 עד 1. height במטרים.
+  setShape({ muscle, fat, tone = 0 }, height = 1.65) {
     const cell = (x) => { const w = [0, 0, 0], i = x < .5 ? 0 : 1, f = x * 2 - i; w[i] = 1 - f; w[i + 1] = f; return w; };
-    const m = cell(muscle), f = cell(fat), w = {};
+    // גוף גדול, מעל own: גוף רך ממשיך בשינוי שבין m0w1 ל-m0w2, וגוף שרירי הולך לכיוון big. אותו חישוב כמו ב-build.py
+    const strong = Math.min(1, Math.max(0, (muscle - .15) / .7)), own = Math.min(fat, 1 - .3 * strong), more = fat - own;
+    const m = cell(Math.max(0, muscle)), f = cell(own), w = {}, mild = Math.max(0, .15 - muscle) / .6;
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) w[`m${i}w${j}`] = m[i] * f[j];
+    w.m0w2 += more * (1 - strong); w.m0w1 -= more * (1 - strong);
+    w.mild = mild; w.m0w1 -= mild;      // יותר שומן באותו משקל
+    w.big = more * strong; w.m2w1 -= .6 * more * strong; w.m2w2 -= .4 * more * strong;
     const { targets, joints, height: H } = this.info;
     const infl = targets.map((t) => w[t] || 0);
     for (const o of Object.values(this.mesh)) infl.forEach((x, i) => { o.morphTargetInfluences[i] = x; });
@@ -291,8 +302,7 @@ export class Avatar {
       b.position.copy(p).sub(q);
     }
     this.bones.forEach((b, i) => this.skeleton.boneInverses[i].makeTranslation(-at[b.name].x, -at[b.name].y, -at[b.name].z));
-    const step = (x, p, q) => { const t = Math.min(1, Math.max(0, (x - p) / (q - p))); return t * t * (3 - 2 * t); };
-    this.skinU.tone.value = step(muscle, .55, .88) * (1 - step(fat, .7, 1));
+    this.skinU.tone.value = tone;
     this.mesh.body.onBeforeRender = () => this.skinU.turn.value.setFromMatrix4(this.root.matrixWorld);
     const h = H[0] + infl.reduce((s, x, i) => s + x * (H[i + 1] - H[0]), 0);
     this.root.scale.setScalar(height / h);
