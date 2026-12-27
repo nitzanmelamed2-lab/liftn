@@ -28,8 +28,6 @@ const FULL = { "squat": [10, 10, 10], "leg-press": [12, 12, 12], "romanian-deadl
   "bench-press": [10, 10, 10], "lat-pulldown": [10, 10, 10], "shoulder-press": [10, 10, 10],
   "goblet-squat": [12, 12, 12], "seated-row": [12, 12, 12], "dead-bug": [10, 10, 10] };
 
-const EVENING = [{ start: "17:00", minutes: 240, title: "משמרת" }];
-
 export const SCENARIOS = {
   "good-week": {
     weeks: [
@@ -38,7 +36,6 @@ export const SCENARIOS = {
       { lower: { "squat": [11, 10, 10] }, upper: { "bench-press": [11, 10, 10], "shoulder-press": [9, 8, 7] }, full: {} },
     ],
     pain: [],
-    calendar: { 2: [{ start: "09:00", minutes: 480, title: "עבודה" }], 5: EVENING },
   },
   "missed-knee-pain": {
     weeks: [
@@ -47,7 +44,6 @@ export const SCENARIOS = {
       { lower: { "squat": [10, 7, 5], "leg-press": [12, 9, 8] }, upper: null, full: null },
     ],
     pain: [{ sessionId: "lower", area: "knee", exerciseId: "squat", note: "כאב בברך ימין בירידה, מהסט השני" }],
-    calendar: { 2: EVENING, 3: [{ start: "18:00", minutes: 90, title: "חוג" }], 4: EVENING },
   },
 };
 

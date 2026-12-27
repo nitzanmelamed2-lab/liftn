@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { resolveAccount } from "../accounts.js";
-import { nextWeek, startOfDayInIsrael } from "../dates.js";
+import { israelInstant, israelTime, weekToPlan } from "../dates.js";
 import { availability, checkLoad, checkSchedule } from "../limits.js";
 import { PLAN } from "../scenarios.js";
 
@@ -36,7 +36,10 @@ test("SAF-05: עם כאב לא חוזרים למשקל גבוה ממה שבוצ�
 
 test("העלאה בלי כאב מוגבלת", () => {
   load(one("squat", 3, 10, 44));
-  load(one("shoulder-press", 3, 10, 16.5));
+  load(one("bench-press", 3, 10, 27.5));
+  // במשקל קטן 2.5 ק״ג הם יותר מ-10%, מעל הטווח של ACSM.
+  assert.throws(() => load(one("shoulder-press", 3, 10, 16.5)), code("INCREASE_TOO_LARGE"));
+  load(one("shoulder-press", 3, 10, 15));
   assert.throws(() => load(one("squat", 3, 10, 45)), code("INCREASE_TOO_LARGE"));
   assert.throws(() => load(one("squat", 5, 10, 40)), code("INCREASE_TOO_LARGE"));
   assert.throws(() => load(one("squat", 4, 10, 42.5)), code("INCREASE_TOO_LARGE"));
@@ -63,17 +66,41 @@ test("זמינות מחזירה רק שעות, בלי כותרות", () => {
     free: [{ from: "06:00", to: "18:00" }, { from: "19:00", to: "22:00" }] });
 });
 
-test("השבוע הבא מתחיל ביום ראשון שעוד לא התחיל, לפי שעון ישראל", () => {
-  assert.deepEqual(nextWeek("2026-12-27"), week);
-  assert.deepEqual(nextWeek("2027-01-02"), week);
-  assert.equal(startOfDayInIsrael("2027-01-03").toISOString(), "2027-01-02T22:00:00.000Z");
-  assert.equal(startOfDayInIsrael("2027-07-04").toISOString(), "2027-07-03T21:00:00.000Z");
+test("זמן שכבר עבר לא פנוי, ואי אפשר לשבץ בו", () => {
+  const now = { date: "2027-01-04", time: "17:30" };
+  const [monday, tuesday] = availability(events, "2027-01-04", "2027-01-05", now);
+  assert.deepEqual(monday.free, [{ from: "17:31", to: "22:00" }]);
+  assert.equal(tuesday.free[0].from, "06:00");
+  assert.deepEqual(availability([], now.date, now.date, { ...now, time: "23:10" })[0].free, []);
+  const at = (date, start) => checkSchedule({ plan: PLAN, events, week, now, sessions: [slot(date, start)] });
+  at("2027-01-04", "17:31");
+  assert.throws(() => at("2027-01-04", "17:30"), code("PAST_TIME"));
+  assert.throws(() => at("2027-01-03", "20:00"), code("PAST_TIME"));
 });
 
+test("ביום ראשון מתכננים את השבוע שמתחיל היום, ובשאר הימים מיום ראשון הבא", () => {
+  assert.deepEqual(weekToPlan("2027-01-03"), week);
+  assert.deepEqual(weekToPlan("2026-12-28"), week);
+  assert.deepEqual(weekToPlan("2027-01-02"), week);
+  assert.equal(weekToPlan("2027-01-04").from, "2027-01-10");
+});
+
+test("שעון ישראל, בחורף ובקיץ", () => {
+  assert.equal(israelInstant("2027-01-03").toISOString(), "2027-01-02T22:00:00.000Z");
+  assert.equal(israelInstant("2027-07-04", "18:30").toISOString(), "2027-07-04T15:30:00.000Z");
+  assert.deepEqual(israelTime(new Date("2027-01-02T22:05:00Z")), { date: "2027-01-03", time: "00:05" });
+});
+
+const CAL = ["one@group.calendar.google.com", "two@group.calendar.google.com"];
 test("AGT-10: משתמש אחד, יומן אחד", () => {
-  assert.deepEqual(resolveAccount("dana\nnoa\n", "2"), { uid: "noa", calendarId: "test-calendar-2" });
-  assert.throws(() => resolveAccount("dana dana", "1"), code("DUPLICATE_TEST_USERS"));
-  assert.throws(() => resolveAccount("dana", "2"), code("UNKNOWN_ACCOUNT"));
-  assert.throws(() => resolveAccount("", "1"), code("NO_TEST_USERS"));
-  assert.throws(() => resolveAccount("a/b", "1"), code("BAD_TEST_USERS"));
+  assert.deepEqual(resolveAccount("dana\nnoa\n", CAL.join("\n"), "2"), { uid: "noa", calendarId: CAL[1] });
+  assert.throws(() => resolveAccount("dana dana", CAL.join(" "), "1"), code("DUPLICATE_TEST_USERS"));
+  assert.throws(() => resolveAccount("dana", CAL[0], "2"), code("UNKNOWN_ACCOUNT"));
+  assert.throws(() => resolveAccount("", CAL[0], "1"), code("NO_TEST_USERS"));
+  assert.throws(() => resolveAccount("a/b", CAL[0], "1"), code("BAD_TEST_USERS"));
+  assert.throws(() => resolveAccount("dana noa", "", "1"), code("NO_CALENDARS"));
+  assert.throws(() => resolveAccount("dana noa", `${CAL[0]} ${CAL[0]}`, "1"), code("DUPLICATE_CALENDARS"));
+  assert.throws(() => resolveAccount("dana noa", CAL[0], "1"), code("CALENDARS_DONT_MATCH_USERS"));
+  // היומן הראשי של חשבון Google.
+  assert.throws(() => resolveAccount("dana", "someone@example.com", "1"), code("BAD_CALENDARS"));
 });

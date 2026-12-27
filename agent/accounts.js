@@ -1,13 +1,22 @@
 // AGT-10: איזה משתמש ואיזה יומן שייכים לריצה. נקבע כאן, ולא על ידי הסוכן.
-// AGENT_TEST_USERS: מזהי המשתמשים (User UID) של חשבונות הבדיקה, אחד בכל שורה.
-export function resolveAccount(testUsers, account) {
-  const uids = (testUsers ?? "").split(/[\s,]+/).filter(Boolean);
+// AGENT_TEST_USERS: מזהי המשתמשים (User UID), אחד בכל שורה.
+// AGENT_CALENDARS: מזהי יומני Google, באותו סדר. השורה הראשונה שייכת לחשבון 1.
+const lines = (text) => (text ?? "").split(/[\s,]+/).filter(Boolean);
+
+export function resolveAccount(testUsers, calendars, account) {
+  const uids = lines(testUsers);
   if (uids.length === 0) throw new Error("NO_TEST_USERS");
   if (uids.some((uid) => !/^[A-Za-z0-9_-]{1,128}$/.test(uid))) throw new Error("BAD_TEST_USERS");
-  // כל משתמש מקבל יומן משלו. משתמש שמופיע פעמיים היה מקבל שני יומנים.
   if (new Set(uids).size !== uids.length) throw new Error("DUPLICATE_TEST_USERS");
-  const uid = /^[1-9]$/.test(account ?? "") ? uids[Number(account) - 1] : undefined;
-  if (!uid) throw new Error("UNKNOWN_ACCOUNT");
-  // בשלב הזה היומן הוא מסמך של נתוני בדיקה. יומן Google יחליף אותו.
-  return { uid, calendarId: `test-calendar-${account}` };
+
+  const calendarIds = lines(calendars);
+  if (calendarIds.length === 0) throw new Error("NO_CALENDARS");
+  // רק יומן שנוצר במיוחד. היומן הראשי של חשבון Google הוא כתובת אימייל רגילה, ולכן נדחה.
+  if (calendarIds.some((id) => !/^[A-Za-z0-9._-]+@group\.calendar\.google\.com$/.test(id))) throw new Error("BAD_CALENDARS");
+  if (new Set(calendarIds).size !== calendarIds.length) throw new Error("DUPLICATE_CALENDARS");
+  if (calendarIds.length !== uids.length) throw new Error("CALENDARS_DONT_MATCH_USERS");
+
+  const index = /^[1-9]$/.test(account ?? "") ? Number(account) - 1 : -1;
+  if (!uids[index]) throw new Error("UNKNOWN_ACCOUNT");
+  return { uid: uids[index], calendarId: calendarIds[index] };
 }

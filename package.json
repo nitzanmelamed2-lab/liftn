@@ -4,6 +4,7 @@
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
+    "test:app": "node --test tests/bidi.test.js",
     "test:rules": "firebase emulators:exec --only firestore --project demo-liftn \"node --test tests/firestore.rules.test.js\"",
     "test:agent": "firebase emulators:exec --only firestore --project demo-liftn \"node --test agent/test/*.test.js\""
   },

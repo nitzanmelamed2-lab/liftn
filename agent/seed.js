@@ -1,8 +1,8 @@
-// טוען מצב בדיקה סינתטי לחשבון בדיקה אחד, במקום הנתונים הקודמים שלו.
-import { addDays, nextWeek, weekday } from "./dates.js";
+// טוען מצב בדיקה סינתטי לחשבון בדיקה אחד, במקום הנתונים הקודמים שלו. ביומן Google לא נוגעים.
+import { addDays, weekday } from "./dates.js";
 import { MEMORY, PLAN, SCENARIOS, setsFor } from "./scenarios.js";
 
-export async function seedScenario({ db, uid, calendarId, today }, scenarioName) {
+export async function seedScenario({ db, uid, today }, scenarioName) {
   const scenario = SCENARIOS[scenarioName];
   const root = db.collection("users").doc(uid);
   const batch = db.batch();
@@ -37,10 +37,5 @@ export async function seedScenario({ db, uid, calendarId, today }, scenarioName)
     }
   });
 
-  const { from } = nextWeek(today);
-  batch.set(db.collection("testCalendars").doc(calendarId), {
-    events: Object.entries(scenario.calendar).flatMap(([day, events]) =>
-      events.map((e) => ({ ...e, date: addDays(from, Number(day)) }))),
-  });
   await batch.commit();
 }

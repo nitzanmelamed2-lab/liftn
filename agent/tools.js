@@ -2,7 +2,8 @@
 import { randomUUID } from "node:crypto";
 import { FieldValue, Timestamp } from "@google-cloud/firestore";
 import { z } from "zod";
-import { addDays, daysBetween, isDate, startOfDayInIsrael } from "./dates.js";
+import { busyEvents, writeWeek } from "./calendar.js";
+import { addDays, daysBetween, isDate, israelInstant, israelTime } from "./dates.js";
 import {
   availability, checkLoad, checkSchedule, DAY_END, DAY_START, PAIN_WINDOW_DAYS, painIn, ToolError,
 } from "./limits.js";
@@ -29,17 +30,60 @@ async function loadPlan(ctx) {
 }
 const loadWorkouts = async (ctx, from) =>
   list(await user(ctx).collection("workouts").where("date", ">=", from).orderBy("date").get());
-const loadEvents = async ({ db, calendarId }) => {
-  const calendar = (await db.collection("testCalendars").doc(calendarId).get()).data();
-  if (!calendar) throw new ToolError("CALENDAR_UNAVAILABLE", "היומן לא זמין.");
-  return calendar.events;
-};
+const loadEvents = ({ calendarId, week }, from = week.from, to = week.to) =>
+  busyEvents(calendarId, from, to, week.from);
+const nowOf = (ctx) => ctx.clock?.() ?? new Date(); // clock: רק לבדיקות
 const painWindow = (ctx, workouts) =>
   workouts.filter((w) => daysBetween(w.date, ctx.today) <= PAIN_WINDOW_DAYS);
 
-// בכל ריצה תוצר אחד: הצעה או שאלה.
+// בכל ריצה תוצר אחד: הצעה, שאלה או ביצוע.
 function takeOutput(ctx) {
-  if (ctx.output) throw new ToolError("ALREADY_ANSWERED", "כבר נשמרה הצעה או שאלה בריצה הזאת.");
+  if (ctx.output) throw new ToolError("ALREADY_ANSWERED", "כבר נשמר תוצר אחד בריצה הזאת.");
+}
+
+const proposalRef = (ctx, id) => user(ctx).collection("proposals").doc(id);
+const isLapsed = (proposal, now) => proposal.expiresAt.toMillis() <= now.getTime();
+
+// הצעה תקפה עד תחילת האימון הראשון שבה. בשבוע מנוחה: עד סוף היום הראשון שעוד אפשר לתכנן.
+function expiryOf(ctx, sessions) {
+  const [first] = sessions;
+  if (first) return israelInstant(first.date, first.start);
+  const today = israelTime(nowOf(ctx)).date;
+  return israelInstant(addDays(today > ctx.week.from ? today : ctx.week.from, 1));
+}
+
+// משנה הצעה רק אם היא עדיין מאושרת ברגע השינוי.
+const updateApproved = (ctx, id, change) => ctx.db.runTransaction(async (tx) => {
+  const current = (await tx.get(proposalRef(ctx, id))).data();
+  if (current?.status !== "approved") throw new ToolError("NOT_APPROVED", "המשתמש לא אישר את ההצעה.");
+  tx.update(proposalRef(ctx, id), change);
+});
+
+// למה אי אפשר לבצע עכשיו הצעה מאושרת. בודקים שוב זמן פנוי, וגם כאב שדווח אחרי האישור.
+async function blockerOf(ctx, { weekFrom, weekTo, after: sessions }) {
+  const week = { from: weekFrom, to: weekTo };
+  const [plan, workouts, events] = await Promise.all([
+    loadPlan(ctx), loadWorkouts(ctx, addDays(ctx.today, -56)), loadEvents({ ...ctx, week }),
+  ]);
+  try {
+    checkSchedule({ plan, events, week, sessions, now: israelTime(nowOf(ctx)) });
+    checkLoad({ plan, workouts, painWorkouts: painWindow(ctx, workouts), sessions });
+    return null;
+  } catch (error) {
+    if (error instanceof ToolError) return error;
+    throw error;
+  }
+}
+
+// בריצת ביצוע אפשר להציע מחדש או לשאול רק אם באמת אי אפשר לבצע את מה שאושר.
+async function releaseApproved(ctx) {
+  if (ctx.runType !== "execute") return;
+  const proposal = (await proposalRef(ctx, ctx.proposalId).get()).data();
+  if (proposal.status === "expired") return;
+  if (proposal.status !== "approved") throw new ToolError("NOTHING_TO_REPLACE", "ההצעה כבר לא מחכה לביצוע.");
+  const reason = isLapsed(proposal, nowOf(ctx)) ? "PAST_TIME" : (await blockerOf(ctx, proposal))?.code;
+  if (!reason) throw new ToolError("STILL_VALID", "ההצעה המאושרת עדיין מתאימה ליומן. אפשר לבצע אותה.");
+  await updateApproved(ctx, ctx.proposalId, { status: "expired", expiredReason: reason });
 }
 
 const TOOLS = {
@@ -51,6 +95,7 @@ const TOOLS = {
       const from = addDays(ctx.today, -7 * weeksBack);
       return {
         today: ctx.today,
+        now: israelTime(nowOf(ctx)).time,
         weekToPlan: ctx.week,
         plan: await loadPlan(ctx),
         workouts: { from, to: ctx.today, items: await loadWorkouts(ctx, from) },
@@ -68,21 +113,33 @@ const TOOLS = {
     },
   },
 
+  get_approved_proposal: {
+    runs: ["execute"],
+    description: "ההצעה שהמשתמש אישר, ומחכה לביצוע: מזהה, שבוע, מועדים ותרגילים.",
+    input: z.strictObject({}),
+    async run(ctx) {
+      const { status, weekFrom, weekTo, after: sessions } = (await proposalRef(ctx, ctx.proposalId).get()).data();
+      const { date: today, time: now } = israelTime(nowOf(ctx));
+      return { proposalId: ctx.proposalId, status, today, now, weekFrom, weekTo, sessions };
+    },
+  },
+
   get_calendar_availability: {
     runs: ["proposal", "execute"],
-    description: `שעות תפוסות ופנויות ביומן, בין ${DAY_START} ל-${DAY_END}. רק שעות, בלי כותרות.`,
+    description: `שעות תפוסות ופנויות ביומן, בין ${DAY_START} ל-${DAY_END}. רק שעות, בלי כותרות. זמן שכבר עבר לא מופיע כפנוי.`,
     input: z.strictObject({ from: date, to: date }),
     async run(ctx, { from, to }) {
       if (from > to || from < ctx.today || to > ctx.week.to) {
         throw new ToolError("BAD_RANGE", `אפשר לבדוק רק בין ${ctx.today} ל-${ctx.week.to}.`);
       }
-      return { days: availability(await loadEvents(ctx), from, to) };
+      return { days: availability(await loadEvents(ctx, from, to), from, to, israelTime(nowOf(ctx))) };
     },
   },
 
   save_proposal: {
     runs: ["proposal", "execute"],
-    description: "שומר הצעה אחת לשבוע הבא. ההצעה תמיד ממתינה לאישור של המשתמש, ולא משנה את התוכנית או את היומן. "
+    description: "שומר הצעה אחת לשבוע שמתכננים. ההצעה תמיד ממתינה לאישור של המשתמש, ולא משנה את התוכנית או את היומן. "
+      + "היא תקפה עד תחילת האימון הראשון שבה. "
       + "כל אימון ותרגיל שלא נכללים ב-sessions לא יתקיימו באותו שבוע.",
     input: z.strictObject({
       summary: text(200).describe("משפט אחד למשתמש: מה ההצעה"),
@@ -101,11 +158,12 @@ const TOOLS = {
     }),
     async run(ctx, input) {
       takeOutput(ctx);
+      await releaseApproved(ctx);
       const [plan, workouts, events] = await Promise.all([
         loadPlan(ctx), loadWorkouts(ctx, addDays(ctx.today, -56)), loadEvents(ctx),
       ]);
       const painWorkouts = painWindow(ctx, workouts);
-      checkSchedule({ plan, events, week: ctx.week, sessions: input.sessions });
+      checkSchedule({ plan, events, week: ctx.week, sessions: input.sessions, now: israelTime(nowOf(ctx)) });
       checkLoad({ plan, workouts, painWorkouts, sessions: input.sessions });
 
       const names = new Map(plan.sessions.flatMap((s) => s.exercises).map((e) => [e.exerciseId, e.name]));
@@ -121,15 +179,17 @@ const TOOLS = {
       const proposalId = randomUUID();
       await ctx.db.runTransaction(async (tx) => {
         const sameWeek = await tx.get(proposals.where("weekFrom", "==", ctx.week.from));
-        if (sameWeek.docs.some((d) => ["pending", "approved"].includes(d.data().status))) {
+        const active = sameWeek.docs.filter((d) => ["pending", "approved"].includes(d.data().status));
+        if (active.some((d) => !isLapsed(d.data(), nowOf(ctx)))) {
           throw new ToolError("ACTIVE_PROPOSAL_EXISTS", "כבר יש הצעה פעילה לשבוע הזה.");
         }
+        active.forEach((d) => tx.update(d.ref, { status: "expired", expiredReason: "PAST_TIME" }));
         tx.create(proposals.doc(proposalId), {
           status: "pending", // המצב היחיד שהשרת יכול לתת להצעה חדשה
           runId: ctx.runId,
           weekFrom: ctx.week.from,
           weekTo: ctx.week.to,
-          expiresAt: Timestamp.fromDate(startOfDayInIsrael(ctx.week.from)),
+          expiresAt: Timestamp.fromDate(expiryOf(ctx, after)),
           createdAt: FieldValue.serverTimestamp(),
           summary: input.summary,
           reason: input.reason,
@@ -150,6 +210,7 @@ const TOOLS = {
     input: z.strictObject({ question: text(300), why: text(400).describe("מה חסר או סותר") }),
     async run(ctx, { question, why }) {
       takeOutput(ctx);
+      await releaseApproved(ctx);
       await user(ctx).collection("agentQuestions").doc(ctx.runId).create({
         runId: ctx.runId, question, why, createdAt: FieldValue.serverTimestamp(),
       });
@@ -193,15 +254,34 @@ const TOOLS = {
 
   apply_approved_proposal: {
     runs: ["execute"],
-    description: "מבצע הצעה שהמשתמש אישר. מקבל מזהה בלבד.",
+    description: "מבצע הצעה שהמשתמש אישר: בודק שוב שהזמן פנוי, כותב ליומן וקורא בחזרה. מקבל מזהה בלבד. "
+      + "אם הזמן נתפס, שום דבר לא נכתב.",
     input: z.strictObject({ proposalId: z.uuid() }),
     async run(ctx, { proposalId }) {
-      const proposal = (await user(ctx).collection("proposals").doc(proposalId).get()).data();
+      takeOutput(ctx);
+      const proposal = (await proposalRef(ctx, proposalId).get()).data();
       if (!proposal) throw new ToolError("NOT_FOUND", "אין הצעה כזאת למשתמש של הריצה.");
       if (proposal.status !== "approved") throw new ToolError("NOT_APPROVED", "המשתמש לא אישר את ההצעה.");
-      if (proposal.expiresAt.toMillis() <= Date.now()) throw new ToolError("EXPIRED", "השבוע כבר התחיל.");
-      // הכתיבה ליומן Google תיבנה במשימה נפרדת. עד אז שום דבר לא נכתב.
-      throw new ToolError("CALENDAR_NOT_CONNECTED", "היומן עוד לא מחובר.");
+      if (isLapsed(proposal, nowOf(ctx))) {
+        await updateApproved(ctx, proposalId, { status: "expired", expiredReason: "PAST_TIME" });
+        throw new ToolError("EXPIRED", "מועד האימון הראשון כבר עבר. שום דבר לא נכתב.");
+      }
+      const blocker = await blockerOf(ctx, proposal);
+      if (blocker) {
+        await updateApproved(ctx, proposalId, { status: "expired", expiredReason: blocker.code });
+        throw new ToolError(blocker.code, `${blocker.message} שום דבר לא נכתב, וההצעה הזאת כבר לא תקפה.`);
+      }
+
+      await updateApproved(ctx, proposalId, { writeStartedAt: FieldValue.serverTimestamp() });
+      // התוכן מגיע מההצעה השמורה, ולא מהסוכן.
+      const eventCount = await writeWeek({
+        calendarId: ctx.calendarId, uid: ctx.uid, proposalId, now: nowOf(ctx),
+        weekFrom: proposal.weekFrom, weekTo: proposal.weekTo, sessions: proposal.after,
+      });
+      // רק אחרי שכל האירועים נקראו בחזרה.
+      await updateApproved(ctx, proposalId, { status: "done", doneAt: FieldValue.serverTimestamp(), eventCount });
+      ctx.output = "applied";
+      return { status: "done", eventCount };
     },
   },
 };

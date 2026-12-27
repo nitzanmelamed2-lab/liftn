@@ -2,6 +2,7 @@
 import {
   collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, updateDoc,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-lite.js";
+import { fixDirection } from "./bidi.js";
 
 const $ = (id) => document.getElementById(id);
 const STATUS = {
@@ -21,7 +22,7 @@ const PAIN_AREAS = {
 function el(tag, { className, text, ...props } = {}, children = []) {
   const node = Object.assign(document.createElement(tag), props);
   if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
+  if (text !== undefined) node.textContent = fixDirection(text);
   node.append(...children);
   return node;
 }
@@ -54,11 +55,21 @@ function logView(log) {
   ]);
 }
 
+// מה קרה אחרי האישור. "בוצעה" מוצג רק אחרי שהשרת קרא את האירועים בחזרה.
+function outcomeText({ status, eventCount, expiredReason }) {
+  if (status === "done") return eventCount ? `היומן עודכן ונבדק. מספר האימונים ביומן: ${eventCount}.` : "היומן עודכן ונבדק: שבוע מנוחה.";
+  if (status === "failed") return "העדכון של היומן לא הושלם, וייתכן שחלק מהאימונים נכתבו. כדאי לבדוק ביומן ולבקש הצעה חדשה.";
+  if (status !== "expired" || !expiredReason) return "";
+  if (expiredReason === "NOT_FREE") return "הזמן נתפס ביומן לפני הביצוע, ולכן שום דבר לא נכתב.";
+  if (expiredReason === "PAST_TIME") return "מועד האימון הראשון עבר לפני הביצוע, ולכן שום דבר לא נכתב.";
+  return "הנתונים השתנו לפני הביצוע, ולכן שום דבר לא נכתב.";
+}
+
 function proposalCard(ref, proposal, log) {
   const isOpen = proposal.status === "pending";
-  const isLate = isOpen && proposal.expiresAt.toMillis() <= Date.now();
+  const isLate = ["pending", "approved"].includes(proposal.status) && proposal.expiresAt.toMillis() <= Date.now();
   const badge = el("span", {
-    className: "badge", tabIndex: -1, text: isLate ? "פג תוקף: השבוע כבר התחיל" : STATUS[proposal.status] ?? proposal.status,
+    className: "badge", tabIndex: -1, text: isLate ? "פג תוקף: מועד האימון הראשון כבר עבר" : STATUS[proposal.status] ?? proposal.status,
   });
   const error = el("p", { className: "message", role: "alert" });
   const actions = el("div", { className: "actions" });
@@ -93,6 +104,7 @@ function proposalCard(ref, proposal, log) {
   return el("article", { className: "card" }, [
     el("h3", { text: `הצעה של הסוכן לשבוע ${formatDate(proposal.weekFrom)} עד ${formatDate(proposal.weekTo)}` }),
     el("p", {}, [badge]),
+    ...(outcomeText(proposal) ? [el("p", { className: "outcome", text: outcomeText(proposal) })] : []),
     el("p", { text: proposal.summary }),
     ...(areas.length ? [el("p", {
       className: "notice",
