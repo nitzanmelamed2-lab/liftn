@@ -2,7 +2,7 @@
 import {
   collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, updateDoc,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-lite.js";
-import { fixDirection } from "./bidi.js";
+import { fixDirection } from "../bidi.js";
 
 const $ = (id) => document.getElementById(id);
 const STATUS = {

@@ -1,0 +1,269 @@
+// האפליקציה בדפדפן, מול אמולטור של Authentication ו-Firestore. נתונים סינתטיים בלבד.
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { after, before, describe, test } from "node:test";
+import { allDocuments, clear, put, resetCodes, start, users } from "./harness.js";
+
+const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+const PASSWORD = "synthetic-pass";
+let app, count = 0;
+const newEmail = () => `test-${++count}@example.com`;
+before(async () => { await clear(); app = await start(); });
+after(async () => { await app.stop(); assert.deepEqual(app.problems, []); });
+
+const at = (page, path) => page.waitForFunction((x) => location.hash === `#/${x}`, path);
+const heading = (page) => page.locator("h1").textContent();
+const press = (page, name) => page.getByRole("button", { name, exact: true }).click();
+const uidOf = async (email) => (await users()).find((u) => u.email === email)?.localId;
+const documentsOf = async (email) => { const uid = await uidOf(email); return Object.fromEntries(Object.entries(await allDocuments()).filter(([path]) => path.startsWith(`users/${uid}/`)).map(([path, d]) => [path.split("/").slice(2).join("/"), d])); };
+
+async function fillSignup(page, { email, age = "30", password = PASSWORD, accept = true }) {
+  await page.goto(`${app.url}#/signup`);
+  await page.fill("#age", age); await page.fill("#email", email); await page.fill("#password", password);
+  if (accept) await page.check("[name=acceptedDemo]");
+  await page.click("[type=submit]");
+}
+async function signedUp(options) {
+  const page = await app.open(options), email = newEmail();
+  await fillSignup(page, { email });
+  await at(page, "start/name");
+  return { page, email };
+}
+async function answer(page, step, action) { await at(page, `start/${step}`); await action?.(); await press(page, step === "coach" ? "סיום" : "המשך"); }
+async function finish(page, { safety = "no" } = {}) {
+  await answer(page, "name", () => page.fill("#nickname", "נועה"));
+  await answer(page, "safety", () => page.check(`[name=safety][value=${safety}]`));
+  await answer(page, "body", async () => { await page.fill("#heightCm", "165"); if (safety === "no") { await page.fill("#weightKg", "65"); await page.check("[name=sex][value=f]"); } });
+  if (safety === "no") await answer(page, "composition");
+  await answer(page, "goal", () => page.check("[value=strength]"));
+  if (safety === "no") await answer(page, "target", () => page.fill("#targetWeightKg", "62"));
+  await answer(page, "schedule", async () => { await page.check('[name=days][value="0"]'); await page.check('[name=days][value="3"]'); });
+  await answer(page, "types", () => page.check("[value=gym]"));
+  await answer(page, "gym", () => page.check('[name=gymDays][value="2"]'));
+  await answer(page, "pain", () => page.check("[name=pain][value=no]"));
+  await answer(page, "coach", () => page.check("[value=lia]"));
+  await at(page, "today");
+}
+async function login(page, email, password = PASSWORD) {
+  await page.goto(`${app.url}#/login`);
+  await page.fill("#email", email); await page.fill("#password", password); await page.click("[type=submit]");
+}
+async function logout(page) { await page.goto(`${app.url}#/settings`); await press(page, "יציאה"); await at(page, "welcome"); }
+// שני סוגי הבעיות שמפריעים להשתמש: נגישות וגלילה לרוחב
+async function checkPage(page, name) {
+  await page.addScriptTag({ path: AXE });
+  const found = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" | ")}`));
+  assert.deepEqual(found, [], name);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: גלילה לרוחב`);
+}
+
+describe("האפליקציה", { concurrency: 4 }, () => {
+  test("הרשמה, שאלון, רענון, יציאה וכניסה", async () => {
+    const { page, email } = await signedUp();
+    await finish(page);
+    assert.match(await heading(page), /נועה/);
+    const saved = await documentsOf(email), profile = saved["profile/main"];
+    assert.deepEqual(Object.keys(profile).sort(), ["acceptedDemo", "age", "coach", "days", "goal", "gymDays", "heightCm", "nickname", "noTargets", "onboarded", "pauseLoadChanges", "sex", "updatedAt", "workoutTypes"]);
+    assert.equal(Object.keys(saved).filter((path) => path.startsWith("goals/")).length, 1);
+    assert.equal(Object.keys(saved).filter((path) => path.startsWith("weights/")).length, 1);
+    await page.reload();
+    await page.waitForSelector(".hero");
+    await logout(page);
+    await page.goto(`${app.url}#/today`); // בלי חשבון אין גישה
+    await at(page, "welcome");
+    await login(page, email);
+    await at(page, "today");
+    // החלפת מאמנת נשמרת
+    await page.goto(`${app.url}#/coaches`);
+    await press(page, "לבחור בניצן");
+    await page.waitForFunction(() => document.activeElement.id === "my-coach");
+    assert.equal((await documentsOf(email))["profile/main"].coach.stringValue, "nitzan");
+  });
+
+  test("גיל 17: אין חשבון ואין נתונים (SAF-03)", async () => {
+    const page = await app.open(), email = newEmail();
+    await fillSignup(page, { email, age: "17", accept: false });
+    await page.getByRole("heading", { name: "LiftN מיועדת לגיל 18 ומעלה" }).waitFor();
+    assert.equal(await uidOf(email), undefined);
+    assert.equal(await page.evaluate(() => sessionStorage.length + localStorage.length), 0);
+  });
+
+  test("בלי אישור ההדגמה או עם סיסמה קצרה אין הרשמה", async () => {
+    const page = await app.open(), email = newEmail();
+    await fillSignup(page, { email, accept: false, password: "short" });
+    assert.match(await page.locator("#acceptedDemo-problem").textContent(), /לסמן/);
+    assert.match(await page.locator("#password-problem").textContent(), /8/);
+    assert.equal(await page.evaluate(() => document.activeElement.id), "password");
+    assert.equal(await uidOf(email), undefined);
+  });
+
+  test("הודעות לא חושפות אם אימייל רשום, ואיפוס סיסמה עובד", async () => {
+    const { page, email } = await signedUp();
+    await press(page, "דילוג"); await at(page, "start/safety");
+    await page.evaluate(() => history.back()); await at(page, "start/name");
+    await page.context().clearCookies();
+    const other = await app.open();
+    const alert = async () => { await other.locator(".alert:not(:empty)").waitFor(); return other.locator(".alert").textContent(); };
+    await login(other, email, "wrong-password"); const wrong = await alert();
+    await other.goto(`${app.url}#/welcome`);
+    await login(other, "nobody@example.com"); assert.equal(await alert(), wrong);
+    await other.goto(`${app.url}#/welcome`);
+    await fillSignup(other, { email }); const taken = await alert();
+    assert.ok(!/קיים|תפוס|רשום/.test(taken), taken);
+    assert.equal(await other.evaluate(() => sessionStorage.length), 0);
+
+    let locale;
+    other.on("request", (r) => { if (r.url().includes("sendOobCode") && r.method() === "POST") locale = r.headers()["x-firebase-locale"]; });
+    const ask = async (address) => { await other.goto(`${app.url}#/welcome`); await other.goto(`${app.url}#/reset`); await other.fill("#email", address); await press(other, "שליחת קישור"); await other.locator(".notice:not(:empty)").waitFor(); return other.locator(".notice").textContent(); };
+    assert.equal(await ask(email), await ask("nobody@example.com"));
+    const code = (await resetCodes()).findLast((c) => c.email === email);
+    assert.equal(locale, "he"); // המייל בעברית. האמולטור עצמו תמיד כותב lang=en בקישור
+    await fetch(`${code.oobLink}&newPassword=another-synthetic`);
+    await login(other, email, "another-synthetic");
+    await at(other, "start/name");
+  });
+
+  test("תשובת בטיחות חיובית: אין יעדים, והסיבה לא נשמרת (SAF-02, SAF-08)", async () => {
+    const { page, email } = await signedUp();
+    await answer(page, "name");
+    await at(page, "start/safety");
+    await press(page, "המשך");
+    assert.match(await page.locator("#safety-problem").textContent(), /לבחור תשובה/);
+    assert.equal(await page.getByRole("button", { name: "דילוג" }).count(), 0);
+    await page.check("[name=safety][value=yes]");
+    await page.getByText("להתייעץ עם רופאה").waitFor();
+    await press(page, "המשך"); await at(page, "start/body");
+    assert.equal(await page.locator("#weightKg").count(), 0);
+    assert.ok(!/noTargets|safety/.test(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage]))));
+    // אחרי רענון שואלים שוב
+    await page.reload(); await at(page, "start/safety");
+    await page.goto(`${app.url}#/start/name`);
+    await finish(page, { safety: "yes" });
+    const saved = await documentsOf(email);
+    assert.deepEqual(Object.keys(saved), ["profile/main"]);
+    assert.equal(saved["profile/main"].noTargets.booleanValue, true);
+    assert.ok(!/היריון|הריון|הנקה|אכילה|רפואי/.test(JSON.stringify(saved)));
+  });
+
+  test("יעד לא בריא נחסם, ומעבר ל״ללא יעדים״ מוחק יעד קיים", async () => {
+    const { page, email } = await signedUp();
+    await finish(page);
+    await page.goto(`${app.url}#/start/target`); await at(page, "start/target");
+    await page.fill("#targetWeightKg", "45"); await press(page, "המשך");
+    assert.match(await page.locator("#targetWeightKg-problem").textContent(), /18.5/);
+    await page.goto(`${app.url}#/start/safety`); await at(page, "start/safety");
+    await answer(page, "safety", () => page.check("[name=safety][value=yes]"));
+    for (const step of ["body", "goal", "schedule", "types", "gym", "pain", "coach"]) await answer(page, step);
+    await at(page, "today");
+    const saved = await documentsOf(email);
+    assert.equal(Object.keys(saved).filter((path) => path.startsWith("goals/")).length, 0);
+    await page.goto(`${app.url}#/settings`);
+    await page.getByText("בלי יעדי משקל וקלוריות").waitFor();
+  });
+
+  test("בלי אינטרנט: הודעה ברורה, והתשובות נשארות", async () => {
+    const { page } = await signedUp();
+    await answer(page, "name"); await answer(page, "safety", () => page.check("[name=safety][value=no]"));
+    for (const step of ["body", "composition", "goal", "schedule", "types"]) await answer(page, step);
+    await answer(page, "pain", () => page.check("[name=pain][value=no]"));
+    await at(page, "start/coach"); await page.check("[value=lia]");
+    await page.context().setOffline(true); await press(page, "סיום");
+    await page.locator(".alert:not(:empty)").waitFor();
+    assert.ok(await page.isChecked("[value=lia]"));
+    await page.context().setOffline(false); await press(page, "סיום"); await at(page, "today");
+  });
+
+  test("מחיקת חשבון: לא נשאר כלום, ובכישלון החשבון נשאר (ACC-04)", async () => {
+    const { page, email } = await signedUp();
+    await finish(page);
+    const uid = await uidOf(email);
+    for (const name of ["proposals", "agentRuns", "agentQuestions", "trainingPlan", "workouts", "coachMemory"]) await put(`users/${uid}/${name}/x`, { a: { stringValue: "x" } });
+    await page.goto(`${app.url}#/settings/delete`);
+    await page.fill("#password", "wrong-password"); await press(page, "המשך למחיקה");
+    await page.getByText("הסיסמה לא נכונה").waitFor();
+    await page.fill("#password", PASSWORD); await press(page, "המשך למחיקה");
+    await press(page, "להשאיר את החשבון");
+    assert.equal(Object.keys(await documentsOf(email)).length, 9);
+    await press(page, "המשך למחיקה");
+    await page.locator("dialog[open]").waitFor();
+    await page.context().setOffline(true); await press(page, "למחוק הכול");
+    await page.getByText("המחיקה לא הושלמה").waitFor();
+    assert.equal(await uidOf(email), uid);
+    await page.context().setOffline(false);
+    await press(page, "המשך למחיקה"); await press(page, "למחוק הכול");
+    await page.getByText("החשבון וכל הנתונים נמחקו").waitFor();
+    assert.equal(await uidOf(email), undefined);
+    assert.deepEqual(Object.keys(await allDocuments()).filter((path) => path.includes(uid)), []);
+  });
+
+  test("דף הבדיקה בכתובת /check/: אישור, דחייה והרשאות", async () => {
+    const { page, email } = await signedUp(), uid = await uidOf(email);
+    const time = (days) => ({ timestampValue: new Date(Date.now() + days * 864e5).toISOString() }), text = (stringValue) => ({ stringValue }), none = { arrayValue: { values: [] } };
+    for (const id of ["p1", "p2"]) await put(`users/${uid}/proposals/${id}`, { status: text("pending"), summary: text("הצעה לדוגמה"), reason: text("סיבה"), weekFrom: text("2027-01-03"), weekTo: text("2027-01-09"), before: none, after: none, runId: text("r1"), createdAt: time(0), expiresAt: time(3) });
+    await page.goto(`${app.url}check/`);
+    await page.getByRole("button", { name: "אישור ההצעה" }).first().click();
+    await page.getByText("אושרה, ממתינה לביצוע").waitFor();
+    await page.getByRole("button", { name: "דחיית ההצעה" }).click();
+    await page.getByText("נדחתה", { exact: true }).waitFor();
+    assert.deepEqual(Object.entries(await documentsOf(email)).filter(([path]) => path.startsWith("proposals/")).map(([, d]) => d.status.stringValue).sort(), ["approved", "rejected"]);
+    await page.click("#check-button");
+    await page.waitForFunction(() => document.querySelectorAll("#results li").length === 4);
+    assert.ok(!(await page.locator("#results").textContent()).includes("בעיה"));
+  });
+
+  test("חשבון בלי פרופיל עונה קודם על גיל", async () => {
+    const { page, email } = await signedUp();
+    await logout(page).catch(() => {});
+    const uid = await uidOf(email);
+    await fetch(`http://127.0.0.1:8080/v1/projects/demo-liftn/databases/(default)/documents/users/${uid}/profile/main`, { method: "DELETE", headers: { authorization: "Bearer owner" } });
+    const other = await app.open();
+    await login(other, email); await at(other, "start/age");
+    await other.fill("#age", "16"); await other.check("[name=acceptedDemo]"); await press(other, "המשך");
+    await other.getByRole("heading", { name: /מיועדת לגיל 18/ }).waitFor();
+    assert.deepEqual(await documentsOf(email), {});
+  });
+
+  for (const [width, height] of [[360, 740], [1280, 800]]) {
+    test(`נגישות ורוחב ${width}`, async () => {
+      const page = await app.open({ width, height });
+      for (const path of ["welcome", "login", "signup", "reset"]) { await page.goto(`${app.url}#/${path}`); await page.locator("h1").waitFor(); await checkPage(page, path); }
+      await fillSignup(page, { email: newEmail() });
+      const steps = { name: null, safety: "[name=safety][value=no]", body: null, composition: null, goal: "[value=strength]", target: null, schedule: "[name=days][value='1']", types: "[value=gym]", gym: null, pain: "[name=pain][value=yes]", coach: "[value=nitzan]" };
+      for (const [step, choice] of Object.entries(steps)) {
+        await at(page, `start/${step}`);
+        await checkPage(page, step);
+        await answer(page, step, async () => { if (step === "name") await page.fill("#nickname", "א".repeat(20)); if (step === "body") { await page.fill("#heightCm", "170"); await page.fill("#weightKg", "68"); await page.check("[name=sex][value=f]"); } if (choice) await page.check(choice); });
+      }
+      await at(page, "today");
+      for (const path of ["today", "workouts", "nutrition", "progress", "coaches", "settings", "settings/delete"]) { await page.goto(`${app.url}#/${path}`); await at(page, path); await checkPage(page, path); }
+      await page.goto(`${app.url}credits.html`); await checkPage(page, "credits");
+      // הגדלה ל-200%: חצי מהרוחב, ולפחות 320 (WCAG 1.4.10)
+      await page.setViewportSize({ width: Math.max(320, width / 2), height: height / 2 });
+      for (const path of ["today", "coaches", "settings", "start/schedule"]) { await page.goto(`${app.url}#/${path}`); await at(page, path); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `200%: ${path}`); }
+    });
+  }
+
+  test("מקלדת בלבד: הרשמה וצעד בשאלון, והמיקוד עובר לכותרת", async () => {
+    const page = await app.open(), type = async (text) => { await page.keyboard.press("Tab"); await page.keyboard.type(text); };
+    await page.locator(".duo").waitFor(); await page.goto(`${app.url}#/signup`);
+    await page.waitForFunction(() => document.activeElement.tagName === "H1");
+    await type("30"); await type(newEmail()); await type(PASSWORD);
+    await page.keyboard.press("Tab"); await page.keyboard.press("Space"); await page.keyboard.press("Enter");
+    await at(page, "start/name");
+    await page.waitForFunction(() => document.activeElement.tagName === "H1");
+    await type("נועה"); await page.keyboard.press("Tab"); await page.keyboard.press("Space"); await page.keyboard.press("Enter");
+    await at(page, "start/safety");
+  });
+
+  test("התקנה: manifest ואייקונים (UX-06)", async () => {
+    const page = await app.open();
+    const manifest = await (await page.request.get(`${app.url}manifest.webmanifest`)).json();
+    assert.deepEqual([manifest.display, manifest.dir, manifest.start_url], ["standalone", "rtl", "/"]);
+    for (const { src, sizes } of manifest.icons) {
+      const size = await page.evaluate((url) => new Promise((resolve) => { const i = new Image(); i.onload = () => resolve(`${i.naturalWidth}x${i.naturalHeight}`); i.src = url; }), app.url + src);
+      assert.equal(size, sizes);
+    }
+    const session = await page.context().newCDPSession(page);
+    assert.deepEqual((await session.send("Page.getInstallabilityErrors")).installabilityErrors.map((e) => e.errorId).filter((id) => id !== "in-incognito"), []);
+  });
+});

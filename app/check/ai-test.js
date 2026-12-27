@@ -1,5 +1,5 @@
 // ניסוי שלב 0: הודעה אחת ל-Gemini, דרך ה-Worker בלבד. אין כאן מפתח או הוראות מערכת (SAF-06).
-import { fixDirection } from "./bidi.js";
+import { fixDirection } from "../bidi.js";
 
 // הכתובת ציבורית ולא סודית.
 const WORKER_URL = "https://liftn-ai.testliftn.workers.dev";

@@ -1,0 +1,75 @@
+// הגדרות ומחיקת חשבון (ACC-04).
+import {
+  EmailAuthProvider, deleteUser, reauthenticateWithCredential, signOut,
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { auth } from "../firebase.js";
+import { deleteAllData } from "../data.js";
+import { el, icon } from "../ui/dom.js";
+import { busy, field, showProblems } from "../ui/form.js";
+import { passwordError } from "./errors.js";
+
+const row = (href, title, text) => el("a", { class: "card flex items-center justify-between gap-3 !text-text no-underline", href },
+  el("span", {}, el("strong", { class: "block" }, title), el("span", { class: "hint font-body" }, text)), icon("caret-left", 22));
+
+export function settings({ user, profile }) {
+  const alert = el("p", { class: "alert", role: "alert" });
+  return el("main", { class: "page with-nav" },
+    el("h1", { tabindex: "-1" }, "הגדרות"),
+    el("p", {}, "מחובר החשבון ", el("bdi", { class: "font-strong wrap-anywhere" }, user.email)),
+    profile.noTargets && el("p", { class: "notice" }, "החשבון עובד בלי יעדי משקל וקלוריות."),
+    el("div", { class: "stack" },
+      row("#/start/name", "התשובות שלי", "עדכון השאלון: פרטים, מטרה, ימים וסוגי אימון"),
+      row("#/coaches", "המאמנת שלי", "החלפה בכל רגע"),
+      row("credits.html", "מקורות ורישיונות", "מי יצר את הגופן, האייקונים והדמויות"),
+      row("check/", "דף הבדיקה", "הסוכן והצעות לשבוע הבא, לחשבונות הבדיקה"),
+      row("#/settings/delete", "מחיקת החשבון", "עם כל הנתונים")),
+    alert,
+    el("button", { class: "btn btn-outline", type: "button", onclick: async (event) => {
+      try { await busy(event.target, () => signOut(auth)); } catch { alert.textContent = "היציאה לא הצליחה. אפשר לנסות שוב."; }
+    } }, "יציאה"));
+}
+
+export function deleteAccount({ user, setNotice }) {
+  const alert = el("p", { class: "alert", role: "alert" }), status = el("p", { class: "hint", role: "status" });
+  const send = el("button", { class: "btn", type: "submit" }, "המשך למחיקה");
+  const dialog = el("dialog", { class: "card m-auto max-w-[24rem] w-[calc(100%-2.5rem)] backdrop:bg-deep/60 text-text", "aria-labelledby": "sure" },
+    el("form", { method: "dialog", class: "stack" },
+      el("h2", { id: "sure" }, "למחוק את החשבון?"), el("p", {}, "אי אפשר לשחזר אחרי המחיקה."),
+      el("button", { class: "btn btn-outline", value: "no" }, "להשאיר את החשבון"),
+      el("button", { class: "btn", value: "yes" }, "למחוק הכול")));
+  const confirmed = () => new Promise((resolve) => {
+    dialog.returnValue = "";
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "yes"), { once: true });
+    dialog.showModal();
+  });
+
+  return el("main", { class: "page with-nav" },
+    el("h1", { tabindex: "-1" }, "מחיקת החשבון"),
+    el("div", { class: "card stack" },
+      el("p", {}, "יימחקו החשבון וכל מה ששמור בו: התשובות לשאלון, יעדים, שקילות, אימונים, הצעות וזיכרון המאמן."),
+      el("p", {}, "אירועים שכבר נכתבו ליומן Google של חשבון בדיקה לא נמחקים.")),
+    el("form", { class: "stack", novalidate: true, onsubmit: async (event) => {
+      event.preventDefault();
+      const form = event.target, password = form.elements.password.value;
+      alert.textContent = "";
+      if (!showProblems(form, password ? {} : { password: "צריך להזין את הסיסמה." })) return;
+      await busy(send, async () => {
+        try { await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password)); } catch (error) { alert.textContent = passwordError(error); return; }
+        if (!await confirmed()) return;
+        try {
+          status.textContent = "מוחקים את הנתונים…";
+          await deleteAllData(user.uid);
+          setNotice("החשבון וכל הנתונים נמחקו.");
+          await deleteUser(user);
+        } catch {
+          setNotice("");
+          status.textContent = "";
+          alert.textContent = "המחיקה לא הושלמה. החשבון עדיין קיים, וייתכן שחלק מהנתונים כבר נמחקו. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.";
+        }
+      });
+    } },
+    // מנהל הסיסמאות צריך לדעת לאיזה חשבון שייכת הסיסמה
+    el("input", { type: "email", name: "email", autocomplete: "username", value: user.email, readonly: true, hidden: true }),
+    field({ name: "password", label: "הסיסמה שלך, לאישור", type: "password", ltr: true, autocomplete: "current-password" }), alert, status, send),
+    el("a", { class: "btn-text self-start", href: "#/settings" }, "ביטול"), dialog);
+}

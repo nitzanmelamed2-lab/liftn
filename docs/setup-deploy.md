@@ -51,7 +51,7 @@
 
 1. פותחות את ה-PR, לוחצות **Merge pull request** ואז **Confirm merge**.
 2. פותחות את [Actions](https://github.com/nitzanmelamed2-lab/liftn/actions) ומחכות ל-✓ ירוק ליד הריצה.
-3. פותחות את <https://liftn-app.web.app>.
+3. פותחות את <https://liftn-app.web.app/check/>.
 
 ## אם הריצה נכשלה (✗ אדום)
 

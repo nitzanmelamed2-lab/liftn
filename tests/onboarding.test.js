@@ -1,0 +1,83 @@
+// ההיגיון של השאלון (ONB-01 עד ONB-11), בלי מסך.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { allowedStep, canTargetFat, compositionProblem, estimates, forStorage, goalOptions, stepsFor, targetProblem, toDraft, toRecords } from "../app/onboarding/flow.js";
+import { loginError, resetError, signupError } from "../app/account/errors.js";
+
+const DRAFT = {
+  age: 30, acceptedDemo: true, ageFromSignup: true, nickname: "נועה", address: "f", noTargets: false, heightCm: 165, weightKg: 65, sex: "f",
+  goal: "loss", targetWeightKg: 60, days: [0, 2], workoutTypes: ["gym"], gymDays: 2, gymFocus: "both", pauseLoadChanges: false, coach: "lia",
+};
+
+test("הצעדים לפי התשובות", () => {
+  assert.deepEqual(stepsFor(DRAFT), ["name", "safety", "body", "composition", "goal", "target", "schedule", "types", "gym", "pain", "coach"]);
+  assert.deepEqual(stepsFor({ ...DRAFT, noTargets: true, workoutTypes: ["yoga"] }), ["name", "safety", "body", "goal", "schedule", "types", "pain", "coach"]);
+  assert.equal(stepsFor({ ...DRAFT, ageFromSignup: undefined })[0], "age");
+  assert.ok(!stepsFor({ ...DRAFT, heightCm: undefined }).includes("target"));
+});
+
+test("אי אפשר לדלג על גיל, בטיחות וכאב, גם לא דרך הכתובת", () => {
+  assert.equal(allowedStep({}, "coach"), "age");
+  assert.equal(allowedStep({ ageFromSignup: true }, undefined), "name");
+  assert.equal(allowedStep({ ageFromSignup: true }, "goal"), "safety");
+  assert.equal(allowedStep({ ...DRAFT, pauseLoadChanges: undefined }, "coach"), "pain");
+  assert.equal(allowedStep({ ...DRAFT, noTargets: true }, "target"), "name");
+  assert.equal(allowedStep(DRAFT, "coach"), "coach");
+});
+
+test("ללא יעדים: רק כוח והתמדה, ולא נשמר שום נתון משקל (SAF-02)", () => {
+  assert.deepEqual(goalOptions({ noTargets: true }).map(([key]) => key), ["strength", "habit"]);
+  assert.equal(goalOptions({ noTargets: false }).length, 5);
+  const saved = toRecords({ ...DRAFT, noTargets: true, fatPercent: 30, muscleKg: 20, targetFatPercent: 25 });
+  assert.equal(saved.goal, null);
+  assert.equal(saved.weightKg, undefined);
+  for (const key of ["goal", "sex", "fatPercent", "muscleKg", "weightKg"]) assert.ok(!(key in saved.profile), key);
+  assert.equal(toRecords({ ...DRAFT, noTargets: true, goal: "strength" }).profile.goal, "strength");
+});
+
+test("מה נשמר: בלי שדות ריקים ובלי שאריות מחדר הכושר", () => {
+  const { profile, goal, weightKg } = toRecords({ ...DRAFT, workoutTypes: ["yoga"], nickname: undefined });
+  for (const key of ["gymDays", "gymFocus", "nickname", "targetWeightKg", "ageFromSignup"]) assert.ok(!(key in profile), key);
+  assert.deepEqual([goal, weightKg], [{ weightKg: 60 }, 65]);
+  assert.deepEqual(toRecords({ ...DRAFT, workoutTypes: [] }).profile.workoutTypes, undefined);
+  // עדכון של פרופיל קיים בלי שינוי שומר בדיוק אותו דבר
+  const first = toRecords(DRAFT);
+  assert.deepEqual(toRecords(toDraft(first.profile, first.goal, first.weightKg)), first);
+});
+
+test("יעד לא בריא נחסם (SAF-01, AVA-05)", () => {
+  assert.equal(targetProblem(DRAFT), null);
+  assert.equal(targetProblem({ ...DRAFT, targetWeightKg: 50 }), "low-bmi");
+  assert.equal(targetProblem({ ...DRAFT, targetFatPercent: 15 }), "low-fat");
+  assert.equal(targetProblem({ ...DRAFT, targetFatPercent: 60, targetMuscleKg: 40 }), "contradiction");
+  for (const sex of ["m", undefined]) {
+    assert.equal(canTargetFat({ sex }), false);
+    assert.equal(targetProblem({ ...DRAFT, sex, targetWeightKg: 50 }), "low-bmi");
+    // יעד שומן שהוזן לפני שהמין השתנה לא נשמר
+    assert.deepEqual(toRecords({ ...DRAFT, sex, targetFatPercent: 25 }).goal, { weightKg: 60 });
+  }
+});
+
+test("הערכות מחושבות רק כשיש ממה, ולא נשמרות", () => {
+  assert.deepEqual(estimates({ age: 30, sex: "f", heightCm: 165, weightKg: 65 }), { fat: 30, muscle: 23 });
+  assert.deepEqual(estimates({ age: 30, heightCm: 165, weightKg: 65 }), { fat: undefined, muscle: undefined });
+  assert.ok(!("fatPercent" in toRecords(DRAFT).profile));
+  assert.equal(compositionProblem({ weightKg: 60, fatPercent: 60, muscleKg: 30 }), "contradiction");
+  assert.equal(compositionProblem({ weightKg: 60, fatPercent: 30 }), null);
+  const lean = { weightKg: 90, fatPercent: 10, heightCm: 165 };
+  assert.equal(compositionProblem({ ...lean, sex: "f" }), "contradiction");
+  assert.equal(compositionProblem({ ...lean, sex: "m" }), null);
+});
+
+test("תשובות על בריאות לא נכתבות בדפדפן", () => {
+  const stored = forStorage({ ...DRAFT, noTargets: true, pauseLoadChanges: true });
+  assert.ok(!("noTargets" in stored) && !("pauseLoadChanges" in stored));
+  assert.equal(stored.nickname, "נועה");
+});
+
+test("הודעות השגיאה לא חושפות אם אימייל רשום", () => {
+  const same = (message, codes) => assert.equal(new Set(codes.map((code) => message({ code: `auth/${code}` }))).size, 1);
+  same(loginError, ["user-not-found", "wrong-password", "invalid-credential", "user-disabled", "invalid-email"]);
+  same(signupError, ["email-already-in-use", "invalid-email", "operation-not-allowed", "internal-error"]);
+  assert.equal(resetError({ code: "auth/user-not-found" }), null);
+});

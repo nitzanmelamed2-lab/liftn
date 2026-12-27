@@ -92,7 +92,7 @@
 
 ההקמה הסתיימה ב-27.12.2026, בלי כרטיס אשראי. שני הפרטים האלה לא סוד, והם כבר מעודכנים בקוד:
 
-- הכתובת: `https://liftn-ai.testliftn.workers.dev`, ב-`app/ai-test.js`.
+- הכתובת: `https://liftn-ai.testliftn.workers.dev`, ב-`app/check/ai-test.js`.
 - המכסה של Gemini: 15 פניות בדקה ו-500 ביום. המכסות שלנו נמצאות ב-`worker/wrangler.jsonc`.
 
 ## חלק ו: מיזוג ובדיקה
@@ -100,7 +100,7 @@
 1. ב-PR לוחצות **Merge pull request**.
 2. לוחצות **Confirm merge**.
 3. ב-[Actions](https://github.com/nitzanmelamed2-lab/liftn/actions) מחכות ל-✓ ליד **Deploy AI Worker** וליד **Deploy to Firebase Hosting**.
-4. נכנסות ל-<https://liftn-app.web.app> עם test1.
+4. נכנסות ל-<https://liftn-app.web.app/check/> עם test1.
 5. בכרטיס **בדיקת AI** כותבות `כמה זמן לנוח בין סטים?` ולוחצות **שליחה**.
 6. בודקות שהגיעה תשובה בעברית, ושכתוב "נשארו היום 59 הודעות מתוך 60".
 7. ב-Cloudflare פותחות את `liftn-ai`, עוברות ללשונית **Metrics**, ורושמות את **CPU time** (P50 ו-P99). הגבול הוא 10 אלפיות שנייה.

@@ -1,17 +1,13 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import {
-  getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
+  onAuthStateChanged, signInWithEmailAndPassword, signOut,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, setDoc, serverTimestamp,
+  doc, getDoc, setDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-lite.js";
-import { firebaseConfig } from "./firebase-config.js";
+import { auth, db } from "../firebase.js";
 import { loadProposals } from "./agent.js";
 import { setUpAiTest } from "./ai-test.js";
 
-const firebaseApp = initializeApp(firebaseConfig);
-const auth = getAuth(firebaseApp);
-const db = getFirestore(firebaseApp);
 const clearAiTest = setUpAiTest(auth);
 
 const $ = (id) => document.getElementById(id);
