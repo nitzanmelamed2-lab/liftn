@@ -117,7 +117,7 @@ async function build(files) {
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); fail("הצגת הדמויות נעצרה. טעינה מחדש של הדף בדרך כלל פותרת את זה.", () => location.reload()); });
   return {
     draw,
-    shape(all) { for (const who in pair) { const { avatar } = pair[who], s = shapeFor(all[who], avatar.info.bmi); avatar.setShape(s.muscle, s.fat, all[who].height / 100); } draw(); },
+    shape(all) { for (const who in pair) { const { avatar } = pair[who]; avatar.setShape(shapeFor(all[who], avatar.info.bmi), all[who].height / 100); } draw(); },
     async dress({ skin, hair }) {
       const [s, h] = await Promise.all([files.skin(skin), files.hair(hair)]);
       for (const { avatar } of Object.values(pair)) { avatar.setSkin(s); avatar.setHair(hair, h); }

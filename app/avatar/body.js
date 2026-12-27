@@ -10,8 +10,20 @@ export const bmi = ({ height, weight }) => weight / (height / 100) ** 2;
 // מסת שריר השלד בק"ג, כשהיא לא ידועה: בערך חצי ממה שאינו שומן [לאימות]
 export const estimateMuscle = ({ weight, fat }) => weight * (1 - fat / 100) * .5;
 
-// בדיקה מתמטית בלבד: שומן ושריר לא יכולים לשקול יחד יותר מהגוף כולו
-export const contradicts = ({ weight, fat, muscle }) => muscle != null && weight * fat / 100 + muscle > weight;
+// גבולות סבירות. רחבים בכוונה, כדי לא לסמן גוף אמיתי. הבדיקה היא על המספרים, לא על הגוף [לאימות]
+// מסה רזה חלקי גובה בריבוע: אצל 372 ספורטאיות האחוזון ה-97.5 היה 23.9, ואצל שחקניות רוגבי 25.8. Harty 2019: https://pubmed.ncbi.nlm.nih.gov/31238804/
+// ב-BMI מעל 40 הגבול עולה, כי גם המסה הרזה גדלה עם המשקל. רבע מהתוספת הוא הערכה שלנו
+export const maxLean = (v) => 26 + .25 * Math.max(0, bmi(v) - 40);
+// חלק שריר השלד מהמסה הרזה. Abe 2003 מדדו אותו ב-MRI: https://bjsm.bmj.com/content/bjsports/37/5/436.full.pdf
+// הטווח עצמו הוא הערכה שלנו סביב חצי, עם מרווח רחב
+export const MUSCLE_PART = [.3, .65];
+
+// true כשהמספרים לא מסתדרים יחד: יותר מדי מסה רזה לגובה, או מסת שריר שלא מתאימה למסה הרזה
+export function contradicts(v) {
+  const lean = v.weight * (1 - v.fat / 100);
+  if (lean / (v.height / 100) ** 2 > maxLean(v)) return true;
+  return v.muscle != null && (v.muscle < lean * MUSCLE_PART[0] || v.muscle > lean * MUSCLE_PART[1]);
+}
 
 // "היום" לא נחסם בגלל משקל או שומן. רק "המטרה" נחסמת.
 export const checkToday = (v) => (contradicts(v) ? "contradiction" : null);
@@ -21,21 +33,25 @@ export function checkGoal(v) {
   return checkToday(v);
 }
 
-const at = (row, x) => { const k = x * (row.length - 1), i = Math.min(row.length - 2, Math.floor(k)); return row[i] + (row[i + 1] - row[i]) * (k - i); };
-export const bmiAt = (grid, muscle, fat) => at(grid.map((row) => at(row, fat)), muscle);
+// לוח ה-BMI מתוך קובץ הדמות: { muscle: [מ, עד], fat: [מ, עד], grid }
+const at = (row, x) => { const k = clamp(x) * (row.length - 1), i = Math.min(row.length - 2, Math.floor(k)); return row[i] + (row[i + 1] - row[i]) * (k - i); };
+const place = (x, [a, b]) => (x - a) / (b - a);
+export const bmiAt = (table, muscle, fat) => at(table.grid.map((row) => at(row, place(fat, table.fat))), place(muscle, table.muscle));
 
-// מחזירה שריר ושומן בין 0 ל-1 לדמות. grid: ה-BMI של כל שילוב, מתוך קובץ הדמות.
-export function shapeFor(v, grid) {
-  const target = bmi(v);
-  // כמה שומן צפוי ב-BMI הזה (Deurenberg 1991, לאישה בת 25). פחות מהצפוי: גוף שרירי יותר.
-  // .15 ו-.1 כוילו לפי מבני הגוף שליה וניצן אישרו [לאימות]
-  let muscle = .15 + .1 * (1.2 * target + .35 - v.fat);
-  if (v.muscle != null) { const usual = estimateMuscle(v); muscle += 3 * (v.muscle - usual) / usual; }
-  muscle = clamp(muscle);
-  // המשקל קובע: דמות שרירית מאוד לא מגיעה לכל BMI, ולכן יורדים בשריר עד שהנפח מתאים
-  while (muscle > 0 && bmiAt(grid, muscle, 1) < target) muscle = Math.max(0, muscle - .005);
-  while (muscle > 0 && bmiAt(grid, muscle, 0) > target) muscle = Math.max(0, muscle - .005);
-  let lo = 0, hi = 1;
-  for (let i = 0; i < 20; i++) { const mid = (lo + hi) / 2; if (bmiAt(grid, muscle, mid) < target) lo = mid; else hi = mid; }
-  return { muscle, fat: (lo + hi) / 2 };
+// כמה שומן צפוי ב-BMI הזה (Deurenberg 1991, לאישה בת 25)
+const usualFat = (v) => 1.2 * bmi(v) + .35;
+const step = (x, a, b) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+
+// מהמספרים לצורת הדמות. קודם ההרכב, ורק אחריו הנפח: כך שומן ושריר נראים בכל משקל.
+export function shapeFor(v, table) {
+  // כמה הגוף שרירי ביחס לצפוי, בנקודות אחוז שומן. העקומה מתקרבת לקצה ולא נחתכת, ולכן כל שינוי נראה.
+  // המספרים כוילו לפי מבני הגוף שליה וניצן אישרו [לאימות]
+  const usual = estimateMuscle(v), lean = usualFat(v) - v.fat + 28 * ((v.muscle ?? usual) / usual - 1);
+  let muscle = .15 + (lean > 0 ? .6 * Math.tanh(lean / (6 + .8 * Math.max(0, bmi(v) - 22))) + .02 * lean : .75 * Math.tanh(lean / 30));
+  if (muscle > 1) muscle = 1 + .25 * Math.tanh((muscle - 1) / .25);      // תקרה רכה: מספרים לא אפשריים לא מעוותים את הדמות
+  // שומן קל משריר (Siri 1961), ולכן באותו משקל הוא תופס יותר נפח. כשיש יותר שומן מהצפוי מוסיפים עד 5%, כדי שיראו שהגוף מלא יותר
+  const target = bmi(v) * 1.03 * (v.fat / 100 + 4.5) / 4.95 * (1 + .05 * Math.tanh(Math.max(0, -lean) / 12));
+  let [lo, hi] = table.fat;
+  for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (bmiAt(table, muscle, mid) < target) lo = mid; else hi = mid; }
+  return { muscle, fat: (lo + hi) / 2, tone: step(muscle, .55, .88) * (1 - step(v.fat, 16, 28)) };
 }
