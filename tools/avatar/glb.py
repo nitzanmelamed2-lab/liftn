@@ -44,7 +44,7 @@ class Glb:
                      JOINTS_0=self.acc(joints.astype(np.uint8), "VEC4", 34962),
                      WEIGHTS_0=self.acc(np.round(weights * 255).astype(np.uint8), "VEC4", 34962, normalized=True))
         for k, x in (extra or {}).items():
-            attrs[k] = self.acc(x.astype(np.float32), "SCALAR" if x.ndim == 1 else "VEC2", 34962)
+            attrs[k] = self.acc(x.astype(np.float32), "SCALAR" if x.ndim == 1 else f"VEC{x.shape[1]}", 34962)
         prim = dict(attributes=attrs, indices=self.acc(tri.astype(np.uint32).ravel(), "SCALAR", 34963),
                     targets=[dict(POSITION=self.acc(p.astype(np.float32), "VEC3", None, True),
                                   NORMAL=self.acc(s8(n), "VEC3", normalized=True))
