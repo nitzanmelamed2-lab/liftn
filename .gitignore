@@ -13,3 +13,8 @@ node_modules/
 .firebase/
 *-debug.log
 .DS_Store
+
+# נוצר בבדיקות של ה-Worker
+worker/dist/
+.wrangler/
+.dev.vars*

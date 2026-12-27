@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "liftn-ai",
+  "main": "src/index.js",
+  "send_metrics": false,
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": false,
+  // בלי רישום: הודעות וזהויות לא נשמרות ביומנים של Cloudflare.
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [{ "name": "GATE", "class_name": "Gate" }] },
+  // SQLite הוא הסוג היחיד שכלול במסלול החינמי.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Gate"] }],
+  "vars": {
+    // כאן, ורק כאן, מחליפים מודל. לבדוק קודם שהוא חינמי: https://ai.google.dev/gemini-api/docs/pricing
+    "GEMINI_MODEL": "gemini-3.5-flash-lite",
+    "FIREBASE_PROJECT_ID": "liftn-app",
+    "ALLOWED_ORIGINS": ["https://liftn-app.web.app", "https://liftn-app.firebaseapp.com"],
+    // המכסה של Gemini לפי AI Studio, 27.12.2026: 500 ביום ו-15 בדקה. TOTAL_LIMIT משאיר מרווח.
+    "USER_LIMIT": 20,
+    "TEST_USER_LIMIT": 60,
+    "TOTAL_LIMIT": 400,
+    "MINUTE_LIMIT": 15
+  },
+  // הערכים עצמם מגיעים מ-GitHub Secrets בזמן ההעלאה.
+  "secrets": { "required": ["GEMINI_API_KEY", "TEST_USERS"] }
+}

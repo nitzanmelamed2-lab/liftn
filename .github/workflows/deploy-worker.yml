@@ -1,0 +1,63 @@
+name: Deploy AI Worker
+
+on:
+  push:
+    branches: [main]
+    paths: ["worker/**", ".github/workflows/deploy-worker.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-worker
+
+jobs:
+  deploy:
+    # הפעלה ידנית מענף אחר לא תעלה את ה-Worker.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+
+      # היומן הזה ציבורי. לא מדפיסים את תוכן ה-Secrets, גם לא בשגיאה.
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TEST_USERS: ${{ secrets.AGENT_TEST_USERS }}
+          SECRETS_FILE: ${{ runner.temp }}/worker-secrets.json
+        run: |
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID GEMINI_API_KEY TEST_USERS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The $name secret is missing. See docs/setup-worker.md"
+              exit 1
+            fi
+          done
+          umask 077
+          jq -n '{GEMINI_API_KEY: (env.GEMINI_API_KEY | gsub("\\s"; "")), TEST_USERS: env.TEST_USERS}' > "$SECRETS_FILE"
+          unset GEMINI_API_KEY TEST_USERS
+          # הפלט של Wrangler עלול לכלול את שם החשבון, ולפעמים אימייל. מדפיסים רק מספרי שגיאה.
+          if npx wrangler deploy --secrets-file "$SECRETS_FILE" > "$RUNNER_TEMP/wrangler.log" 2>&1; then
+            echo "Deployed"
+          else
+            codes=$(grep -oE 'code: [0-9]+' "$RUNNER_TEMP/wrangler.log" | sort -u | paste -sd ' ' || true)
+            echo "::error::Deploy failed (${codes:-no code}). See docs/setup-worker.md"
+            exit 1
+          fi
+
+      - name: Remove secrets file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/worker-secrets.json" "$RUNNER_TEMP/wrangler.log"

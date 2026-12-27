@@ -32,14 +32,15 @@ section + section { margin-top: 1rem; }
 h2 { margin: 0 0 1rem; font-size: 1.25rem; }
 label { display: block; margin-bottom: 0.25rem; font-weight: 600; }
 
-input, button {
+input, textarea, button {
   width: 100%;
   min-height: 48px;
   border-radius: 0.5rem;
   font: inherit;
 }
 
-input { margin-bottom: 1rem; padding: 0 0.75rem; border: 1px solid #6b7280; }
+input, textarea { margin-bottom: 1rem; padding: 0 0.75rem; border: 1px solid #6b7280; }
+textarea { padding-block: 0.75rem; resize: vertical; }
 
 button {
   border: 1px solid #1f2328;

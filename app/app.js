@@ -7,10 +7,12 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-lite.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { loadProposals } from "./agent.js";
+import { setUpAiTest } from "./ai-test.js";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const auth = getAuth(firebaseApp);
 const db = getFirestore(firebaseApp);
+const clearAiTest = setUpAiTest(auth);
 
 const $ = (id) => document.getElementById(id);
 
@@ -32,6 +34,8 @@ onAuthStateChanged(auth, (user) => {
   $("user-email").textContent = user?.email ?? "";
   $("results").replaceChildren();
   $("agent").hidden = !user;
+  $("ai").hidden = !user;
+  clearAiTest();
   loadProposals(db, user?.uid);
   showMessage("");
   // המיקוד עובר למסך החדש, אבל לא נחטף בטעינה הראשונה.

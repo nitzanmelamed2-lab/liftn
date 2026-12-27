@@ -43,6 +43,22 @@
       <p id="agent-status" role="status"></p>
       <div id="proposals"></div>
     </section>
+
+    <section id="ai" hidden>
+      <h2>בדיקת AI</h2>
+      <p id="ai-notice" class="notice"><strong>לא לכתוב פרטים אמיתיים, גם לא על בריאות.</strong> בלי שם, אימייל, טלפון, מחלה או תרופה. ההודעה נשלחת ל-Google, שרשאית להשתמש בה כדי לשפר את המוצרים שלה, ובודקים אנושיים עשויים לקרוא אותה.</p>
+      <p>התשובה נכתבת על ידי AI ועלולה לטעות. היא לא ייעוץ רפואי.</p>
+      <form id="ai-form">
+        <label for="ai-message">הודעה (עד 500 תווים)</label>
+        <textarea id="ai-message" rows="3" maxlength="500" required aria-describedby="ai-notice"></textarea>
+        <button id="ai-button" type="submit">שליחה</button>
+      </form>
+      <p id="ai-status" role="status"></p>
+      <div id="ai-reply" class="card" hidden>
+        <h3>תשובה של AI</h3>
+        <p id="ai-text"></p>
+      </div>
+    </section>
   </main>
   <script type="module" src="app.js"
     onerror="document.getElementById('loading').hidden = true; document.getElementById('message').textContent = 'הדף לא נטען. כדאי לבדוק את החיבור לאינטרנט ולרענן.'"></script>
