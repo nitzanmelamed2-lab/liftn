@@ -18,3 +18,6 @@ node_modules/
 worker/dist/
 .wrangler/
 .dev.vars*
+
+# נוצר בהרצת סקריפט הדמות
+__pycache__/
