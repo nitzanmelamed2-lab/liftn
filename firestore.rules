@@ -1,0 +1,28 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // כל אוסף חדש תחת users/{uid} מקבל כאן בלוק משלו.
+    // לא פותחים את כל users/{uid}/** בבת אחת: ב-Firestore הרשאה רחבה גוברת על
+    // הרשאה צרה, ואז המשתמש היה יכול לשנות גם נתונים שרק הסוכן כותב (PRD 4.2).
+
+    // מסמך אחד לבדיקת החיבור של שלב 0. מותר בו רק שדה זמן שנקבע בשרת.
+    match /users/{uid}/connectionTest/{docId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && docId == 'latest'
+        && request.resource.data.keys().hasOnly(['checkedAt'])
+        && request.resource.data.checkedAt == request.time;
+    }
+
+    // כל השאר חסום. זו גם ברירת המחדל של Firestore, והיא כתובה כאן כדי שיהיה ברור.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

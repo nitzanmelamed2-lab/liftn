@@ -1,0 +1,15 @@
+# סודות. לעולם לא נכנסים למאגר
+.env
+.env.*
+*.pem
+*.key
+*service-account*.json
+*-firebase-adminsdk-*.json
+# השם ש-Google נותנת לקובץ המפתח שמורידים
+liftn-app-*.json
+
+# קבצים שנוצרים לבד
+node_modules/
+.firebase/
+*-debug.log
+.DS_Store

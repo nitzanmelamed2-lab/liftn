@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LiftN | דף בדיקה</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1 class="logo" dir="ltr" aria-label="LiftN"><b>L</b>ift<b>N</b></h1>
+    <p class="note">דף בדיקה. זו הדגמה: לא להזין פרטים אמיתיים.</p>
+
+    <p id="message" class="message" role="alert"></p>
+    <p id="loading">טוענת…</p>
+    <noscript><p>כדי להיכנס צריך להפעיל JavaScript בדפדפן.</p></noscript>
+
+    <section id="signed-out" hidden>
+      <h2>כניסה</h2>
+      <form id="login-form" method="post">
+        <label for="email">אימייל</label>
+        <input id="email" name="email" type="email" dir="ltr" autocomplete="username" required>
+        <label for="password">סיסמה</label>
+        <input id="password" name="password" type="password" dir="ltr" autocomplete="current-password" required>
+        <button id="login-button" type="submit">כניסה</button>
+      </form>
+    </section>
+
+    <section id="signed-in" hidden>
+      <h2 id="welcome" tabindex="-1">הכניסה הצליחה</h2>
+      <p>מחוברת בתור <bdi id="user-email"></bdi></p>
+      <button id="check-button" type="button">בדיקת הרשאות</button>
+      <ul id="results" aria-live="polite"></ul>
+      <button id="logout-button" type="button" class="secondary">יציאה</button>
+    </section>
+  </main>
+  <script type="module" src="app.js"
+    onerror="document.getElementById('loading').hidden = true; document.getElementById('message').textContent = 'הדף לא נטען. כדאי לבדוק את החיבור לאינטרנט ולרענן.'"></script>
+</body>
+</html>

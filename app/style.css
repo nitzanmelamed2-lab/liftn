@@ -1,0 +1,64 @@
+/* עיצוב זמני וניטרלי. הפלטה והלוגו עוד פתוחים (PRD 12.4). */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  font: 1rem/1.5 system-ui, "Segoe UI", Arial, sans-serif;
+  color: #1f2328;
+  background: #f4f5f7;
+}
+
+main {
+  max-width: 26rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+
+.logo { margin: 0; font-size: 2.5rem; font-weight: 300; text-align: center; }
+.logo b { font-weight: 800; font-size: 1.15em; }
+.note { text-align: center; }
+
+section {
+  padding: 1.25rem;
+  border: 1px solid #d0d4da;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+h2 { margin: 0 0 1rem; font-size: 1.25rem; }
+label { display: block; margin-bottom: 0.25rem; font-weight: 600; }
+
+input, button {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+input { margin-bottom: 1rem; padding: 0 0.75rem; border: 1px solid #6b7280; }
+
+button {
+  border: 1px solid #1f2328;
+  background: #1f2328;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.secondary { background: #fff; color: #1f2328; }
+button:disabled { opacity: 0.6; cursor: wait; }
+:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+
+.message:empty { display: none; }
+.message {
+  padding: 0.75rem;
+  border: 1px solid #b42318;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #912018;
+}
+
+#results { margin: 1rem 0; padding: 0; list-style: none; }
+#results li { padding: 0.5rem 0; border-bottom: 1px solid #d0d4da; }
+#user-email { overflow-wrap: anywhere; }

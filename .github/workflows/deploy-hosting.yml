@@ -1,0 +1,49 @@
+name: Deploy to Firebase Hosting
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-hosting
+
+jobs:
+  deploy:
+    # הפעלה ידנית מענף אחר לא תעלה לאתר החי.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # היומן הזה ציבורי. לא מדפיסים את תוכן ה-Secret, גם לא בשגיאה.
+      - name: Deploy
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/service-account.json
+        run: |
+          if [ -z "$SERVICE_ACCOUNT" ]; then
+            echo "::error::The FIREBASE_SERVICE_ACCOUNT secret is missing. See docs/setup-deploy.md"
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          if ! jq -e '.type == "service_account" and .project_id == "liftn-app"' "$GOOGLE_APPLICATION_CREDENTIALS" > /dev/null 2>&1; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT is not a complete liftn-app key file. See docs/setup-deploy.md"
+            exit 1
+          fi
+          npx firebase deploy --only hosting --project liftn-app --non-interactive
+
+      - name: Remove key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/service-account.json"

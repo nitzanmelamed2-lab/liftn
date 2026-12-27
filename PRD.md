@@ -276,7 +276,7 @@ GitHub Actions
 
 | רכיב | בחירה | הערה |
 |---|---|---|
-| ממשק | אתר סטטי, PWA | המבנה המדויק ייקבע בשלב 0 |
+| ממשק | אתר סטטי, PWA | הקבצים ב-`app/`, בלי שלב בנייה. עולה אוטומטית ל-Firebase Hosting אחרי מיזוג ל-`main` |
 | נתונים והתחברות | Firebase, מסלול חינמי | כללי האבטחה הם הגבול בין משתמשים |
 | AI במוצר | Gemini דרך Cloudflare Worker | **משנה את הבריף**, שהציע Firebase AI Logic. הסיבה בסעיף 9.3 |
 | אוטומציה וסוכן | GitHub Actions | תזמון [רץ רק מהענף הראשי](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows?hl=en-US) ועלול להתעכב |
