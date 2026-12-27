@@ -20,13 +20,14 @@ CFG = dict(
     race=dict(caucasian=.55, asian=.2, african=.25), proportions=.7,
     details={
         # הבעה רגועה וידידותית: חיוך קל, עיניים מעט רכות
-        U + "mouth-corner-puller": .36, "mouth/mouth-angles-up": .3, U + "mouth-elevation": .08,
+        U + "mouth-corner-puller": .44, "mouth/mouth-angles-up": .3, U + "mouth-elevation": .08,
         U + "eye-left-slit": .12, U + "eye-right-slit": .12,
         U + "eyebrows-left-up": .12, U + "eyebrows-right-up": .12,
-        U + "eyebrows-left-inner-up": .5, U + "eyebrows-right-inner-up": .5,
+        U + "eyebrows-left-inner-up": .12, U + "eyebrows-right-inner-up": .12,
         "eyebrows/eyebrows-angle-up": .45, "head/head-oval": .6, "ears/l-ear-scale-decr": .8, "ears/r-ear-scale-decr": .8,
         "ears/l-ear-wing-decr": .5, "ears/r-ear-wing-decr": .5,
-        "torso/measure-shoulder-dist-decr": .5, "neck/neck-scale-vert-incr": .08, "neck/neck-scale-horiz-decr": .35,
+        "torso/measure-shoulder-dist-decr": .5, "arms/measure-upperarm-circ-decr": .35,
+        **{f"arms/{a}-upperarm-shoulder-muscle-decr": .3 for a in "lr"}, "neck/neck-scale-vert-incr": .08, "neck/neck-scale-horiz-decr": .35,
         "forehead/forehead-scale-vert-decr": .4, "head/head-age-decr": .2, "head/head-fat-incr": .1,
         "chin/chin-width-decr": .35, "chin/chin-bones-decr": .4, "chin/chin-height-decr": .15,
         "eyes/l-eye-scale-incr": .32, "eyes/r-eye-scale-incr": .32,
@@ -37,7 +38,8 @@ CFG = dict(
 # במסת שריר גבוהה: הגדרה ברורה יותר של כתפיים, זרועות, גב, בטן ורגליים
 MUSCLES = {k: v for k, v in {
     **{f"arms/{a}-{p}-muscle-incr": .3 for a in "lr" for p in ("upperarm", "lowerarm", "upperarm-shoulder")},
-    **{f"legs/{a}-{p}-muscle-incr": .4 for a in "lr" for p in ("upperleg", "lowerleg")},
+    **{f"legs/{a}-upperleg-muscle-incr": .4 for a in "lr"},
+    **{f"legs/{a}-lowerleg-muscle-decr": .45 for a in "lr"},          # השוק כבר גדולה מספיק בלי תוספת
     "torso/torso-muscle-dorsi-incr": .25, "stomach/stomach-tone-incr": .9,
 }.items() if os.path.exists(f"{base.data}/targets/{k}.target.gz")}
 print("שרירים:", sorted(MUSCLES))
@@ -67,6 +69,19 @@ near = cKDTree(base.v[BODY]).query(base.v)[1]
 P = sp.csr_matrix((np.ones(base.n), (np.arange(base.n), np.where(miss, near, np.arange(base.n)))), shape=(base.n,) * 2)
 W = normalize(P @ W)
 
+# כתף: מעבר הדרגתי יותר בין הגוף לזרוע, כדי שלא תיווצר בליטה כשהזרוע יורדת
+def soften_shoulders(W, rounds=14):
+    r = [i for f, _ in base.faces["body"] for i in f]; c = [i for f, _ in base.faces["body"] for i in f[1:] + f[:1]]
+    A = sp.csr_matrix((np.ones(len(r)), (r, c)), shape=(base.n,) * 2); A = A + A.T; A.data[:] = 1
+    L = sp.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
+    g = sum(np.exp(-(np.linalg.norm(base.v - J[bones.index("upperarm_" + a)] @ base.v, axis=1) / .85) ** 4) for a in "lr")
+    g[13380:] = 0; K = sp.diags(g); I = sp.diags(1 - g)
+    for _ in range(rounds):
+        W = I @ W + K @ (.5 * W + .5 * (L @ W))
+    return normalize(W)
+
+
+W = soften_shoulders(W)
 glb = Glb()
 info = {}
 
@@ -223,12 +238,12 @@ def write():
         info[name] = (len(x["uv"]), len(x["tri"]))
 
 
-def asset(name, path, levels=0, round_from=0, fields=()):
+def asset(name, path, levels=0, round_from=0, fields=(), attr=None):
     clo = load_mhclo(path)
     _, vt, groups = load_obj(clo["obj"])
     fs = [x for g in groups.values() for x in g]
     emit(name, [f for f, _ in fs], [t for _, t in fs], vt, [fit(clo, v) for v in ALL],
-         fit_weights(clo, W), levels, round_from=round_from, fields=fields)
+         fit_weights(clo, W), levels, round_from=round_from, fields=fields, attr=attr)
 
 
 # ---- בגדים: מתוך "טייץ העזר" של הגוף עצמו, ולכן הם משתנים יחד איתו ----
@@ -301,7 +316,7 @@ bf, bt = [f for f, _ in body], [t for _, t in body]
 Tb = tris(bf)
 
 
-def outside(cloth, v, idx, gap):
+def outside(cloth, v, idx, gap, pull=None):
     """מרחיק את הבד מהגוף: כל קודקוד לפחות gap מעל פני הגוף הקרובים."""
     n = normals(v[:13380], Tb)
     p = cloth.copy()
@@ -311,30 +326,35 @@ def outside(cloth, v, idx, gap):
         w = 1 / (d + .02) ** 2; w /= w.sum(1, keepdims=True)
         nn = (n[j] * w[..., None]).sum(1); nn /= np.linalg.norm(nn, axis=1, keepdims=True)
         h = ((p[idx] - (v[j] * w[..., None]).sum(1)) * nn).sum(1)
-        p[idx] += nn * np.clip((gap(base.v[idx]) if callable(gap) else gap) - h, 0, None)[:, None]
+        p[idx] += nn * (lambda e: np.maximum(e, 0) + (np.minimum(e, 0) * pull if pull is not None else 0))((gap(base.v[idx]) if callable(gap) else gap) - h)[:, None]
     return p
 
 
-def garment(name, mask, smooth, gap, fields, attr=None):
+def garment(name, mask, smooth, gap, fields, attr=None, tight=None, rim=.045):
+    """tight: היכן הבד צמוד ממש לעור (כתפיות), ולא מתוח ומוחלק."""
     f = [tf[i] for i in np.where(mask)[0]]; t = [tt[i] for i in np.where(mask)[0]]
     idx = np.unique([i for x in f for i in x])
-    S, soft = smooth_cloth(f, smooth), smooth_cloth(f, 2)
+    S, soft, S1 = smooth_cloth(f, smooth), smooth_cloth(f, 2), smooth_cloth(f, 2)
+    q = tight(base.v)[:, None] if tight else 0
     pos = []
     for v in ALL:
-        a = S(v)
+        a = S(v) * (1 - q) + S1(v) * q
         for _ in range(10):         # מרחיקים מהגוף ומחליקים את ההזזה, כדי שלא ייווצרו קפלים חדים
             d = outside(a, v, idx, gap) - a
             a = a + soft(d)
+        if tight:                   # הכתפייה מונחת על העור, ולא תלויה מעליו
+            a = outside(a, v, idx, gap, q[idx, 0])
         pos.append(a)
     # משקלי השלד של הגוף עצמו, כדי שהבגד יזוז בדיוק איתו
     d, j = cKDTree(V0[BODY]).query(pos[0][idx], k=5); w = 1 / (d + .03) ** 2; w /= w.sum(1, keepdims=True)
     M = sp.csr_matrix((w.ravel(), (np.repeat(idx, 5), j.ravel())), shape=(base.n,) * 2)
-    emit(name, f, t, base.vt, pos, normalize(M @ W), levels=2, fields=fields, rim=.045, attr=attr)
+    emit(name, f, t, base.vt, pos, normalize(M @ W), levels=2, fields=fields, rim=rim, attr=attr)
     return idx
 
 
 garment("shorts", leg, 1, .035, [lambda p: WAIST - p[:, 1], lambda p: p[:, 1] - HEM])
-garment("top", top, 22, .05, [lambda p: p[:, 1] - UNDERBUST, neckline, armhole], panel)
+strap = lambda p: ramp(p[:, 1], 4.45, 5.0)
+garment("top", top, 22, lambda p: .05 - .022 * strap(p), [lambda p: p[:, 1] - UNDERBUST, neckline, armhole], panel, strap, .03)
 
 # ---- גוף: בלי העור שמתחת לבגדים, כך שהדמות לבושה גם בקובץ עצמו ----
 bc = np.array([base.v[f].mean(0) for f in bf])
@@ -387,6 +407,7 @@ def cap_attr(p0, n0, p):
 
 def scalp(p0, n0, p):
     out = {"_SCALP": np.where(p[:, 1] > 6.5, hairline(p), -1)}
+    d = cKDTree(eye_v).query(p0)[0]; out["_WET"] = np.exp(-(d / .022) ** 2) * (p[:, 1] > 6.5)          # שפת העפעף
     if os.environ.get("CHECK"):         # לבדיקה בלבד: עור שאסור שייראה, כי הוא מתחת לבגד
         a = np.minimum(np.minimum(neckline(p), armhole(p)), p[:, 1] - UNDERBUST); b = np.minimum(WAIST - p[:, 1], p[:, 1] - HEM)
         arms = np.isin(dom[cKDTree(base.v[BODY]).query(p)[1]], list(ARM))
@@ -412,11 +433,11 @@ def tubes(ribbons):
     return np.concatenate(V), np.concatenate(N), np.concatenate(F), np.concatenate(S), np.array(A)
 
 
-def rigid(name, V, N, tri, extra, uv=None):
+def rigid(name, V, N, tri, extra, uv=None, P=None):
     """חלק שמחובר לראש בלבד."""
-    P = on_head(V); D = np.zeros((len(V), 4), int); D[:, 0] = bones.index("head")
+    P = on_head(V) if P is None else P; D = np.zeros((len(V), 4), int); D[:, 0] = bones.index("head")
     w = np.zeros((len(V), 4)); w[:, 0] = 1
-    PARTS[name] = dict(P=P, N=[N] * len(ALL), uv=np.zeros((len(V), 2)) if uv is None else uv, tri=tri, top=D, ww=w, extra=extra)
+    PARTS[name] = dict(P=P, N=N if isinstance(N, list) else [N] * len(ALL), uv=np.zeros((len(V), 2)) if uv is None else uv, tri=tri, top=D, ww=w, extra=extra)
 
 
 rng = np.random.default_rng(7)
@@ -432,10 +453,10 @@ def ponytail():
     out, k = [], 22; t = np.linspace(0, 1, k); base0 = ROOT + AXIS * .12
     X = np.array([1., 0, 0])
     for i in range(150):
-        thin = i >= 118                                     # שערות בודדות ששוברות את הצללית
-        rho = 1.02 + .13 * rng.random() if thin else np.sqrt(rng.random()) if i > 50 else .9 + .1 * rng.random()
+        thin = i >= 138                                     # שערות בודדות ששוברות את הצללית
+        rho = 1.0 + .07 * rng.random() if thin else np.sqrt(rng.random()) if i > 50 else .9 + .1 * rng.random()
         phi = rng.random() * 2 * np.pi if i > 50 else i / 51 * 2 * np.pi
-        end = rng.uniform(.78, 1.04); u = t * end
+        end = 1.04 - .42 * rng.random() ** 1.6; u = t * end
         c = bez(u, base0, base0 + [0, .42, -.42], base0 + [0, .1, -1.05], [0, 6.9, -.98], [0, 5.95, -.86])
         T = np.gradient(c, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True)
         Nn = np.cross(T, X)
@@ -447,25 +468,7 @@ def ponytail():
         c = c + rad * (r * (.93 + (rho - .93) * ramp(u, .12, .45) if thin else rho))[:, None] + wav * (1.3 if thin else 1)
         wide = (rng.uniform(.008, .02) if thin else rng.uniform(.09, .15)) * np.interp(u, [0, .1, .4, 1.04], [.45, .7, 1, .75])
         out.append((c, wide, -np.sin(phi) * X + np.cos(phi) * Nn, rad / np.linalg.norm(rad, axis=1, keepdims=True), i * 1.37))
-    return tubes(out + wisps())
-
-
-def wisps():
-    """קווצות דקות משוחררות ליד הרקות."""
-    out, k = [], 22; t = np.linspace(0, 1, k)
-    skin = cKDTree(base.v[BODY])
-    for side in (-1, 1):
-        for j in range(4):
-            a = np.array([side * .8, 7.72 - .05 * j, .98 - .055 * j]); L = rng.uniform(.35, .9)
-            c = bez(t, a, a + [0, -.2 * L, .02], a + [0, -.65 * L, .07], a + [0, -L, rng.uniform(-.16, .08)])
-            q = base.v[skin.query(c)[1]]
-            for _ in range(3):
-                q = base.v[skin.query(np.c_[q[:, 0], c[:, 1:]])[1]]
-            x = np.convolve(np.pad(np.abs(q[:, 0]), 3, "edge"), np.ones(7) / 7, "valid")
-            c[:, 0] = side * (x + .025 + .05 * np.sin(t * np.pi) + .04 * t * rng.random())
-            n = np.tile([side * .9, 0., .43], (k, 1)); b = np.tile([0., 0, 1.], (k, 1))
-            out.append((c, np.full(k, rng.uniform(.006, .013)) * np.interp(t, [0, 1], [1, .4]), b, n, 300 + j * 2.1 + side))
-    return out
+    return tubes(out)
 
 
 def braid():
@@ -484,48 +487,46 @@ def braid():
             o = np.cos(f) * a * 1.1 + np.sin(f) * b * .85
             out.append((m + o * r[:, None], size * .30, -np.sin(f) * a + np.cos(f) * b, o / np.linalg.norm(o, axis=1, keepdims=True), 400 + s * 40 + i * 1.7))
     out = [(m, w, b, n, q) for m, w, b, n, q in out]
-    return tubes(out + wisps())
+    return tubes(out)
 
 
 def headband():
-    """סרט ראש: טבעת נטויה שנמדדת מהראש ומהשיער, עם עובי ושפה מעוגלת. ועוד גומייה לקוקו."""
-    n, rows = 120, 9
-    up = np.array([0, .925, -.38]); up /= np.linalg.norm(up); X = np.array([1., 0, 0]); Z = np.cross(X, up)
-    c = np.array([0, 7.74, .55])
-    pts = np.concatenate([base.v[HEAD], np.array([base.v[f].mean(0) for f in bf])])
-    pts = pts[(pts[:, 1] > 7) & (np.abs(pts[:, 0]) < .8)]
-    q = pts - c; h = q @ up; q = q[np.abs(h) < .45]; h = h[np.abs(h) < .45]
-    ang = np.arctan2(q @ X, q @ Z); rad = np.hypot(q @ X, q @ Z)
+    """סרט ראש: טבעת שלמה שמקיפה את כל הראש מעל השיער ומתחת לקוקו. ועוד גומייה לקוקו."""
+    import bpy  # noqa: F401 (טוען את mathutils)
+    from mathutils.bvhtree import BVHTree
+    from scipy.ndimage import gaussian_filter, maximum_filter
+    n, rows = 144, 9
+    up = np.array([0, .94, -.34]); up /= np.linalg.norm(up); X = np.array([1., 0, 0]); Z = np.cross(X, up)
+    c = np.array([0, 7.74, .55]); half = .145
     A = np.linspace(-np.pi, np.pi, n, endpoint=False); H = np.linspace(-1, 1, rows)
-    half = .20 + .035 * np.cos(A)
-    R = np.zeros((rows, n))
-    for i, s in enumerate(H):
-        for j, a in enumerate(A):
-            da = np.abs((ang - a + np.pi) % (2 * np.pi) - np.pi)
-            w = np.exp(-(da / .13) ** 2 - ((h - s * half[j]) / .09) ** 2) + 1e-12
-            R[i, j] = (rad * w).sum() / w.sum()
-    from scipy.ndimage import gaussian_filter1d
-    R = gaussian_filter1d(R, 3, axis=1, mode="wrap")
-    gap = np.zeros((rows, n))
-    for i, s in enumerate(H):
-        p = c + (Z * np.cos(A)[:, None] + X * np.sin(A)[:, None]) * R[i][:, None] + up * (s * half)[:, None]
-        gap[i] = .10 * ramp(hairline(p), -.02, .45)             # עובי השיער שמתחת לסרט
-    from scipy.ndimage import gaussian_filter
-    gap = .05 + gaussian_filter(gap, (3, 13), mode=("nearest", "wrap"))
-    P, r2 = [], []
-    for i, s in enumerate(H):
-        edge = -.05 * abs(s) ** 6
-        P.append(c + (Z * np.cos(A)[:, None] + X * np.sin(A)[:, None]) * (R[i] + gap[i] + edge)[:, None] + up * (s * half)[:, None])
-    # שפה פנימית
-    for i, s in ((0, -1), (rows - 1, 1)):
-        P.insert(0 if s < 0 else len(P), c + (Z * np.cos(A)[:, None] + X * np.sin(A)[:, None]) * (R[i] - .03)[:, None] + up * (s * half * .96)[:, None])
-    P = np.array(P); m = len(P)
+    D = Z * np.cos(A)[:, None] + X * np.sin(A)[:, None]
+
+    def ring(k):
+        """נמדד בנפרד בכל מבנה גוף, על פני הראש כולל השיער. כך הסרט לא שוקע בתוך השיער."""
+        head = lift[k][:13380]; M = AFF[k]; ck = np.r_[c, 1] @ M
+        t = [x for x in Tb if base.v[x][:, 1].min() > 6.3 and not ((np.abs(base.v[x][:, 0]) > .66) & (base.v[x][:, 1] < 7.42)).any()]
+        tree = BVHTree.FromPolygons(head.tolist(), [list(map(int, x)) for x in t])
+        d = D @ M[:3]; d /= np.linalg.norm(d, axis=1, keepdims=True); u = up @ M[:3]; u /= np.linalg.norm(u)
+        R = np.full((rows, n), np.nan)
+        for i, s in enumerate(H):
+            for j in range(n):
+                h = tree.ray_cast((ck + u * s * half + d[j] * 3).tolist(), (-d[j]).tolist())
+                if h[0] is not None and 3 - h[3] > .5:
+                    R[i, j] = 3 - h[3]
+        for i in range(rows):
+            ok = ~np.isnan(R[i]); R[i] = np.interp(A, A[ok], R[i][ok], period=2 * np.pi)
+        R = gaussian_filter(maximum_filter(R, (3, 5), mode=("nearest", "wrap")), (1.2, 3), mode=("nearest", "wrap"))
+        P = [ck + d * (R[i] + .028 - .03 * abs(s) ** 6)[:, None] + u * s * half for i, s in enumerate(H)]
+        for i, s in ((0, -1), (rows - 1, 1)):                       # שפה פנימית
+            P.insert(0 if s < 0 else len(P), ck + d * (R[i] - .05)[:, None] + u * s * half * .97)
+        return np.array(P).reshape(-1, 3)
+    P = [ring(k) for k in range(len(ALL))]; m = rows + 2
     f = []
     for i in range(m - 1):
         for j in range(n):
             a, b = i * n + j, i * n + (j + 1) % n
             f += [[a, b, b + n], [a, b + n, a + n]]
-    V = P.reshape(-1, 3); f = np.array(f)
+    V = P[0]; f = np.array(f)
     # גומייה
     k, l = 40, 12; tc = ROOT + AXIS * .17; W2 = np.cross(AXIS, X); a, b = np.meshgrid(np.arange(k), np.arange(l), indexing="ij")
     a, b = a.ravel() * 2 * np.pi / k, b.ravel() * 2 * np.pi / l
@@ -533,19 +534,34 @@ def headband():
     T = tc + e * (.125 + .045 * np.cos(b))[:, None] + AXIS * (.075 * np.sin(b))[:, None]
     g = np.array([[i * l + j, ((i + 1) % k) * l + j, ((i + 1) % k) * l + (j + 1) % l, i * l + (j + 1) % l] for i in range(k) for j in range(l)])
     g = np.concatenate([g[:, [0, 1, 2]], g[:, [0, 2, 3]]])
-    out = []
-    for v, t, mid in ((V, f, c), (T, g, None)):
-        N = normals(v, t); ref = v - (mid if mid is not None else tc + e * .125)
-        if ((N * ref).sum(1)).mean() < 0:
-            t = t[:, ::-1]; N = -N
-        out.append((v, t, N))
-    return np.concatenate([out[0][0], out[1][0]]), np.concatenate([out[0][2], out[1][2]]), np.concatenate([out[0][1], out[1][1] + len(V)]), len(V)
+    if (normals(V, f) * (V - V.mean(0))).sum(1).mean() < 0:
+        f = f[:, ::-1]
+    if (normals(T, g) * (T - tc - e * .125)).sum(1).mean() < 0:
+        g = g[:, ::-1]
+    tie = on_head(T); pos = [np.concatenate(x) for x in zip(P, tie)]; tri = np.concatenate([f, g + len(V)])
+    return pos, [np.concatenate([normals(a, f), normals(b, g)]) for a, b in zip(P, tie)], tri, len(V)
+
+
+eye_clo = load_mhclo(f"{H}/eyes/high-poly/high-poly.mhclo"); eye_v = fit(eye_clo, V0); EYE_Y = eye_v[:, 1].mean()
+BROW = f"{SRC}/eyebrows01/eyebrows/mindfront_eyebrows_03/mindfront_eyebrows_03.mhclo"
+brow_clo = load_mhclo(BROW); brow_v = fit(brow_clo, base.v)
+bq = brow_v[brow_v[:, 0] > 0]; BOX = np.array([bq[:, 0].min() - .06, bq[:, 1].min() - .06, bq[:, 0].max() + .06, bq[:, 1].max() + .06])
+
+
+def brow_card():
+    """משטח דק שעוקב אחרי העור, ועליו מצוירות שערות הגבה. שני הצדדים חולקים אותה טקסטורה."""
+    c = np.array([base.v[f].mean(0) for f in bf]); x = np.abs(c[:, 0]); m = .02
+    k = np.where((x > BOX[0] - m) & (x < BOX[2] + m) & (c[:, 1] > BOX[1] - m) & (c[:, 1] < BOX[3] + m) & (c[:, 2] > .7))[0]
+    f = [bf[i] for i in k]
+    vt = np.stack([(np.abs(base.v[:, 0]) - BOX[0]) / (BOX[2] - BOX[0]), (base.v[:, 1] - BOX[1]) / (BOX[3] - BOX[1])], 1)
+    up = [np.r_[v[:13380] + normals(v[:13380], Tb) * .012, v[13380:]] for v in ALL]
+    emit("eyebrows", f, f, vt, up, W, 1, (bf, bf))
 
 
 emit("body", [bf[i] for i in vis], [bt[i] for i in vis], base.vt, SKIN, W, 1, (bf, bt), attr=scalp)
 asset("eyes", f"{H}/eyes/high-poly/high-poly.mhclo")
-asset("eyebrows", f"{H}/eyebrows/eyebrow010/eyebrow010.mhclo")
-asset("eyelashes", f"{H}/eyelashes/eyelashes01/eyelashes01.mhclo")
+brow_card()
+asset("eyelashes", f"{H}/eyelashes/eyelashes01/eyelashes01.mhclo", attr=lambda p0, n0, p: {"_LOW": (p0[:, 1] < EYE_Y).astype(float)})
 # קרקפת: פני הראש, בעובי שגדל פנימה מקו השיער
 thick = .012 + .10 * ramp(hairline(base.v), -.02, .45)
 near_root = np.linalg.norm(base.v - ROOT, axis=1); thick += .05 * np.exp(-(near_root / .3) ** 2)
@@ -557,7 +573,7 @@ rigid("hair_ponytail", V, N, A, {"_FLOW": F, "_STR": S})
 V, N, F, S, A = braid()
 rigid("hair_braid", V, N, A, {"_FLOW": F, "_STR": S})
 V, N, A, nb = headband()
-rigid("headband", V, N, A, {"_TIE": (np.arange(len(V)) >= nb).astype(float)})
+rigid("headband", V[0], N, A, {"_TIE": (np.arange(len(V[0])) >= nb).astype(float)}, P=V)
 SHOE = f"{SRC}/shoes02/clothes/punkduck_tennis_shoes/punkduck_tennis_shoes.mhclo"
 SOCK = -6.93
 asset("shoes", SHOE, 1, fields=[lambda p: SOCK - p[:, 1]])
@@ -587,38 +603,152 @@ def save(im, name, size, q=88):
     im.resize((size, size), Image.LANCZOS).save(f"{OUT}/{name}", quality=q)
 
 
-def skin(path, name):
-    """הטקסטורה המקורית אדומה מאוד בברכיים ובמרפקים. מאזנים את הגוון בגוף, ולא בפנים."""
-    from scipy.ndimage import gaussian_filter
-    im = Image.open(path).convert("RGB").resize((2048, 2048), Image.LANCZOS)
-    m = Image.new("L", im.size); dr = ImageDraw.Draw(m)
-    for f, t in body:
-        if base.v[f][:, 1].mean() < 5.9:
-            dr.polygon([(x * 2048, (1 - y) * 2048) for x, y in base.vt[t]], fill=255, outline=255)
-    k = np.array(m) / 255.; a = np.array(im).astype(float)
-    low = np.stack([gaussian_filter(a[..., c] * k, 22) for c in range(3)], -1) / np.maximum(gaussian_filter(k, 22), 1e-3)[..., None]
-    mean = np.median(low[k > .5], 0)
-    soft = gaussian_filter(k, 6)[..., None] * k[..., None]
-    a *= 1 + soft * (np.clip(mean / np.maximum(low, 1), .5, 2.2) ** .92 - 1)
-    low = np.stack([gaussian_filter(a[..., c] * k, 7) for c in range(3)], -1) / np.maximum(gaussian_filter(k, 7), 1e-3)[..., None]
-    a *= 1 + soft * (np.clip(mean / np.maximum(low, 1), .6, 1.8) ** .6 - 1)
-    save(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)), name + ".webp", 2048, 90)
+def position_map(faces, uvs, vt, v, n, box=(0, 0, 1, 1), values=None):
+    """לכל פיקסל בטקסטורה: המקום שלו בגוף. box: חלק מהטקסטורה (שמאל, למעלה, ימין, למטה)."""
+    out = np.full((n, n, 3 if values is None else values.shape[1]), np.nan); lo0 = np.array(box[:2]); size = np.array(box[2:]) - lo0
+    val = v if values is None else values
+    for f, t in zip(faces, uvs):
+        for a in range(1, len(f) - 1):
+            q = (vt[[t[0], t[a], t[a + 1]]] * [1, -1] + [0, 1] - lo0) / size * n; w = val[[f[0], f[a], f[a + 1]]]
+            lo, hi = np.floor(q.min(0) - 1).astype(int), np.ceil(q.max(0) + 1).astype(int)
+            x0, x1, y0, y1 = max(lo[0], 0), min(hi[0], n), max(lo[1], 0), min(hi[1], n)
+            m = np.array([q[1] - q[0], q[2] - q[0]]).T
+            if x1 <= x0 or y1 <= y0 or abs(np.linalg.det(m)) < 1e-9:
+                continue
+            X, Y = np.meshgrid(np.arange(x0, x1), np.arange(y0, y1))
+            uv = np.linalg.solve(m, np.stack([X.ravel() + .5 - q[0, 0], Y.ravel() + .5 - q[0, 1]]))
+            b = np.stack([1 - uv.sum(0), *uv]); ok = b.min(0) > -.08
+            out[Y.ravel()[ok], X.ravel()[ok]] = b[:, ok].T @ w
+    return out
 
 
-skin(f"{SRC}/skins01/skins/onlytheghosts_young_eurasian_female/young_eurasian_female_diffuse.png", "skin_light")
-skin(f"{H}/skins/young_african_female/young_darkskinned_female_diffuse.png", "skin_dark")
-for n, p in dict(eye_brown=f"{H}/eyes/materials/brownlight_eye.png", brow=f"{H}/eyebrows/eyebrow010/eyebrow010.png",
-                 lash=f"{H}/eyelashes/eyelashes01/eyelashes01.png").items():
-    save(Image.open(p).convert("RGBA"), n + ".webp", 1024 if n == "eye_brown" else 512, 92)
-brow = np.array(Image.open(f"{H}/eyebrows/eyebrow010/eyebrow010.png").convert("RGBA")).astype(float)
-brow[..., 3] = 255 * (brow[..., 3] / 255) ** .55                # גבות מלאות יותר
-save(Image.fromarray(brow.astype(np.uint8)), "brow.webp", 512, 92)
-# קשתית חומה: האיור המקורי צהוב מדי
-eye = np.array(Image.open(f"{H}/eyes/materials/brownlight_eye.png").convert("RGBA")).astype(float)
-rgb = eye[..., :3] / 255; sat = (rgb.max(-1) - rgb.min(-1)) / (rgb.max(-1) + 1e-6)
-k = np.clip((sat - .28) / .2, 0, 1)[..., None]
-eye[..., :3] = 255 * (rgb * (1 - k) * [.97, .95, .93] + k * rgb * [.66, .50, .55] + k * [.02, .01, .01])
-save(Image.fromarray(eye.astype(np.uint8)), "eye_brown.webp", 1024, 92)
+def noise3(p, scale, seed):
+    """רעש רך במרחב, כדי שהגוון ישתנה בלי תפרים בין חלקי הטקסטורה."""
+    r = np.random.default_rng(seed); g = r.random((32, 32, 32)); q = p * scale + seed; i = np.floor(q).astype(int); f = q - i; f = f * f * (3 - 2 * f); s = 0
+    for a in (0, 1):
+        for b in (0, 1):
+            for c in (0, 1):
+                k = np.abs(1 - a - f[..., 0]) * np.abs(1 - b - f[..., 1]) * np.abs(1 - c - f[..., 2])
+                s = s + k * g[(i[..., 0] + a) % 32, (i[..., 1] + b) % 32, (i[..., 2] + c) % 32]
+    return s - .5
+
+
+FACE_BOX = np.array([1536, 800, 2048, 1312]) / 2048
+from scipy.ndimage import gaussian_filter
+blur = lambda a, k, r: np.stack([gaussian_filter(a[..., c] * k, r) for c in range(3)], -1) / np.maximum(gaussian_filter(k, r), 1e-3)[..., None]
+POS = np.nan_to_num(position_map(bf, bt, base.vt, base.v, 2048), nan=-99)
+FPOS = np.nan_to_num(position_map(bf, bt, base.vt, base.v, 1024, FACE_BOX), nan=-99)
+KNEE = [np.asarray(J[bones.index("calf_" + a)] @ base.v).ravel() for a in "lr"]
+near = lambda p, c, r: np.exp(-(((p - np.array(c)) / np.array(r)) ** 2).sum(-1))
+eyes_c = [eye_b[eye_b[:, 0] * k > 0].mean(0) for eye_b in (fit(eye_clo, base.v),) for k in (1, -1)]
+MOUTH = base.v[[i for i in range(13380) if base.v[i, 2] > 1.2 and abs(base.v[i, 0]) < .3 and 6.75 < base.v[i, 1] < 7.0]].mean(0)
+print("עיניים, פה, ברכיים:", np.round(eyes_c, 2).tolist(), MOUTH.round(2), np.round(KNEE, 2).tolist())
+
+
+def face_height():
+    """תבליט עדין של העור: נקבוביות, התאים הזעירים שביניהן, וקמטוטי שפתיים. אפור, גבוה = בהיר."""
+    face = [x for x in Tb if base.v[x][:, 1].min() > 6.2 and base.v[x][:, 2].min() > .1]
+    a, b, c = (base.v[[x[k] for x in face]] for k in range(3))
+    area = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2; r = np.random.default_rng(3); k = int(area.sum() / .0105 ** 2)
+    i = r.choice(len(face), k, p=area / area.sum()); u, w = r.random(k), r.random(k); m = u + w > 1; u[m], w[m] = 1 - u[m], 1 - w[m]
+    pts = a[i] + (b - a)[i] * u[:, None] + (c - a)[i] * w[:, None]
+    d, j = cKDTree(pts).query(FPOS.reshape(-1, 3), k=2, workers=-1)
+    deep = r.random(k)[j[:, 0]] ** 3
+    h = -.75 * deep * np.exp(-(d[:, 0] / .0035) ** 2) + .32 * np.clip((d[:, 1] - d[:, 0]) / .006, 0, 1)
+    h = h.reshape(1024, 1024); x, y = FPOS[..., 0], FPOS[..., 1]
+    zone = .55 + .6 * near(FPOS, [0, 7.08, 1.6], [.24, .2, .5]) + .35 * near(np.abs(FPOS), [.40, 7.02, 1.2], [.28, .2, .5]) + .2 * near(FPOS, [0, 7.65, 1.3], [.6, .2, .5])
+    lip = LIPS; crease = noise3(np.stack([x * 1., y * .12, y * 0], -1), 42, 5) + .6 * noise3(np.stack([x, y * .15, y * 0], -1), 85, 6)
+    return h * zone * (1 - lip) + crease * 1.1 * lip
+
+
+def lips():
+    a = np.array(Image.open(LIGHT).convert("RGB").resize((2048, 2048), Image.LANCZOS)).astype(float)
+    x0, y0, x1, y1 = (FACE_BOX * 2048).astype(int); a = a[y0:y1, x0:x1]
+    red = gaussian_filter(a[..., 0] - .5 * (a[..., 1] + a[..., 2]), 2); m = ramp(red, 62, 88)
+    m = np.array(Image.fromarray((m * 255).astype(np.uint8)).resize((1024, 1024), Image.BICUBIC)) / 255.
+    return m * (near(FPOS, MOUTH, [.34, .2, .6]) > .3)
+
+
+LIGHT = f"{SRC}/skins01/skins/onlytheghosts_young_eurasian_female/young_eurasian_female_diffuse.png"
+
+
+def skin(path, name, dark=False):
+    """הטקסטורה המקורית אדומה בברכיים, ויש בה צללים צרובים. מאזנים את הגוון, ומוסיפים מפת פנים חדה."""
+    im = Image.open(path).convert("RGB").resize((2048, 2048), Image.LANCZOS); a = np.array(im).astype(float); src = a.copy()
+    k = ((POS[..., 1] < 5.9) & (POS[..., 1] > -50)).astype(float); soft = gaussian_filter(k, 6)[..., None] * k[..., None]
+    low = blur(a, k, 24); mean = np.median(low[k > .5], 0)
+    a *= 1 + soft * (np.clip(mean / np.maximum(low, 1), .5, 2.2) ** .93 - 1)
+    # כתמים בינוניים: בברכיים כמעט נעלמים, ובשאר הגוף נחלשים
+    knee = np.clip(sum(near(POS, c, [1.1, 1.25, 1.6]) for c in KNEE) * 1.6, 0, 1)
+    mid, fine = blur(a, k, 14), blur(a, k, 1.6)
+    keep = (.42 - .37 * knee)[..., None]
+    a = a * (1 - soft) + soft * np.clip(mid + (fine - mid) * keep + (a - fine), 0, 255)
+    save(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)), name + ".webp", 2048, 88)
+    x0, y0, x1, y1 = (FACE_BOX * 2048).astype(int)
+    f = np.array(Image.fromarray(np.clip(src[y0:y1, x0:x1], 0, 255).astype(np.uint8)).resize((1024, 1024), Image.BICUBIC)).astype(float)
+    cheek = np.median(f[near(np.abs(FPOS), [.42, 6.98, 1.2], [.2, .15, .5]) > .5], 0)
+    # צל חום צרוב סביב העיניים, בצדי האף ובמצח
+    lo = np.stack([gaussian_filter(f[..., c], 26) for c in range(3)], -1); eyes = np.clip(sum(near(FPOS, c, [.36, .24, .5]) for c in eyes_c), 0, 1)
+    whole = near(FPOS, [0, 7.25, 1.2], [.8, .75, .9]) * (1 - LIPS)
+    f *= 1 + ((.35 * whole + .35 * eyes)[..., None]) * (np.clip(cheek / np.maximum(lo, 1), .6, 1.8) - 1) * (1 - LIPS[..., None])
+    # גוון חי: סומק עדין בלחיים, באף ובסנטר, וכתמי גוון קטנים
+    warm = .9 * near(np.abs(FPOS), [.44, 7.03, 1.15], [.22, .15, .5]) + .75 * near(FPOS, [0, 7.05, 1.7], [.15, .10, .4]) + .3 * near(FPOS, [0, 6.6, 1.3], [.2, .1, .5])
+    q = noise3(FPOS, 9, 1) + .7 * noise3(FPOS, 21, 2); t = noise3(FPOS, 48, 4)
+    amp = .5 if dark else .7
+    f *= 1 + amp * (warm[..., None] * [.02, -.055, -.045] + (q * (1 - LIPS))[..., None] * [.02, .07, .075] + t[..., None] * [.03, .045, .045])
+    spots = np.clip(noise3(FPOS, 70, 8) - .27, 0, 1) * ramp(noise3(FPOS, 6, 9), 0, .25) * (1 - LIPS)
+    f *= 1 - spots[..., None] * np.array([.22, .38, .42]) * (0 if dark else 1)
+    f *= 1 + np.clip(HEIGHT, -.6, .3)[..., None] * [.05, .085, .09]                    # הנקבובית מעט כהה יותר
+    if not dark:
+        rose = np.array([196, 118, 108.]); g = f.mean(-1, keepdims=True)
+        f = f * (1 - .55 * LIPS[..., None]) + .55 * LIPS[..., None] * rose * (g / max(g[LIPS > .6].mean(), 1)) ** .8
+    save(Image.fromarray(np.clip(f, 0, 255).astype(np.uint8)), name.replace("skin", "face") + ".webp", 1024, 86)
+
+
+def brow_texture():
+    """שערות הגבה של Mindfront, מצוירות לתוך תמונה אחת עם שקיפות."""
+    _, _, g = load_obj(brow_clo["obj"]); w, h, k = 768, 256, 4
+    im = Image.new("L", (w * k, h * k)); layer = np.zeros((h * k, w * k), np.float32); r = np.random.default_rng(5)
+    q = (brow_v[:, :2] - BOX[:2]) / (BOX[2:] - BOX[:2]) * [w * k, -h * k] + [0, h * k]
+    fs = [f for x in g.values() for f, _ in x if brow_v[f][:, 0].min() > 0]
+    dr = ImageDraw.Draw(im)
+    for f in fs:
+        dr.polygon([tuple(x) for x in q[f]], fill=255)
+    a = np.array(im.resize((w, h), Image.LANCZOS)).astype(float) / 255
+    x = np.linspace(0, 1, w); a = a * (.35 + .65 * ramp(x, .06, .34))
+    a = np.clip(.62 * a + .22 * gaussian_filter(a, 1.2) + .16 * gaussian_filter(a, 9), 0, 1)            # שיער רך, וצל קל על העור שמתחתיו
+    out = np.full((h, w, 4), 255, np.uint8); out[..., 3] = a * 255
+    Image.fromarray(out).save(f"{OUT}/brow.webp", quality=90)
+    print("גבה: כיסוי", a.mean().round(3))
+
+
+LIPS = lips(); HEIGHT = face_height()
+save(Image.fromarray(np.clip(128 + HEIGHT * 120, 0, 255).astype(np.uint8)), "face_h.webp", 1024, 84)
+skin(LIGHT, "skin_light")
+skin(f"{H}/skins/young_african_female/young_darkskinned_female_diffuse.png", "skin_dark", True)
+save(Image.open(f"{H}/eyelashes/eyelashes01/eyelashes01.png").convert("RGBA"), "lash.webp", 512, 92)
+brow_texture()
+
+
+def eye_texture():
+    """קשתית חומה עם עומק: טבעת כהה בהיקף, חלק עליון מוצל ותחתון מואר, ולובן רך."""
+    eye = np.array(Image.open(f"{H}/eyes/materials/brownlight_eye.png").convert("RGBA")).astype(float); n = len(eye)
+    rgb = eye[..., :3] / 255; y, x = np.mgrid[:n, :n] / n
+    for cx, cy in ((.2925, .7035), (.7055, .2965)):
+        r = np.hypot(x - cx, y - cy) / .1135; iris = 1 - ramp(r, .93, 1.05); white = (r < 2.2) & (iris < 1)
+        lum = rgb.mean(-1, keepdims=True); fib = np.clip((lum - .1) / .55, 0, 1)
+        brown = np.array([.075, .032, .016]) * (1 - fib) + np.array([.50, .275, .135]) * fib
+        brown *= (1 - .72 * ramp(r, .74, 1.0))[..., None] * (.62 + .75 * ramp((y - cy) / .1135, -.7, .9))[..., None]
+        brown += (np.exp(-((r - .42) / .12) ** 2) * .055)[..., None] * [1, .62, .3]
+        brown *= ramp(r, .30, .38)[..., None]
+        w = rgb * [1.02, .985, .965]; w = w * .55 + .45 * np.array([.80, .775, .755]); w *= (1 - .17 * np.exp(-((r - 1.05) / .13) ** 2))[..., None]
+        far = r < 2.2
+        rgb = np.where(far[..., None], brown * iris[..., None] + w * (1 - iris[..., None]), rgb)
+    eye[..., :3] = np.clip(rgb, 0, 1) * 255
+    save(Image.fromarray(eye.astype(np.uint8)), "eye_brown.webp", 1024, 90)
+
+
+eye_texture()
 
 
 def shoe_texture():
@@ -644,18 +774,7 @@ def shoe_texture():
 def paint_shoe(im):
     """צובע לפי המקום בנעל עצמה: מפת מיקום בתוך הטקסטורה."""
     n = len(im); clo = load_mhclo(SHOE); v = fit(clo, V0); _, vt, g = load_obj(clo["obj"])
-    pos = np.full((n, n, 3), np.nan)
-    for f, t in (z for y in g.values() for z in y):
-        for a in range(1, len(f) - 1):
-            q = vt[[t[0], t[a], t[a + 1]]] * [n, -n] + [0, n]; w = v[[f[0], f[a], f[a + 1]]]
-            lo, hi = np.floor(q.min(0) - 1).astype(int), np.ceil(q.max(0) + 1).astype(int)
-            X, Y = np.meshgrid(np.arange(max(lo[0], 0), min(hi[0], n)), np.arange(max(lo[1], 0), min(hi[1], n)))
-            m = np.array([q[1] - q[0], q[2] - q[0]]).T
-            if abs(np.linalg.det(m)) < 1e-9:
-                continue
-            uv = np.linalg.solve(m, np.stack([X.ravel() + .5 - q[0, 0], Y.ravel() + .5 - q[0, 1]]))
-            b = np.stack([1 - uv.sum(0), *uv]); ok = b.min(0) > -.08
-            pos[Y.ravel()[ok], X.ravel()[ok]] = b[:, ok].T @ w
+    fs = [z for y in g.values() for z in y]; pos = position_map([f for f, _ in fs], [t for _, t in fs], vt, v, n)
     y, z = pos[..., 1] - np.nanmin(pos[..., 1]), pos[..., 2]
     z = (z - np.nanmin(z)) / np.ptp(z[~np.isnan(z)])
     yy, xx = np.mgrid[:n, :n] / n
@@ -684,6 +803,10 @@ paint_shoe(sh)
 save(Image.fromarray(np.clip(sh, 0, 255).astype(np.uint8)), "shoes.webp", 1024, 90)
 save(Image.open(f"{SRC}/shoes02/clothes/punkduck_tennis_shoes/tennisshoes_normals.png").convert("RGB"), "shoes_n.webp", 1024, 90)
 print(info)
+# החיוך צריך להיות זהה בכל מבנה גוף: כמה זוויות הפה גבוהות ממרכז הפה, ביחס לרוחב הפה
+_m = [i for i in range(13380) if abs(base.v[i, 0]) < .36 and abs(base.v[i, 1] - MOUTH[1]) < .16 and base.v[i, 2] > 1.1]
+_c = max((i for i in _m if abs(base.v[i, 1] - MOUTH[1]) < .04), key=lambda i: base.v[i, 0]); _o = min(_m, key=lambda i: abs(base.v[i, 0]) * 3 + abs(base.v[i, 1] - MOUTH[1]))
+print("חיוך:", {n: round(float((v[_c, 1] - v[_o, 1]) / (2 * abs(v[_c, 0]))), 3) for n, v in zip(["base"] + names, ALL)})
 print({n: (h, v) for n, h, v in zip(["base"] + names, extras["height"], extras["volume"])})
 for f in sorted(os.listdir(OUT)):
     print(f, os.path.getsize(f"{OUT}/{f}") // 1024, "KB")

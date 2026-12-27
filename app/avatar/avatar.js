@@ -32,17 +32,22 @@ function occlusion(s) {
 // אור שחודר לעור: מעבר רך ואדמדם בין אור לצל, במקום קו חד.
 const skinShader = (u) => Object.assign((s) => {
   Object.assign(s.uniforms, u);
-  vert(s, "attribute float _scalp; varying float vScalp; varying vec3 vP;", "vScalp=_scalp; vP=position;");
-  frag(s, "#include <common>", `varying float vScalp; varying vec3 vP; uniform vec3 scatter; uniform vec3 tint; uniform float sat; uniform float tone; uniform mat3 turn; uniform vec3 hairRoot; uniform float poreScale; uniform float poreAmount; ${NOISE}
+  vert(s, "attribute float _scalp; attribute float _wet; varying float vScalp; varying float vWet; varying vec3 vP;", "vScalp=_scalp; vWet=_wet; vP=position;");
+  frag(s, "#include <common>", `varying float vScalp; varying float vWet; varying vec3 vP; uniform vec3 scatter; uniform sampler2D faceMap; uniform sampler2D faceH;
+    // מפת הפנים מכסה מלבן אחד מתוך מפת העור, בחדות כפולה
+    const vec4 FB=vec4(.75,.390625,.25,.25); vec2 fuv; float inFace; float lipK; uniform vec3 tint; uniform float sat; uniform float tone; uniform mat3 turn; uniform vec3 hairRoot; uniform float poreScale; uniform float poreAmount; uniform float faceBump; ${NOISE}
     float pore(vec2 p){ return vn(p)*.55+vn(p*2.3+7.)*.3+vn(p*.31+3.)*.35; }`);
-  frag(s, "#include <map_fragment>", `{ vec3 c=diffuseColor.rgb; float l=dot(c,vec3(.25,.65,.1));
+  frag(s, "#include <map_fragment>", `{ fuv=(vMapUv-FB.xy)/FB.zw; vec2 fe=min(fuv,1.-fuv); inFace=smoothstep(0.,.06,min(fe.x,fe.y));
+      vec4 fc=texture2D(faceMap,fuv); diffuseColor.rgb=mix(diffuseColor.rgb,fc.rgb,inFace);
+      lipK=inFace*smoothstep(.11,.24,(fc.r-fc.g)/(fc.r+.05)-.30); }
+    { vec3 c=diffuseColor.rgb; float l=dot(c,vec3(.25,.65,.1));
       c=mix(vec3(l),c,sat)*tint;
       float a=vn(vP.xy*38.+vP.z*21.), b=vn(vP.yx*95.+vP.z*60.);      // גוון עור לא אחיד
       c*=1.+vec3(.05,.075,.075)*(a-.5)+vec3(.03,.05,.05)*(b-.5);
       if(tone>.01&&vP.z>0.){ float x=abs(vP.x), y=vP.y, m=smoothstep(.17,.2,y)*(1.-smoothstep(.305,.33,y))*tone;
         float d0=x/.007, d1=(x-.064-.25*(y-.22))/.012, r=0.; for(int i=0;i<2;i++){ float d=(y-(.226+.040*float(i))+.12*x)/.007; r+=exp(-d*d); }
         c*=1.-m*(vec3(.13,.17,.18)*exp(-d0*d0)+vec3(.12,.16,.17)*exp(-d1*d1)+vec3(.07,.09,.1)*r*(1.-smoothstep(.05,.066,x))); }
-      diffuseColor.rgb=mix(c,hairRoot,smoothstep(.02,.14,vScalp)*.92); }`);
+      diffuseColor.rgb=mix(c,hairRoot,(.45*smoothstep(-.05,.05,vScalp)+.47*smoothstep(.03,.14,vScalp))); diffuseColor.rgb*=mix(vec3(1.),vec3(.95,.74,.70),vWet*.8); }`);
   frag(s, "#include <lights_physical_pars_fragment>", `
     void RE_Direct_Skin(const in IncidentLight l,const in vec3 gp,const in vec3 gn,const in vec3 gv,const in vec3 gc,const in PhysicalMaterial m,inout ReflectedLight r){
       float nl=dot(gn,l.direction);
@@ -53,8 +58,11 @@ const skinShader = (u) => Object.assign((s) => {
     #undef RE_Direct
     #define RE_Direct RE_Direct_Skin`);
   frag(s, "#include <normal_fragment_maps>", `
+    { vec2 e=vec2(1./1024.,0.); float c=texture2D(faceH,fuv).r; vec2 g=vec2(texture2D(faceH,fuv+e.xy).r-c,texture2D(faceH,fuv+e.yx).r-c)*faceBump*inFace;
+      vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition); vec2 ux=dFdx(vMapUv),uy=dFdy(vMapUv);
+      vec3 T=normalize(px*uy.y-py*ux.y+1e-9),B=normalize(py*ux.x-px*uy.x+1e-9); normal=normalize(normal-T*g.x-B*g.y); }
     { vec2 q=vMapUv*poreScale; float fade=1.-smoothstep(.25,1.1,max(length(dFdx(q)),length(dFdy(q))));
-      float c=pore(q),e=.35; vec2 g=vec2(pore(q+vec2(e,0.))-c,pore(q+vec2(0.,e))-c)*poreAmount*fade;
+      float c=pore(q),e=.35; vec2 g=vec2(pore(q+vec2(e,0.))-c,pore(q+vec2(0.,e))-c)*poreAmount*fade*(1.-inFace);
       vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition); vec2 ux=dFdx(vMapUv),uy=dFdy(vMapUv);
       vec3 T=normalize(px*uy.y-py*ux.y+1e-9),B=normalize(py*ux.x-px*uy.x+1e-9);
       normal=normalize(normal-T*g.x-B*g.y); }`);
@@ -64,15 +72,37 @@ const skinShader = (u) => Object.assign((s) => {
       float k=sign(vP.x), d0=p.x/.012, d1=(p.x-.064-.25*(p.y-.22))/.02, gx=k*(exp(-d0*d0)*d0*1.0+exp(-d1*d1)*d1*.9), gy=0.;
       for(int i=0;i<2;i++){ float d=(p.y-(.226+.040*float(i))+.12*p.x)/.012; gy+=exp(-d*d)*d*.6*in1; }
       vec3 g=vec3(-gx,-gy,0.)*m*tone*.62; normal=normalize(normal+(viewMatrix*vec4(turn*g,0.)).xyz); }`);
-  frag(s, "#include <roughnessmap_fragment>", `roughnessFactor*=mix(.82,1.2,vn(vP.xy*26.+vP.z*17.))*mix(.92,1.08,pore(vMapUv*poreScale*.5));`);
+  frag(s, "#include <roughnessmap_fragment>", `roughnessFactor*=mix(.82,1.2,vn(vP.xy*26.+vP.z*17.))*mix(.92,1.08,pore(vMapUv*poreScale*.5));
+    { float shine=exp(-pow(vP.x/.028,2.))*smoothstep(.69,.72,vP.y); roughnessFactor*=1.-.14*inFace*shine;      // מצח ואף מבריקים מעט יותר
+      roughnessFactor=mix(roughnessFactor,.36,lipK*.8); roughnessFactor=mix(roughnessFactor,.12,smoothstep(.45,.9,vWet)); }`);
 }, { key: "skin" });
 
+// ריסים תחתונים עדינים יותר מהעליונים
+const lashShader = (s) => { vert(s, "attribute float _low; varying float vLow;", "vLow=_low;"); frag(s, "#include <common>", "varying float vLow;"); frag(s, "#include <map_fragment>", "diffuseColor.a*=mix(.95,.38,vLow);"); };
+
+// עין: השתקפות רכה אחת של חלון האור, במקום נקודה חדה
+const eyeShader = (s) => frag(s, "#include <emissivemap_fragment>", `{ vec3 r=reflect(-normalize(vViewPosition),normal); vec3 k=normalize((viewMatrix*vec4(.30,.52,.80,0.)).xyz);
+    vec3 a=normalize(cross(vec3(0.,1.,0.),k)), b=cross(k,a); vec2 q=abs(vec2(dot(r,a),dot(r,b)))/vec2(.13,.17);
+    totalEmissiveRadiance+=vec3(1.,.97,.93)*.85*(1.-smoothstep(.75,1.,max(q.x,q.y)))*step(0.,dot(r,k)); }`);
+
 // בד: מרקם סריג עדין, רצועת גומי בשוליים, תפר, ולגופייה צדדים בגוון נוסף
+const FOLDS = `
+  float crease(float x){ x=fract(x)-.5; return exp(-x*x*38.); }                       // קפל צר בין אזורים מתוחים
+  float folds(vec3 p,bool top){
+    float w=vn(p.xy*17.+p.z*9.), h=0., s=abs(p.x);
+    if(top){ float a=smoothstep(.29,.31,p.y)*(1.-smoothstep(.335,.365,p.y));
+      h+=a*.45*crease(p.y*62.+w*1.5+s*7.)*smoothstep(.01,.06,s);                         // מתחת לחזה
+    } else { vec2 d=vec2(s,p.y+.05); float r=length(d), t=atan(d.y,d.x);
+      float fr=smoothstep(-.02,.05,p.z)+.8*smoothstep(.02,-.06,p.z);
+      h+=fr*smoothstep(.022,.06,r)*exp(-pow((r-.07)/.045,2.))*crease(t*1.7+w*1.5+.2)*.6;                       // קרניים מהמפשעה
+      h+=exp(-pow((p.y-.108)/.022,2.))*crease(p.y*50.+w*2.2+s*5.)*.55;                  // מתחת לחגורה
+      h+=exp(-pow((p.y+.155)/.03,2.))*crease(p.y*46.+w*2.4)*.35; }                      // מעל הברך
+    return h; }`;
 const clothShader = (band, second, panels, baseY = .3) => Object.assign((s) => {
   s.uniforms.band = { value: band }; s.uniforms.second = { value: new THREE.Color(second) };
   vert(s, `attribute float _hem; varying float vHem; varying vec3 vP; ${panels ? "attribute float _panel;" : ""} varying float vPanel;`,
     `vHem=_hem; vP=position; vPanel=${panels ? "_panel" : "-1."};`);
-  frag(s, "#include <common>", "uniform float band; uniform vec3 second; varying float vHem; varying vec3 vP; varying float vPanel; float trim;");
+  frag(s, "#include <common>", `uniform float band; uniform vec3 second; ${NOISE} ${FOLDS} varying float vHem; varying vec3 vP; varying float vPanel; float trim;`);
   frag(s, "#include <map_fragment>", `
     float aa=fwidth(vHem)+.003, wide=${panels ? "vP.y<uBase+.05?band:.055" : "band"};
     trim=1.-smoothstep(wide-aa,wide+aa,vHem);
@@ -81,6 +111,8 @@ const clothShader = (band, second, panels, baseY = .3) => Object.assign((s) => {
     float seam=max(1.-smoothstep(.006,.006+aa,abs(vHem-wide)),${panels ? "(1.-smoothstep(.007,.007+pa,abs(vPanel)))*(1.-trim)" : "0."});
     diffuseColor.rgb*=1.-.45*seam;`.replace("uBase", (baseY - .02).toFixed(3)));
   frag(s, "#include <normal_fragment_maps>", `
+    { float h=folds(vP,${panels ? "true" : "false"})*.0011*(1.-trim); vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition); vec3 r1=cross(py,normal),r2=cross(normal,px); float det=dot(px,r1);
+      vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); normal=normalize(abs(det)*normal+g); }
     { vec3 q=vP*1500.; float fade=1.-smoothstep(.4,1.6,length(fwidth(q)));
       normal=normalize(normal+fade*.12*vec3(sin(q.x+q.z),sin(q.y*1.3+q.x*.5),0.));
       float rq=vP.y*2600., rf=1.-smoothstep(.5,1.8,fwidth(rq)); normal=normalize(normal+vec3(0.,trim*rf*.16*sin(rq),0.)); }`);
@@ -95,7 +127,7 @@ const hairShader = (u, cap) => Object.assign((s) => {
     float hs; float layer(vec2 q,float k){ vec2 p=q*k; return mix(.5,vn(p),1.-smoothstep(.35,1.1,max(length(dFdx(p)),length(dFdy(p))))); }`);
   frag(s, "#include <map_fragment>", cap ? `
     vec2 q=normalize(vStr.xy)*1.; hs=layer(q,34.)*.45+layer(q+3.,95.)*.35+layer(q+9.,260.)*.2;
-    float t=.02+.17*(layer(q,150.)*.6+layer(q,60.)*.4); diffuseColor.a=smoothstep(t-.05,t+.05,vStr.w);` : `
+    float t=-.05+.24*(layer(q,720.)*.5+layer(q,360.)*.35+layer(q,140.)*.15); diffuseColor.a=smoothstep(t-.06,t+.08,vStr.w);` : `
     vec2 q=vec2(vStr.x,vStr.y*.12); hs=layer(q,40.)*.4+layer(q+3.,110.)*.35+layer(q+9.,300.)*.25;
     float e=abs(vStr.z), t=.45+.5*layer(vec2(vStr.x,vStr.y*.1),75.);
     diffuseColor.a=(1.-smoothstep(t,t+.22,e))*(1.-smoothstep(.80,1.,vStr.w+.22*(layer(vec2(vStr.x,1.),60.)-.5)))*(1.-smoothstep(.9,2.6,fwidth(vStr.z)));`);
@@ -117,10 +149,10 @@ const hairShader = (u, cap) => Object.assign((s) => {
 
 export async function loadAvatar(dir) {
   const tl = new THREE.TextureLoader();
-  const names = ["skin_light", "skin_dark", "eye_brown", "brow", "lash", "shoes", "shoes_n"];
+  const names = ["skin_light", "skin_dark", "face_light", "face_dark", "face_h", "eye_brown", "brow", "lash", "shoes", "shoes_n"];
   const [gltf, ...maps] = await Promise.all([
     new GLTFLoader().loadAsync(dir + "avatar.glb"),
-    ...names.map((n) => tex(tl, `${dir}${n}.webp`, n !== "shoes_n")),
+    ...names.map((n) => tex(tl, `${dir}${n}.webp`, !["shoes_n", "face_h"].includes(n))),
   ]);
   const map = Object.fromEntries(names.map((n, i) => [n, maps[i]]));
   return new Avatar(gltf, map);
@@ -137,7 +169,7 @@ export class Avatar {
     this.bone = Object.fromEntries(this.bones.map((b) => [b.name, b]));
     this.rest = this.info.bones.map((n) => this.bone[n].getWorldPosition(new THREE.Vector3()));
     const U = (value) => ({ value }), C = (h) => U(new THREE.Color(h));
-    this.skinU = { scatter: U(new THREE.Vector3()), tint: U(new THREE.Vector3()), sat: U(1), tone: U(0), turn: U(new THREE.Matrix3()), poreScale: U(900), poreAmount: U(.3), hairRoot: C(0x120b08) };
+    this.skinU = { scatter: U(new THREE.Vector3()), tint: U(new THREE.Vector3()), sat: U(1), tone: U(0), turn: U(new THREE.Matrix3()), poreScale: U(900), poreAmount: U(.3), faceBump: U(1.6), faceMap: U(null), faceH: U(map.face_h), hairRoot: C(0x120b08) };
     this.hairU = { shine: C(0xffe2c4) };
     this.materials();
     for (const m of Object.values(this.mesh)) { m.frustumCulled = false; m.castShadow = m.receiveShadow = true; }
@@ -147,17 +179,17 @@ export class Avatar {
   materials() {
     const P = (o) => new THREE.MeshPhysicalMaterial(o), { map, mesh } = this;
     mesh.body.material = patch(P({ roughness: .5, specularIntensity: .6, sheen: .2, sheenRoughness: .45 }), skinShader(this.skinU), occlusion);
-    mesh.eyes.material = patch(P({ map: map.eye_brown, color: 0xd9d0c8, roughness: .12, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: .45, transparent: true, alphaTest: .02 }), occlusion);
+    mesh.eyes.material = patch(P({ map: map.eye_brown, color: 0xffffff, roughness: .1, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: .5, transparent: true, alphaTest: .02 }), eyeShader, occlusion);
     const card = (m, o) => P({ map: m, side: THREE.DoubleSide, transparent: true, ...o });
-    mesh.eyebrows.material = card(map.brow, { roughness: .8, depthWrite: false, color: 0x0c0705 });
-    mesh.eyelashes.material = card(map.lash, { roughness: .8, depthWrite: false, color: 0x120c0a });
+    mesh.eyebrows.material = card(map.brow, { roughness: .8, depthWrite: false, color: 0x21130c });
+    mesh.eyelashes.material = patch(card(map.lash, { roughness: .8, depthWrite: false, color: 0x120c0a }), lashShader);
     const hair = (cap) => (o) => patch(P({ color: 0x1a110d, roughness: .75, specularIntensity: .12, side: THREE.DoubleSide, ...o }), hairShader(this.hairU, cap), occlusion);
     this.layers(mesh.cap, hair(true)); this.layers(mesh.hair_ponytail, hair(false)); this.layers(mesh.hair_braid, hair(false));
     const cloth = (c, r) => P({ color: c, roughness: r, sheen: .5, sheenRoughness: .5, sheenColor: 0x5a6a8c, side: THREE.DoubleSide });
     mesh.shorts.material = patch(cloth(0x1d2439, .74), clothShader(.42, 0x262b38), occlusion);
     mesh.top.material = patch(cloth(0x1d2439, .7), clothShader(.27, 0x343842, true), occlusion);
     const knit = (s) => { vert(s, "varying vec3 vP;", "vP=position;"); frag(s, "#include <common>", "varying vec3 vP;");
-      frag(s, "#include <normal_fragment_maps>", "{ vec3 q=vP*1900.; float f=1.-smoothstep(.5,1.8,length(fwidth(q))); normal=normalize(normal+f*.22*vec3(sin(q.x+q.z),sin(q.y),0.)); }"); };
+      frag(s, "#include <normal_fragment_maps>", "{ vec3 q=vP*1100.; float f=1.-smoothstep(.15,.6,length(fwidth(q))); normal=normalize(normal+f*.22*vec3(sin(q.x+q.z),sin(q.y),0.)); }"); };
     mesh.headband.material = patch(P({ color: 0x15171d, roughness: .85, sheen: .4, sheenRoughness: .5, sheenColor: 0x555a66, side: THREE.DoubleSide }), knit, occlusion);
     mesh.shoes.material = patch(P({ map: map.shoes, normalMap: map.shoes_n, roughness: .75, side: THREE.DoubleSide }), occlusion);
   }
@@ -176,11 +208,11 @@ export class Avatar {
 
   setSkin(k) {
     const m = this.mesh.body.material, dark = k === "dark", u = this.skinU;
-    m.map = this.map["skin_" + k]; m.needsUpdate = true;
-    m.sheenColor.set(dark ? 0x9a7060 : 0xffc9b0); m.roughness = dark ? .47 : .5;
+    u.faceMap.value = this.map["face_" + k]; m.map = this.map["skin_" + k]; m.needsUpdate = true;
+    m.sheenColor.set(dark ? 0x9a7060 : 0xffc9b0); m.roughness = dark ? .56 : .5; u.faceBump.value = dark ? 1.1 : 1.6;
     u.scatter.value.set(...(dark ? [.16, .08, .05] : [.32, .13, .07]));
     u.tint.value.set(...(dark ? [.92, .96, 1.02] : [.93, .85, .81])); u.sat.value = dark ? .62 : .84;
-    this.mesh.eyes.material.color.set(dark ? 0xaca198 : 0xd9d0c8);
+    this.mesh.eyes.material.color.set(dark ? 0xd2c8c0 : 0xfaf5f1);
   }
 
   setHair(k) {
