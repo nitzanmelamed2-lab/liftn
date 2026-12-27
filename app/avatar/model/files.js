@@ -1,13 +1,13 @@
 // נוצר ב-tools/avatar/pack.mjs. גודל כל קובץ בבייטים, בשביל פס ההתקדמות.
 export const SIZES = {
-  "body.glbz": 2155327,
+  "body.glbz": 1975226,
   "brow.webp": 25598,
   "eye_brown.webp": 40544,
   "face_dark.webp": 34548,
   "face_h.webp": 141786,
   "face_light.webp": 32326,
-  "hair_braid.glbz": 137020,
-  "hair_ponytail.glbz": 142496,
+  "hair_braid.glbz": 95239,
+  "hair_ponytail.glbz": 94569,
   "lash.webp": 48766,
   "shoes.webp": 138768,
   "shoes_n.webp": 128644,

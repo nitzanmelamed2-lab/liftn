@@ -50,8 +50,21 @@ names, shapes = [], []
 for (m, w), v in corners.items():
     if (m, w) != (1, 1):
         names.append(f"m{m}w{w}"); shapes.append(v)
-for s in ("min", "max"):
-    names.append(f"h{s}"); shapes.append(V0 + base.height_delta(s))
+# "שרירי וגדול": ב-MakeHuman הגוף השרירי נגמר ב-BMI 24.6, וההמשך שלו נראה מנופח. לכן בונים צורה אחת:
+# הגוף השרירי שאושר, מלא יותר, עם כתפיים רחבות ומותן מוגדרת
+SOFT = corners[0, 2] - corners[0, 1]
+STRONG = .6 * corners[2, 1] + .4 * corners[2, 2]
+BIG = STRONG + .62 * SOFT + .35 * (corners[2, 2] - corners[2, 1]) + sum(k * base.target(t) for t, k in {
+    "torso/torso-vshape-incr": .35, "torso/measure-shoulder-dist-incr": .35, "torso/measure-waist-circ-decr": .35,
+    "stomach/stomach-tone-incr": .5}.items())
+names.append("big"); shapes.append(BIG)
+# "רך": יותר שומן באותו משקל. מותן, בטן וזרועות מלאות יותר, וכתפיים מעט צרות
+MILD = corners[0, 1] + sum(k * base.target(t) for t, k in {
+    "torso/measure-waist-circ-incr": 1, "stomach/stomach-tone-decr": 1, "stomach/stomach-pregnant-incr": .35,
+    "torso/measure-underbust-circ-incr": .5, "hip/hip-scale-horiz-incr": .15,
+    "torso/measure-shoulder-dist-decr": .4, "torso/torso-vshape-decr": .5,
+    **{f"arms/{a}-upperarm-fat-incr": .5 for a in "lr"}}.items())
+names.append("mild"); shapes.append(MILD)
 ALL = [V0] + shapes
 rig, wdata = load_rig(base.data)
 bones, J = base.joints(rig)
@@ -592,18 +605,26 @@ def volume(v):
     return float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum() / 6)
 
 
-# BMI של כל שילוב שריר ושומן, לפי נפח הגוף בגובה 1.65 מ' ובצפיפות 1.03. כך המשקל שנבחר קובע את נפח הדמות
-def bmi_grid(n=11):
+# BMI של כל שילוב, לפי נפח הגוף בגובה 1.65 מ' ובצפיפות 1.03. כך המשקל שנבחר קובע את נפח הדמות.
+# גוף גדול, מעל own: גוף רך ממשיך בשינוי שבין m0w1 ל-m0w2, וגוף שרירי הולך לכיוון BIG. אותו חישוב כמו ב-setShape
+def bmi_grid(M, F):
     t = np.array([[f[0], f[i], f[i + 1]] for f, _ in base.faces["body"] for i in range(1, len(f) - 1)])
-    part = lambda x: [max(0, 1 - 2 * x), 1 - abs(2 * x - 1), max(0, 2 * x - 1)]
+    def part(x):
+        i = 0 if x < .5 else 1
+        w = [0, 0, 0]; w[i] = 1 - (2 * x - i); w[i + 1] = 2 * x - i
+        return w
     def one(m, f):
-        v = sum(part(m)[i] * part(f)[j] * corners[i, j] for i in range(3) for j in range(3))
+        s = min(1, max(0, (m - .15) / .7)); own = min(f, 1 - .3 * s)
+        pm, pf = part(max(0, m)), part(own)
+        w = {(i, j): pm[i] * pf[j] for i in range(3) for j in range(3)}
+        v = sum(x * corners[k] for k, x in w.items()) + (f - own) * ((1 - s) * SOFT + s * (BIG - STRONG)) + max(0, .15 - m) / .6 * (MILD - corners[0, 1])
         q = np.einsum("ij,ij->i", v[t[:, 0]], np.cross(v[t[:, 1]], v[t[:, 2]])).sum() / 6
         return round(float(q * 1.03 * (1.65 / (np.ptp(v[:13380, 1]) / 10)) ** 3 / 1.65 ** 2), 2)
-    return [[one(m, f) for f in np.linspace(0, 1, n)] for m in np.linspace(0, 1, n)]
+    return [[one(m, f) for f in F] for m in M]
 
 
-extras = dict(bmi=bmi_grid(), targets=names, bones=bones,
+extras = dict(bmi=dict(muscle=[-.5, 1.4], fat=[0, 2], grid=bmi_grid(np.linspace(-.5, 1.4, 20), np.linspace(0, 2, 21))),
+              targets=names, bones=bones,
               joints=[np.round(p - jp[0], 5).ravel().tolist() for p in jp[1:]],
               height=[round(float(np.ptp(v[:13380, 1]) * SCALE), 4) for v in ALL],
               volume=[round(volume(v), 2) for v in ALL])
