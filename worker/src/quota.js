@@ -20,6 +20,7 @@ export function nextReset(now) {
 
 export function createTable(sql) {
   sql.exec("CREATE TABLE IF NOT EXISTS usage (day TEXT, who TEXT, count INTEGER, PRIMARY KEY (day, who))");
+  sql.exec("CREATE TABLE IF NOT EXISTS recent (at INTEGER)");
 }
 
 // בודק וסופר בפעולה אחת, בלי await באמצע. לכן שתי פניות יחד לא יכולות לעקוף את המכסה.
@@ -37,6 +38,12 @@ export function take(sql, { uid, isTest, limits, now }) {
   if (!(usedByUser < userLimit)) return refuse("USER_LIMIT");
   if (!(regular + count("all:test") < limits.total)) return refuse("TOTAL_LIMIT");
   if (!isTest && !(regular < Math.floor(limits.total / 2))) return refuse("TOTAL_LIMIT");
+
+  // המגבלה לדקה, לכל המשתמשים יחד. פנייה שנדחית כאן לא יורדת מהמכסה היומית.
+  sql.exec("DELETE FROM recent WHERE at <= ?", now - 60_000);
+  const lastMinute = sql.exec("SELECT COUNT(*) AS count FROM recent").toArray()[0].count;
+  if (!(lastMinute < limits.minute)) return { ok: false, code: "MINUTE_LIMIT" };
+  sql.exec("INSERT INTO recent VALUES (?)", now);
 
   for (const who of [user, group]) {
     sql.exec("INSERT INTO usage VALUES (?, ?, 1) ON CONFLICT (day, who) DO UPDATE SET count = count + 1", day, who);

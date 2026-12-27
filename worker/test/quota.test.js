@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { createTable, nextReset, quotaDay, take } from "../src/quota.js";
 
-const limits = { user: 20, testUser: 60, total: 100 };
+const limits = { user: 20, testUser: 60, total: 100, minute: 1000 };
 const NOON = Date.parse("2026-12-28T12:00:00Z");
 
 function counter() {
@@ -60,10 +60,19 @@ test("ביום הבא המכסה מתחדשת והספירה הישנה נמחק
   assert.deepEqual([...new Set(rows().map((r) => r.day))], [quotaDay(reset)]);
 });
 
+test("15 פניות בדקה לכולם יחד, ופנייה שנדחתה לא נספרת", () => {
+  const { send } = counter();
+  const minute = 15;
+  assert.ok(repeat(15, (_, i) => send(`u${i}`, { minute })).every((r) => r.ok));
+  assert.deepEqual(send("late", { minute, now: NOON + 59_999 }), { ok: false, code: "MINUTE_LIMIT" });
+  assert.equal(send("late", { minute, now: NOON + 60_000 }).remaining, 19);
+});
+
 test("הגדרה חסרה חוסמת, ולא פותחת", () => {
   const { send } = counter();
   assert.equal(send("a", { user: undefined }).ok, false);
   assert.equal(send("a", { total: undefined }).ok, false);
+  assert.equal(send("a", { minute: undefined }).ok, false);
 });
 
 test("חצות בפסיפיק, בחורף, בקיץ ובמעברי שעון", () => {

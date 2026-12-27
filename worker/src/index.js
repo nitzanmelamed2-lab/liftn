@@ -6,7 +6,7 @@ import { verifiedUid } from "./token.js";
 
 const MAX_CHARS = 500;
 const MAX_BYTES = 8_000;
-const STATUS = { USER_LIMIT: 429, TOTAL_LIMIT: 429, GEMINI_QUOTA: 429, GEMINI_BUSY: 503, BLOCKED: 422 };
+const STATUS = { USER_LIMIT: 429, TOTAL_LIMIT: 429, MINUTE_LIMIT: 429, GEMINI_QUOTA: 429, GEMINI_BUSY: 503, BLOCKED: 422 };
 
 // המסלול החינמי של Gemini אסור למשתמשים באזור הכלכלי האירופי, בשווייץ ובבריטניה:
 // https://ai.google.dev/gemini-api/terms
@@ -25,7 +25,7 @@ export class Gate extends DurableObject {
     const quota = take(this.ctx.storage.sql, {
       uid,
       isTest: env.TEST_USERS.split(/[\s,]+/).includes(uid),
-      limits: { user: env.USER_LIMIT, testUser: env.TEST_USER_LIMIT, total: env.TOTAL_LIMIT },
+      limits: { user: env.USER_LIMIT, testUser: env.TEST_USER_LIMIT, total: env.TOTAL_LIMIT, minute: env.MINUTE_LIMIT },
       now: Date.now(),
     });
     if (!quota.ok) return quota;

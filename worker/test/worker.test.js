@@ -21,15 +21,12 @@ const real = await generateKeyPair("RS256");
 const stranger = await generateKeyPair("RS256");
 const jwks = { keys: [{ ...await exportJWK(real.publicKey), kid: "k1", alg: "RS256", use: "sig" }] };
 
-let mf;
-let toGemini = [];
-let gemini;
-before(async () => {
-  mf = new Miniflare(convertV4MiniflareOptions({
+const start = async (vars) => {
+  const instance = new Miniflare(convertV4MiniflareOptions({
     modules: true,
     scriptPath: fileURLToPath(new URL("../dist/index.js", import.meta.url)),
     compatibilityDate: config.compatibility_date,
-    bindings: { ...config.vars, GEMINI_API_KEY: KEY, TEST_USERS: "tester-1\ntester-2" },
+    bindings: { ...config.vars, GEMINI_API_KEY: KEY, TEST_USERS: "tester-1\ntester-2", ...vars },
     durableObjects: { GATE: { className: "Gate", useSQLite: true } },
     async outboundService(request) {
       const { hostname, pathname } = new URL(request.url);
@@ -39,8 +36,15 @@ before(async () => {
       return gemini();
     },
   }));
-  await mf.ready;
-});
+  await instance.ready;
+  return instance;
+};
+
+let mf;
+let toGemini = [];
+let gemini;
+// המגבלה לדקה נבדקת בנפרד, כדי שלא תעצור את שאר הבדיקות.
+before(async () => { mf = await start({ MINUTE_LIMIT: 1000 }); });
 after(() => mf.dispose());
 beforeEach(() => { toGemini = []; gemini = ok("שלום"); });
 
@@ -51,8 +55,8 @@ function token(uid, { claims = {}, key = real.privateKey, kid = "k1" } = {}) {
     email: "someone@example.com", name: "Someone", iat: now() - 10, auth_time: now() - 10, exp: now() + 3600, ...claims,
   }).setProtectedHeader({ alg: "RS256", kid }).sign(key);
 }
-async function send(auth, { body = { message: "כמה סטים?" }, raw, headers = {}, cf } = {}) {
-  const response = await mf.dispatchFetch("https://worker.test/message", {
+async function send(auth, { body = { message: "כמה סטים?" }, raw, headers = {}, cf, worker = mf } = {}) {
+  const response = await worker.dispatchFetch("https://worker.test/message", {
     method: "POST",
     headers: { origin: SITE, "content-type": "application/json", ...(auth && { authorization: `Bearer ${auth}` }), ...headers },
     body: raw ?? JSON.stringify(body),
@@ -123,6 +127,20 @@ test("30 פניות בבת אחת: בדיוק 20 עוברות", async () => {
   assert.equal(refused.length, 10);
   assert.ok(refused.every((r) => r.code === "USER_LIMIT" && Date.parse(r.resetsAt) > Date.now()));
   assert.equal(toGemini.length, 20);
+});
+
+test("עם ההגדרות האמיתיות: 15 בדקה, ופנייה 16 לא מגיעה ל-Gemini", async () => {
+  const worker = await start();
+  try {
+    const auth = await token("fast");
+    const results = [];
+    for (let i = 0; i < 16; i++) results.push(await send(auth, { worker }));
+    assert.ok(results.slice(0, 15).every((r) => r.status === 200));
+    assert.deepEqual([results[15].status, results[15].code], [429, "MINUTE_LIMIT"]);
+    assert.equal(toGemini.length, 15);
+  } finally {
+    await worker.dispose();
+  }
 });
 
 test("חשבון בדיקה מקבל מכסה גדולה יותר", async () => {
