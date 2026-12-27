@@ -20,6 +20,27 @@ service cloud.firestore {
         && request.resource.data.checkedAt == request.time;
     }
 
+    // הצעה של הסוכן (AGT-04). את התוכן כותב רק שרת ה-MCP.
+    // המשתמשת מחליטה פעם אחת, רק על הצעה ממתינה, ולא יכולה לשנות שום שדה אחר.
+    match /users/{uid}/proposals/{proposalId} {
+      allow read: if isOwner(uid);
+      allow update: if isOwner(uid)
+        && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt'])
+        && request.resource.data.decidedAt == request.time
+        && (request.resource.data.status == 'rejected'
+          // אחרי שהשבוע התחיל כבר אי אפשר לאשר.
+          || (request.resource.data.status == 'approved' && request.time < resource.data.expiresAt));
+    }
+
+    // יומן הריצות והשאלות של הסוכן: קריאה בלבד.
+    match /users/{uid}/agentRuns/{runId} {
+      allow read: if isOwner(uid);
+    }
+    match /users/{uid}/agentQuestions/{runId} {
+      allow read: if isOwner(uid);
+    }
+
     // כל השאר חסום. זו גם ברירת המחדל של Firestore, והיא כתובה כאן כדי שיהיה ברור.
     match /{document=**} {
       allow read, write: if false;

@@ -5,7 +5,7 @@ import {
   assertFails, assertSucceeds, initializeTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import {
-  collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp,
+  collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc,
 } from "firebase/firestore";
 
 let env;
@@ -58,8 +58,73 @@ test("בבדיקת החיבור מותר רק שדה זמן מהשרת, במסמ
 });
 
 test("כל נתיב אחר חסום, גם לבעלת הנתונים", async () => {
-  for (const path of ["users/dana", "users/dana/proposals/p1", "public/x"]) {
+  for (const path of ["users/dana", "users/dana/trainingPlan/current", "users/dana/workouts/w1",
+    "users/dana/coachMemory/m1", "testCalendars/test-calendar-1", "public/x"]) {
     await assertFails(getDoc(doc(as("dana"), path)));
     await assertFails(setDoc(doc(as("dana"), path), { a: 1 }));
+  }
+});
+
+const PROPOSAL = "users/dana/proposals/p1";
+const decide = (status) => ({ status, decidedAt: serverTimestamp() });
+async function givenProposal(status = "pending", expiresInMs = 86_400_000) {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), PROPOSAL), {
+    status, summary: "הצעה", after: [{ weightKg: 40 }], expiresAt: Timestamp.fromMillis(Date.now() + expiresInMs),
+  }));
+}
+
+test("המשתמשת קוראת, מאשרת או דוחה הצעה שלה", async () => {
+  for (const status of ["approved", "rejected"]) {
+    await givenProposal();
+    await assertSucceeds(getDoc(doc(as("dana"), PROPOSAL)));
+    await assertSucceeds(updateDoc(doc(as("dana"), PROPOSAL), decide(status)));
+  }
+});
+
+test("אי אפשר לשנות את תוכן ההצעה, גם לא יחד עם אישור", async () => {
+  await givenProposal();
+  const mine = doc(as("dana"), PROPOSAL);
+  await assertFails(updateDoc(mine, { summary: "אחר" }));
+  await assertFails(updateDoc(mine, { ...decide("approved"), after: [{ weightKg: 90 }] }));
+  await assertFails(updateDoc(mine, { ...decide("approved"), expiresAt: Timestamp.fromMillis(Date.now() + 9e9) }));
+  await assertFails(updateDoc(mine, { ...decide("approved"), extra: 1 }));
+  await assertFails(setDoc(mine, decide("approved")));
+  await assertFails(deleteDoc(mine));
+  await assertFails(setDoc(doc(as("dana"), "users/dana/proposals/mine"), { ...decide("approved") }));
+});
+
+test("רק אישור או דחייה, עם זמן מהשרת", async () => {
+  await givenProposal();
+  const mine = doc(as("dana"), PROPOSAL);
+  for (const status of ["done", "failed", "expired", "pending", "x"]) await assertFails(updateDoc(mine, decide(status)));
+  await assertFails(updateDoc(mine, { status: "approved" }));
+  await assertFails(updateDoc(mine, { status: "approved", decidedAt: Timestamp.fromMillis(0) }));
+});
+
+test("הצעה שכבר הוחלטה או פגה לא מאושרת", async () => {
+  for (const status of ["approved", "rejected", "expired", "done", "failed", "cancelled"]) {
+    await givenProposal(status);
+    await assertFails(updateDoc(doc(as("dana"), PROPOSAL), decide("approved")));
+    await assertFails(updateDoc(doc(as("dana"), PROPOSAL), decide("rejected")));
+  }
+  await givenProposal("pending", -1000);
+  await assertFails(updateDoc(doc(as("dana"), PROPOSAL), decide("approved")));
+  await assertSucceeds(updateDoc(doc(as("dana"), PROPOSAL), decide("rejected")));
+});
+
+test("אחרת ואורחת לא קוראות ולא מאשרות", async () => {
+  await givenProposal();
+  for (const db of [as("noa"), guest()]) {
+    await assertFails(getDoc(doc(db, PROPOSAL)));
+    await assertFails(updateDoc(doc(db, PROPOSAL), decide("approved")));
+    await assertFails(getDocs(collection(db, "users/dana/proposals")));
+  }
+});
+
+test("יומן ריצות ושאלות: הבעלים קוראת ולא כותבת", async () => {
+  for (const path of ["users/dana/agentRuns/r1", "users/dana/agentQuestions/r1"]) {
+    await assertSucceeds(getDoc(doc(as("dana"), path)));
+    await assertFails(setDoc(doc(as("dana"), path), { a: 1 }));
+    await assertFails(getDoc(doc(as("noa"), path)));
   }
 });

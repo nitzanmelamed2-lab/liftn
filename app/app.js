@@ -6,6 +6,7 @@ import {
   getFirestore, doc, getDoc, setDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-lite.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { loadProposals } from "./agent.js";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const auth = getAuth(firebaseApp);
@@ -30,6 +31,8 @@ onAuthStateChanged(auth, (user) => {
   $("signed-in").hidden = !user;
   $("user-email").textContent = user?.email ?? "";
   $("results").replaceChildren();
+  $("agent").hidden = !user;
+  loadProposals(db, user?.uid);
   showMessage("");
   // המיקוד עובר למסך החדש, אבל לא נחטף בטעינה הראשונה.
   if (!wasLoading) $(user ? "welcome" : "email").focus();
@@ -48,6 +51,8 @@ $("login-form").addEventListener("submit", async (event) => {
     $("login-button").disabled = false;
   }
 });
+
+$("refresh-button").addEventListener("click", () => loadProposals(db, auth.currentUser?.uid));
 
 $("logout-button").addEventListener("click", async () => {
   try {

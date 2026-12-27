@@ -10,7 +10,7 @@ body {
 }
 
 main {
-  max-width: 26rem;
+  max-width: 44rem;
   margin: 0 auto;
   padding: 2rem 1rem;
 }
@@ -25,6 +25,9 @@ section {
   border-radius: 0.75rem;
   background: #fff;
 }
+
+section + section { margin-top: 1rem; }
+#signed-out, #signed-in { max-width: 26rem; margin-inline: auto; }
 
 h2 { margin: 0 0 1rem; font-size: 1.25rem; }
 label { display: block; margin-bottom: 0.25rem; font-weight: 600; }
@@ -62,3 +65,19 @@ button:disabled { opacity: 0.6; cursor: wait; }
 #results { margin: 1rem 0; padding: 0; list-style: none; }
 #results li { padding: 0.5rem 0; border-bottom: 1px solid #d0d4da; }
 #user-email { overflow-wrap: anywhere; }
+
+.card { margin-top: 1rem; padding: 1rem; border: 1px solid #6b7280; border-radius: 0.75rem; overflow-wrap: anywhere; }
+.card h3, .card h4, .card h5 { margin: 0 0 0.5rem; }
+.card h3 { font-size: 1.125rem; }
+.card h4 { font-size: 1rem; }
+.card h5 { font-size: 1rem; font-weight: 600; }
+.card p { margin: 0 0 1rem; white-space: pre-line; }
+.card ul { margin: 0 0 1rem; padding-inline-start: 1.25rem; }
+.badge { display: inline-block; padding: 0.125rem 0.625rem; border: 1px solid #1f2328; border-radius: 1rem; font-weight: 600; }
+.notice { padding: 0.75rem; border: 1px solid #92400e; border-radius: 0.5rem; background: #fffbeb; color: #78350f; }
+.compare, .actions { display: grid; gap: 1rem; margin-bottom: 1rem; }
+.week { padding: 0.75rem; border-radius: 0.5rem; background: #f4f5f7; }
+summary { min-height: 48px; padding: 0.75rem 0; font-weight: 600; cursor: pointer; }
+@media (min-width: 40rem) {
+  .compare, .actions { grid-template-columns: 1fr 1fr; }
+}
