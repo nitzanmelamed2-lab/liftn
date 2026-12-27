@@ -4,7 +4,8 @@ import { addDays, isDate, toMinutes, toTime } from "./dates.js";
 export const DAY_START = "06:00";
 export const DAY_END = "22:00";
 export const PAIN_WINDOW_DAYS = 14; // [הצעה]
-export const MAX_INCREASE = { weightPercent: 10, weightStepKg: 2.5, sets: 1, reps: 2 }; // [לאימות]
+// משקל: הקצה העליון של 2%-10%, לפי עמדת ACSM מ-2009 (PRD 6.3). סטים וחזרות: [הצעה], אין לכך מספר בעמדה.
+export const MAX_INCREASE = { weightPercent: 10, sets: 1, reps: 2 };
 
 const REGIONS_BY_PAIN = {
   knee: ["lower"], hip: ["lower"], ankle: ["lower"],
@@ -75,8 +76,8 @@ export function checkLoad({ plan, workouts, painWorkouts, sessions }) {
       continue;
     }
 
-    const maxWeight = base.weightKg
-      + Math.max(MAX_INCREASE.weightStepKg, base.weightKg * MAX_INCREASE.weightPercent / 100);
+    // מעוגל לגרמים, כדי ש-25 ק״ג ועוד 10% יהיו בדיוק 27.5.
+    const maxWeight = Math.round(base.weightKg * (1000 + MAX_INCREASE.weightPercent * 10)) / 1000;
     if (after.weightKg > maxWeight || after.sets > base.sets + MAX_INCREASE.sets
       || after.reps > base.reps + MAX_INCREASE.reps) {
       throw new ToolError("INCREASE_TOO_LARGE",
@@ -96,12 +97,14 @@ export function busyOn(events, date) {
     .sort((a, b) => a.start - b.start);
 }
 
-export function availability(events, from, to) {
+// now: { date, time } בישראל. זמן שכבר עבר לא מוחזר כפנוי.
+export function availability(events, from, to, now) {
   const days = [];
   for (let date = from; date <= to; date = addDays(date, 1)) {
     const busy = busyOn(events, date);
     const free = [];
     let cursor = toMinutes(DAY_START);
+    if (now?.date === date) cursor = Math.min(Math.max(cursor, toMinutes(now.time) + 1), toMinutes(DAY_END));
     for (const { start, end } of [...busy, { start: toMinutes(DAY_END), end: toMinutes(DAY_END) }]) {
       if (start > cursor) free.push({ from: toTime(cursor), to: toTime(Math.min(start, toMinutes(DAY_END))) });
       cursor = Math.max(cursor, end);
@@ -113,7 +116,7 @@ export function availability(events, from, to) {
   return days;
 }
 
-export function checkSchedule({ plan, events, week, sessions }) {
+export function checkSchedule({ plan, events, week, sessions, now }) {
   const planned = new Set(plan.sessions.map((s) => s.sessionId));
   const used = new Set();
   const placed = [];
@@ -128,6 +131,9 @@ export function checkSchedule({ plan, events, week, sessions }) {
     const ids = session.exercises.map((e) => e.exerciseId);
     if (new Set(ids).size !== ids.length) {
       throw new ToolError("BAD_SESSION", `יש תרגיל כפול באימון ${session.sessionId}.`);
+    }
+    if (now && `${session.date} ${session.start}` <= `${now.date} ${now.time}`) {
+      throw new ToolError("PAST_TIME", `המועד ${session.date} ${session.start} כבר עבר.`);
     }
     const slot = range(session.start, session.minutes);
     const taken = [...busyOn(events, session.date),

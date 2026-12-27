@@ -4,21 +4,26 @@ import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { Firestore } from "@google-cloud/firestore";
-import { ALLOWED_TOOLS } from "../run.js";
+import { Firestore, Timestamp } from "@google-cloud/firestore";
+import { allowedTools } from "../run.js";
+import { addDays, israelInstant, todayInIsrael, weekToPlan } from "../dates.js";
+import { startFakeCalendar } from "./fake-calendar.js";
 
 const path = (name) => fileURLToPath(new URL(name, import.meta.url));
 const projectId = "demo-run-test";
-const PUBLIC_LINE = /^\{"runId":"[0-9a-f-]{36}","task":("[a-z-]+"|null),"status":"(ok|failed)","code":("[A-Z_]+"|null),"seconds":\d+\}\n$/;
+const fake = await startFakeCalendar();
+after(() => fake.stop());
+const PUBLIC_LINE = /^\{"runId":"[0-9a-f-]{36}","task":("[a-z-]+"|null),"status":"(ok|failed)","code":("[A-Z0-9_]+"|null),"seconds":\d+\}\n$/;
 
 function run(mode, { task = "lock-test", env = {} } = {}) {
   return new Promise((resolve) => {
     execFile(process.execPath, [path("../run.js"), task, "1"], {
       env: {
         PATH: process.env.PATH, FIRESTORE_EMULATOR_HOST: process.env.FIRESTORE_EMULATOR_HOST,
-        GOOGLE_CLOUD_PROJECT: projectId, AGENT_TEST_USERS: "dana", CLAUDE_BIN: path("fake-claude.js"),
+        GOOGLE_CLOUD_PROJECT: projectId, AGENT_TEST_USERS: "dana noa", LIFTN_CALENDAR_URL: fake.url,
+        AGENT_CALENDARS: "one@group.calendar.google.com two@group.calendar.google.com", CLAUDE_BIN: path("fake-claude.js"),
         // הסביבה של Claude סגורה, ולכן ההוראות למזויף עוברות רק במצב פיתוח.
         LIFTN_LOCAL_LOGIN: "1", FAKE_CLAUDE: mode, ...env,
       },
@@ -58,6 +63,47 @@ test("SKL-02: ריצה בלי הסקיל נכשלת. גם ריצה שרק טוע
   assert.ok(runs.docs.every((d) => d.data().status === "failed"));
 });
 
+test("ריצת ביצוע: רק הצעה מאושרת ותקפה מפעילה את הסוכן, והצלחה נקבעת לפי מה שקרה", async () => {
+  const proposals = new Firestore({ projectId }).collection("users/dana/proposals");
+  const execute = async (mode) => (await run(mode, { task: "execute" })).code;
+  const { from: weekFrom, to: weekTo } = weekToPlan(todayInIsrael());
+  const add = async (status, expiresAt, extra = {}) => {
+    const ref = proposals.doc();
+    await ref.set({ status, weekFrom, weekTo, after: [], expiresAt: Timestamp.fromDate(expiresAt), ...extra });
+    return ref;
+  };
+  const valid = israelInstant(addDays(weekFrom, 2));
+  await add("pending", valid);
+  await add("approved", valid, { isTest: true });
+  assert.equal(await execute("ok"), "NO_APPROVED_PROPOSAL");
+  const late = await add("approved", new Date(Date.now() - 1000));
+  assert.equal(await execute("ok"), "APPROVED_PROPOSAL_EXPIRED");
+  assert.equal((await late.get()).data().status, "expired");
+  const approved = await add("approved", valid);
+  assert.equal(await execute("ok"), "NO_OUTPUT"); // הסוכן רק טוען שביצע
+  assert.equal((await approved.get()).data().status, "approved");
+  await approved.update({ writeStartedAt: Timestamp.now() });
+  assert.equal(await execute("ok"), "NO_OUTPUT");
+  assert.equal((await approved.get()).data().status, "failed");
+});
+
+test("calendar-test: בדיקות L3 עוברות, והיומנים מתנקים גם כשהסוכן לא ביצע", async () => {
+  // המזויף לא מבצע כלום, ולכן זו הבדיקה הראשונה שנכשלת.
+  assert.equal((await run("ok", { task: "calendar-test" })).code, "L4_NOT_EXECUTED");
+  assert.ok(fake.writes > 0);
+  for (const events of fake.calendars.values()) {
+    assert.ok([...events.values()].every((e) => e.status === "cancelled"));
+  }
+  const left = await new Firestore({ projectId }).collection("users/noa/proposals").where("status", "==", "approved").get();
+  assert.equal(left.size, 0);
+});
+
+test("יומן שלא שותף עוצר לפני שהנתונים משתנים", async () => {
+  fake.down = ["one@group.calendar.google.com"];
+  assert.equal((await run("ok", { task: "good-week" })).code, "CALENDAR_NOT_SHARED");
+  fake.down = [];
+});
+
 test("ב-GitHub עוברת ל-Claude רק סביבה סגורה, בלי המפתח של Firestore", async () => {
   const file = join(mkdtempSync(join(tmpdir(), "fake-")), "args.json");
   await run(`ok|${file}`);
@@ -67,7 +113,8 @@ test("ב-GitHub עוברת ל-Claude רק סביבה סגורה, בלי המפת
   assert.equal(after("--permission-mode"), "dontAsk");
   assert.ok(args.includes("--strict-mcp-config"));
   assert.ok(!args.some((a) => /dangerously|bypass/.test(a)));
-  assert.equal(ALLOWED_TOOLS.length, 8);
+  assert.equal(allowedTools("proposal").length, 8);
+  assert.ok(!allowedTools("proposal").some((name) => name.includes("apply")));
 
   const { claudeEnv } = await import("../run.js");
   Object.assign(process.env, { GITHUB_ACTIONS: "true", LIFTN_LOCAL_LOGIN: "1", GOOGLE_APPLICATION_CREDENTIALS: "/key",

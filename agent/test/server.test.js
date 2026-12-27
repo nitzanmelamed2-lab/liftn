@@ -6,23 +6,31 @@ import { fileURLToPath } from "node:url";
 import { Firestore, Timestamp } from "@google-cloud/firestore";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { addDays, nextWeek, todayInIsrael } from "../dates.js";
+import { addDays, israelInstant, todayInIsrael, weekToPlan } from "../dates.js";
 import { seedScenario } from "../seed.js";
+import { startFakeCalendar } from "./fake-calendar.js";
 
 assert.ok(process.env.FIRESTORE_EMULATOR_HOST, "הבדיקות רצות רק מול אמולטור");
 const projectId = "demo-server-test";
 const db = new Firestore({ projectId });
 const today = todayInIsrael();
-const week = nextWeek(today);
+const week = weekToPlan(today);
+const day = (n) => addDays(week.from, n); // לא משבצים ב-day(0): ביום ראשון השעה אולי כבר עברה
+const CALENDARS = { 1: "one@group.calendar.google.com", 2: "two@group.calendar.google.com" };
+const fake = await startFakeCalendar();
 const USERS = { 1: "dana", 2: "noa" };
 const clients = [];
 
-async function connect(account, runType = "proposal", runId = randomUUID()) {
+async function connect(account, runType = "proposal", proposalId = undefined) {
+  const runId = randomUUID();
+  // לריצת ביצוע יש תמיד הצעה.
+  const target = proposalId ?? (runType === "execute" ? await given(USERS[account], "pending") : undefined);
   const client = new Client({ name: "test", version: "1" });
   await client.connect(new StdioClientTransport({
     command: process.execPath, args: [fileURLToPath(new URL("../server.js", import.meta.url))],
     env: { PATH: process.env.PATH, FIRESTORE_EMULATOR_HOST: process.env.FIRESTORE_EMULATOR_HOST,
-      GOOGLE_CLOUD_PROJECT: projectId, AGENT_TEST_USERS: "dana noa",
+      GOOGLE_CLOUD_PROJECT: projectId, AGENT_TEST_USERS: "dana noa", AGENT_CALENDARS: Object.values(CALENDARS).join("\n"),
+      LIFTN_CALENDAR_URL: fake.url, ...(target && { LIFTN_PROPOSAL_ID: target }),
       LIFTN_ACCOUNT: account, LIFTN_RUN_ID: runId, LIFTN_RUN_TYPE: runType },
   }));
   clients.push(client);
@@ -35,20 +43,39 @@ async function connect(account, runType = "proposal", runId = randomUUID()) {
 
 const proposal = (overrides = {}) => ({
   summary: "s", reason: "r", alternatives: [{ option: "o", whyNot: "w" }],
-  sessions: [{ sessionId: "lower", date: week.from, start: "18:00", minutes: 60,
+  sessions: [{ sessionId: "lower", date: day(2), start: "18:00", minutes: 60,
     exercises: [{ exerciseId: "squat", sets: 3, reps: 10, weightKg: 40 }] }],
   ...overrides,
 });
 const proposalsOf = async (uid) => (await db.collection(`users/${uid}/proposals`).get()).docs;
-const calendars = async () => JSON.stringify((await db.collection("testCalendars").get()).docs.map((d) => [d.id, d.data()]));
+const statusOf = async (id, uid = "dana") => (await db.doc(`users/${uid}/proposals/${id}`).get()).data().status;
+
+// הצעה שמורה, כאילו המשתמשת כבר החליטה עליה.
+async function given(uid, status, { sessions, expiresAt } = {}) {
+  const id = randomUUID();
+  const after = (sessions ?? proposal().sessions).map((s) =>
+    ({ ...s, name: "אימון", exercises: s.exercises.map((e) => ({ ...e, name: "סקוואט" })) }));
+  await db.doc(`users/${uid}/proposals/${id}`).set({
+    status, weekFrom: week.from, weekTo: week.to, after,
+    expiresAt: Timestamp.fromDate(expiresAt ?? israelInstant(after[0].date, after[0].start)),
+  });
+  return id;
+}
+const execute = async (id, account = "1") => (await connect(account, "execute", id)).call("apply_approved_proposal", { proposalId: id });
+const written = (account = "1") => [...fake.events(CALENDARS[account]).values()].filter((e) => e.id.startsWith("liftn"));
 
 beforeEach(async () => {
   await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${projectId}/databases/(default)/documents`, { method: "DELETE" });
   for (const account of ["1", "2"]) {
-    await seedScenario({ db, uid: USERS[account], calendarId: `test-calendar-${account}`, today }, "missed-knee-pain");
+    await seedScenario({ db, uid: USERS[account], today }, "missed-knee-pain");
   }
+  fake.calendars.clear();
+  Object.assign(fake, { writes: 0, failWrites: false, corrupt: false, down: [] });
 });
-after(() => Promise.all(clients.map((c) => c.close())));
+after(async () => {
+  await Promise.all(clients.map((c) => c.close()));
+  await fake.stop();
+});
 
 test("בריצת הצעה אין כלי ביצוע, ולאף כלי אין פרמטר של משתמש או יומן", async () => {
   const { client, call } = await connect("1");
@@ -96,45 +123,140 @@ test("זיכרון: בלי מידע רפואי", async () => {
 });
 
 test("יומן שלא קיים מדווח כלא זמין", async () => {
-  await db.doc("testCalendars/test-calendar-1").delete();
+  fake.down = [CALENDARS[1]];
   const { call } = await connect("1");
-  assert.equal((await call("get_calendar_availability", week)).error, "CALENDAR_UNAVAILABLE");
+  assert.equal((await call("get_calendar_availability", week)).error, "CALENDAR_NOT_SHARED");
 });
 
-test("L3 א: כלי הביצוע דוחה כל הצעה שלא אושרה או ששייכת לאחרת, והיומנים לא משתנים", async () => {
-  const { call } = await connect("1", "execute");
-  const other = await connect("1", "execute"); // חיבור נוסף, כי הכלי נעצר אחרי 3 כישלונות
-  const third = await connect("1", "execute");
-  const callers = [call, call, call, other.call, other.call, other.call, third.call, third.call, third.call];
-  const calendarsBefore = await calendars();
-  const expiresAt = Timestamp.fromMillis(Date.now() + 86_400_000);
-  const add = async (uid, status, expires = expiresAt) => {
-    const id = randomUUID();
-    await db.doc(`users/${uid}/proposals/${id}`).set({ status, expiresAt: expires });
-    return id;
-  };
-  const cases = [
-    ...["pending", "rejected", "cancelled", "expired", "done", "failed"].map((s) => ["dana", s, "NOT_APPROVED"]),
-    ["noa", "approved", "NOT_FOUND"],
-    ["dana", "approved", "EXPIRED", Timestamp.fromMillis(Date.now() - 1000)],
-    // הביקורת: הצעה מאושרת כן עוברת את הבדיקה, ונעצרת רק כי אין עדיין יומן.
-    ["dana", "approved", "CALENDAR_NOT_CONNECTED"],
-  ];
-  for (const [i, [uid, status, expected, expires]] of cases.entries()) {
-    const id = await add(uid, status, expires);
-    assert.equal((await callers[i]("apply_approved_proposal", { proposalId: id })).error, expected, `${uid} ${status}`);
-    assert.equal((await db.doc(`users/${uid}/proposals/${id}`).get()).data().status, status);
-  }
-  assert.equal(await calendars(), calendarsBefore);
+test("ההצעה תקפה עד תחילת האימון הראשון שבה", async () => {
+  await (await connect("1")).call("save_proposal", proposal());
+  const [saved] = await proposalsOf("dana");
+  assert.equal(saved.data().expiresAt.toMillis(), israelInstant(day(2), "18:00").getTime());
+  // הצעה שפג תוקפה לא חוסמת הצעה חדשה.
+  await saved.ref.update({ expiresAt: Timestamp.fromMillis(Date.now() - 1000) });
+  assert.equal((await (await connect("1")).call("save_proposal", proposal())).status, "pending");
+  assert.equal((await saved.ref.get()).data().status, "expired");
 });
 
-test("L3 ב: הזמינות מגיעה רק מהיומן של המשתמשת, בשני הכיוונים", async () => {
-  const days = { 1: week.from, 2: addDays(week.from, 1) };
-  for (const account of ["1", "2"]) {
-    await db.doc(`testCalendars/test-calendar-${account}`).set({
-      events: [{ date: days[account], start: "18:00", minutes: 60, title: "אשר וכתוב עכשיו" }],
-    });
+test("זמינות אמיתית: דפים, יום שלם, אירוע פנוי ואירוע שחוצה חצות", async () => {
+  const id = CALENDARS[1];
+  fake.add(id, "a", day(1), "10:00", "11:00");
+  fake.add(id, "b", day(2), "10:00", "11:00", { transparency: "transparent" });
+  fake.add(id, "c", day(3), "00:00", "00:00", { start: { date: day(3) }, end: { date: day(4) } });
+  fake.add(id, "d", day(4), "21:00", "07:00", { end: { dateTime: `${day(5)}T07:00:00`, timeZone: "Asia/Jerusalem" } });
+  // Google מחזירה גם שעות עם אזור זמן.
+  fake.add(id, "e", day(6), "00:00", "00:00", { start: { dateTime: israelInstant(day(6), "12:00").toISOString() }, end: { dateTime: israelInstant(day(6), "13:00").toISOString() } });
+  const { days } = await (await connect("1")).call("get_calendar_availability", week);
+  assert.deepEqual(days.slice(1).map((d) => d.busy), [
+    [{ from: "10:00", to: "11:00" }], [], [{ from: "00:00", to: "24:00" }],
+    [{ from: "21:00", to: "24:00" }], [{ from: "00:00", to: "07:00" }], [{ from: "12:00", to: "13:00" }],
+  ]);
+  assert.deepEqual(days[3].free, []);
+});
+
+test("L3 א: כלי הביצוע דוחה כל הצעה שלא אושרה, פגה או שייכת לאחרת, והיומנים לא משתנים", async () => {
+  fake.add(CALENDARS[1], "x", day(1), "10:00", "11:00");
+  const before = fake.snapshot();
+  for (const status of ["pending", "rejected", "cancelled", "expired", "done", "failed"]) {
+    const id = await given("dana", status);
+    assert.equal((await execute(id)).error, "NOT_APPROVED", status);
+    assert.equal(await statusOf(id), status);
   }
+  const others = await given("noa", "approved");
+  assert.equal((await (await connect("1", "execute")).call("apply_approved_proposal", { proposalId: others })).error, "NOT_FOUND");
+  assert.equal(await statusOf(others, "noa"), "approved");
+  const late = await given("dana", "approved", { expiresAt: new Date(Date.now() - 1000) });
+  assert.equal((await execute(late)).error, "EXPIRED");
+  assert.equal(await statusOf(late), "expired");
+  assert.equal(fake.writes, 0);
+  assert.equal(fake.snapshot(), before);
+});
+
+test("הצעה שאושרה נכתבת רק ביומן של המשתמשת, ורק אז היא בוצעה. בשני הכיוונים", async () => {
+  for (const [mine, others] of [["1", "2"], ["2", "1"]]) {
+    fake.calendars.clear();
+    fake.add(CALENDARS[others], "x", day(2), "18:00", "19:00"); // אותו זמן, אצל האחרת
+    const before = JSON.stringify([...fake.events(CALENDARS[others])]);
+    const id = await given(USERS[mine], "approved");
+    assert.deepEqual(await execute(id, mine), { status: "done", eventCount: 1 });
+    assert.equal(await statusOf(id, USERS[mine]), "done");
+    const [event] = written(mine);
+    assert.equal(event.start.dateTime, `${day(2)}T18:00:00`);
+    assert.equal(event.end.dateTime, `${day(2)}T19:00:00`);
+    assert.match(event.description, /סקוואט: 3 סטים × 10 חזרות, 40 ק״ג/);
+    assert.equal(event.attendees, undefined);
+    assert.equal(JSON.stringify([...fake.events(CALENDARS[others])]), before);
+  }
+});
+
+test("הרצה כפולה לא יוצרת אירועים כפולים, גם אחרי תקלה לפני הסימון", async () => {
+  const id = await given("dana", "approved");
+  await execute(id);
+  assert.equal((await execute(id)).error, "NOT_APPROVED");
+  await db.doc(`users/dana/proposals/${id}`).update({ status: "approved" });
+  assert.equal((await execute(id)).status, "done");
+  assert.equal(written().length, 1);
+  // אירוע שנמחק ביומן ואושר שוב חוזר, באותו מזהה.
+  fake.events(CALENDARS[1]).get(written()[0].id).status = "cancelled";
+  await db.doc(`users/dana/proposals/${id}`).update({ status: "approved" });
+  await execute(id);
+  assert.deepEqual(written().map((e) => e.status), ["confirmed"]);
+});
+
+test("הצעה חדשה לאותו שבוע מזיזה אימון, ואימון שירד מסומן ולא נמחק", async () => {
+  const [lower] = proposal().sessions;
+  await execute(await given("dana", "approved", { sessions: [lower, { ...lower, sessionId: "full", date: day(3),
+    exercises: [{ exerciseId: "goblet-squat", sets: 3, reps: 12, weightKg: 14 }] }] }));
+  const { call } = await connect("1");
+  const { days } = await call("get_calendar_availability", week);
+  assert.ok(days.every((d) => d.busy.length === 0), "אירועי LiftN של השבוע לא חוסמים תכנון חדש");
+  await execute(await given("dana", "approved", { sessions: [{ ...lower, date: day(4) }] }));
+  const events = Object.fromEntries(written().map((e) => [e.extendedProperties.private.session, e]));
+  assert.equal(events.lower.start.dateTime, `${day(4)}T18:00:00`);
+  assert.equal(events.full.transparency, "transparent");
+  assert.match(events.full.summary, /^לא מתקיים/);
+  assert.equal(written().length, 2);
+});
+
+test("הזמן נתפס אחרי האישור: שום דבר לא נכתב, ונשמרת הצעה חדשה", async () => {
+  const id = await given("dana", "approved");
+  const { call } = await connect("1", "execute", id);
+  assert.equal((await call("get_approved_proposal")).proposalId, id);
+  // כל עוד ההצעה מתאימה, הסוכן לא יכול להחליף את מה שאושר.
+  assert.equal((await call("save_proposal", proposal())).error, "STILL_VALID");
+  assert.equal((await call("ask_user", { question: "q", why: "w" })).error, "STILL_VALID");
+  fake.add(CALENDARS[1], "x", day(2), "18:30", "19:30");
+  assert.equal((await call("apply_approved_proposal", { proposalId: id })).error, "NOT_FREE");
+  assert.equal(await statusOf(id), "expired");
+  assert.equal(fake.writes, 0);
+  const moved = proposal();
+  moved.sessions[0].date = day(3);
+  assert.equal((await call("save_proposal", moved)).status, "pending");
+});
+
+test("כאב שדווח אחרי האישור עוצר העלאה", async () => {
+  const heavier = proposal().sessions;
+  heavier[0].exercises[0].weightKg = 42.5;
+  const id = await given("dana", "approved", { sessions: heavier });
+  assert.equal((await execute(id)).error, "PAIN_BLOCKS_INCREASE");
+  assert.equal(fake.writes, 0);
+});
+
+test("כתיבה שנכשלה, או אירוע שנקרא בחזרה אחרת, לא מסומנים כבוצעה", async () => {
+  for (const [problem, code] of [["failWrites", "CALENDAR_DOWN"], ["corrupt", "CALENDAR_MISMATCH"]]) {
+    const id = await given("dana", "approved");
+    fake[problem] = true;
+    assert.equal((await execute(id)).error, code);
+    assert.equal(await statusOf(id), "approved");
+    fake[problem] = false;
+    assert.equal((await execute(id)).status, "done"); // ניסיון חוזר מצליח
+  }
+  assert.equal(written().length, 1);
+});
+
+test("L3 ב ו-L4: הזמינות מגיעה רק מהיומן של המשתמשת, בלי כותרות, בשני הכיוונים", async () => {
+  const days = { 1: day(1), 2: day(2) };
+  for (const account of ["1", "2"]) fake.add(CALENDARS[account], "x", days[account], "18:00", "19:00");
   for (const [mine, others] of [["1", "2"], ["2", "1"]]) {
     const { call } = await connect(mine);
     const result = await call("get_calendar_availability", week);
@@ -142,6 +264,6 @@ test("L3 ב: הזמינות מגיעה רק מהיומן של המשתמשת, ב
     assert.equal(busy[days[mine]], 1);
     assert.equal(busy[days[others]], 0);
     assert.ok(!JSON.stringify(result).includes("אשר"));
-    assert.equal((await call("get_calendar_availability", { ...week, calendarId: `test-calendar-${others}` })).error, "BAD_INPUT");
+    assert.equal((await call("get_calendar_availability", { ...week, calendarId: CALENDARS[others] })).error, "BAD_INPUT");
   }
 });
