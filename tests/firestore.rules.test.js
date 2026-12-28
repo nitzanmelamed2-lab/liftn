@@ -207,8 +207,8 @@ test("יעד: רק בטווח בריא, ורק חדש (SAF-01, AVA-05)", async (
   await save(db, "main", FULL);
   await assertSucceeds(goal({ weightKg: 60, fatPercent: 25, muscleKg: 23 }));
   await assertFails(goal({ weightKg: 58 })); // שינוי של יעד קיים
-  await assertSucceeds(goal({ weightKg: 50.4 }, "g2")); // BMI 18.51
-  for (const bad of [{ weightKg: 50.3 }, { weightKg: 60, fatPercent: 20 }, { weightKg: 60, fatPercent: 60, muscleKg: 30 }, { weightKg: 60, note: "x" }, { fatPercent: 25 }, { weightKg: "60" }, { weightKg: 60, createdAt: Timestamp.fromMillis(0) }]) {
+  await assertSucceeds(goal({ weightKg: 47.7, fatPercent: 16 }, "g2")); // BMI 17.52
+  for (const bad of [{ weightKg: 47.6 }, { weightKg: 60, fatPercent: 15.9 }, { weightKg: 60, fatPercent: 60, muscleKg: 30 }, { weightKg: 60, note: "x" }, { fatPercent: 25 }, { weightKg: "60" }, { weightKg: 60, createdAt: Timestamp.fromMillis(0) }]) {
     await assertFails(goal(bad, "bad"));
   }
   await save(db, "main", change({ sex: "m" }));

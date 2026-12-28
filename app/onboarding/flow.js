@@ -1,6 +1,6 @@
 // ההיגיון של השאלון, בלי מסך ובלי רשת: אילו צעדים, מה תקין ומה נשמר (ONB-01 עד ONB-11).
 import { MIN_BMI, bmi, checkGoal, checkToday, estimateMuscle } from "../avatar/body.js";
-import { MUSCLE_STEPS, TONE_STEPS, asToday, stepBody, suggestWeight } from "./body-steps.js";
+import { AXES, asToday, looksTyped, stepBody, suggestWeight, tenth } from "./body-steps.js";
 
 export const LIMITS = { age: [18, 120], heightCm: [120, 230], weightKg: [30, 300], fatPercent: [3, 70], muscleKg: [5, 150] };
 export const inRange = (name, x) => x >= LIMITS[name][0] && x <= LIMITS[name][1];
@@ -65,7 +65,7 @@ export const canTargetFat = (draft) => draft.sex === "f";
 export function targetProblem(d) {
   const draft = resolved(d), weight = draft.targetWeightKg;
   if (weight === undefined) return null;
-  return healthProblem(draft, weight) ?? goalConflict(draft) ?? (stepIssue(d) && "steps");
+  return healthProblem(draft, weight) ?? goalConflict(draft) ?? (stepProblem(d) && "steps");
 }
 function healthProblem(draft, weight) {
   if (!canTargetFat(draft)) return bmi({ height: draft.heightCm, weight }) < MIN_BMI ? "low-bmi" : null;
@@ -78,27 +78,41 @@ export const canUseSteps = (d) => !d.noTargets && canTargetFat(d) && Boolean(d.h
 const bySteps = (d) => d.muscleStep !== undefined && canUseSteps(d);
 // בלי משקל יעד מחשבים לפי המשקל של היום, כדי שהדמות תשתנה מיד
 const bodyOf = (d, muscle = d.muscleStep, tone = d.toneStep) => stepBody(todayOf(d), d.targetWeightKg ?? d.weightKg, muscle, tone);
-// למה הצעדים לא זמינים, ומשקל יעד שבו כן. null = הכול בסדר
+// למה הבחירה לא זמינה במשקל הזה. null = הכול בסדר
+export const stepProblem = (d) => (bySteps(d) ? bodyOf(d).problem : null);
+// הסיבה, ומשקל יעד שבו הבחירה כן אפשרית
 export function stepIssue(d) {
-  const problem = bySteps(d) ? bodyOf(d).problem : null;
+  const problem = stepProblem(d);
   const fits = (targetWeightKg) => bmi({ height: d.heightCm, weight: targetWeightKg }) >= MIN_BMI && !goalConflict({ ...d, targetWeightKg });
   return problem && { problem, weight: suggestWeight(todayOf(d), d.targetWeightKg ?? d.weightKg, d.muscleStep, d.toneStep, fits) };
 }
-// הטיוטה, כשהצעדים מתורגמים למספרים. שני המחוונים על "כמו היום": אין מספרים, וההערכה הרגילה חלה.
+// הבחירה הזמינה הקרובה: שני המחוונים יורדים יחד, באותו יחס
+export function nearestSteps(d) {
+  for (let k = 100; k > 0; k--) {
+    const steps = { muscleStep: tenth(d.muscleStep * k / 100), toneStep: tenth(d.toneStep * k / 100) };
+    if (!stepProblem({ ...d, ...steps })) return steps;
+  }
+  return { muscleStep: 0, toneStep: 0 };
+}
+// הטיוטה, כשהמחוונים מתורגמים למספרים. שניהם על "כמו היום": אין מספרים, וההערכה הרגילה חלה.
 export function resolved(d) {
   if (!bySteps(d)) return d;
   const body = d.muscleStep || d.toneStep ? bodyOf(d) : {};
-  // צעד לא זמין לא הופך למספרים, ולכן גם לא יכול להישמר
+  // בחירה לא זמינה לא הופכת למספרים, ולכן גם לא יכולה להישמר
   return { ...d, targetFatPercent: body.problem ? undefined : body.fat, targetMuscleKg: body.problem ? undefined : body.muscle };
 }
-// מספרים שמורים שהם בדיוק תוצאה של צעדים, חוזרים למחוונים. כל מספר אחר נשאר מספר.
+// מספרים שמורים שבאו מהמחוונים חוזרים למחוונים. מספר שלם או חצי הוא מספר שהוזן, ונשאר מספר.
+// כמה מקומות קרובים נותנים אותם מספרים. מעדיפים את זה שבו רק מחוון אחד זז, ואחריו ערך עגול.
 function toSteps(d) {
-  if (!canUseSteps(d) || d.targetFatPercent === undefined || d.targetMuscleKg === undefined || d.targetWeightKg === undefined) return d;
-  for (const muscleStep of MUSCLE_STEPS.keys()) for (const toneStep of TONE_STEPS.keys()) {
-    const body = bodyOf(d, muscleStep, toneStep);
-    if ((muscleStep || toneStep) && !body.problem && body.fat === d.targetFatPercent && body.muscle === d.targetMuscleKg) return { ...d, muscleStep, toneStep, targetFatPercent: undefined, targetMuscleKg: undefined };
+  if (!canUseSteps(d) || d.targetFatPercent === undefined || d.targetMuscleKg === undefined || d.targetWeightKg === undefined || looksTyped(d.targetFatPercent)) return d;
+  let best, least = Infinity;
+  for (let m = 0; m <= AXES.muscleStep.max * 10; m++) for (let t = 0; t <= AXES.toneStep.max * 10; t++) {
+    const cost = (m && t ? 4 : 0) + (m % 10 ? 1 : 0) + (t % 5 ? 1 : 0);
+    if (cost >= least || (!m && !t)) continue;
+    const body = bodyOf(d, m / 10, t / 10);
+    if (!body.problem && body.fat === d.targetFatPercent && body.muscle === d.targetMuscleKg) { best = { muscleStep: m / 10, toneStep: t / 10 }; least = cost; }
   }
-  return d;
+  return best ? { ...d, ...best, targetFatPercent: undefined, targetMuscleKg: undefined } : d;
 }
 
 // AVA-01: המספרים של שתי הדמויות. none: למה אין דמות. guess: ערכים שחושבו ולא הוזנו.

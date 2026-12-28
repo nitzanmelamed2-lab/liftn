@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { MeshoptDecoder } from "../app/vendor/three.js";
 import { stepBody } from "../app/onboarding/body-steps.js";
-import { MIN_GOAL_FAT, MUSCLE_PART, bmi, bmiAt, checkGoal, checkToday, contradicts, estimateMuscle, maxLean, shapeFor } from "../app/avatar/body.js";
+import { MIN_BMI, MIN_GOAL_FAT, MUSCLE_PART, bmi, minWeight, bmiAt, checkGoal, checkToday, contradicts, estimateMuscle, maxLean, shapeFor } from "../app/avatar/body.js";
 
 const file = gunzipSync(readFileSync(new URL("../app/avatar/model/body.glbz", import.meta.url)));
 const grid = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12))).scenes[0].extras.bmi;
@@ -16,9 +16,12 @@ test("AVA-05: היום לא נחסם בגלל משקל או שומן", () => {
   assert.equal(checkToday(person(22, { fat: 9 })), null);
 });
 
-test("AVA-05: המטרה נחסמת מתחת ל-BMI 18.5, גם בגלל הגובה", () => {
-  assert.equal(checkGoal(person(18.4)), "low-bmi");
-  assert.equal(checkGoal(person(18.5001)), null);
+test("AVA-05: המטרה נחסמת מתחת ל-BMI 17.5, גם בגלל הגובה", () => {
+  assert.deepEqual([MIN_BMI, MIN_GOAL_FAT], [17.5, 16]);
+  assert.equal(checkGoal(person(17.4)), "low-bmi");
+  assert.equal(checkGoal(person(17.5001)), null);
+  // המשקל שכתוב בהסבר הוא באמת הנמוך ביותר שמתקבל
+  for (let height = 140; height <= 200; height++) for (const [less, expected] of [[0, null], [.1, "low-bmi"]]) assert.equal(checkGoal({ height, weight: Math.round(10 * (minWeight(height) - less)) / 10, fat: 25, muscle: null }), expected, `${height}`);
   assert.equal(checkGoal({ height: 160, weight: 50, fat: 25, muscle: null }), null);
   assert.equal(checkGoal({ height: 170, weight: 50, fat: 25, muscle: null }), "low-bmi");
 });
@@ -147,7 +150,7 @@ test("ONB-06: שרירים ממלאים כתפיים וירכיים, חיטוב 
 
 test("ONB-06: כל צעד שונה מהקודם, והצעדים לא מתערבבים", () => {
   for (const [weight, fat] of [[60, 28], [60, 32], [72, 33], [72, 37], [85, 39]]) {
-    const today = { height: 165, weight, fat }, shape = (m, t) => shapeFor(stepBody(today, weight, m, t), grid);
+    const today = { height: 165, weight, fat }, shape = (m, t) => shapeFor(stepBody(today, weight, [0, 4.5, 8, 14][m], [0, 4, 8][t]), grid);
     for (let m = 1; m < 4; m++) assert.ok(shape(m, 0).strong - shape(m - 1, 0).strong > .18, `שרירים ${weight} ${m}`);
     for (let t = 1; t < 3; t++) {
       assert.ok(shape(0, t).trim - shape(0, t - 1).trim > .25, `חיטוב ${weight} ${t}`);

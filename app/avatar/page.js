@@ -1,6 +1,6 @@
 // דף הבדיקה של הדמויות, עם מחוונים. המספרים נשארים בדף: לא נשמרים ולא נשלחים.
 import { MIN_GOAL_FAT, checkGoal, checkToday, estimateMuscle } from "./body.js";
-import { ISSUES, createViewer } from "./viewer.js";
+import { createViewer, issueText } from "./viewer.js";
 import { el } from "../ui/dom.js";
 
 const $ = (id) => document.getElementById(id);
@@ -47,7 +47,7 @@ function update() {
   refresh.forEach((f) => f());
   const today = values("today"), goal = values("goal"), issue = checkGoal(goal);
   for (const [who, found] of [["today", checkToday(today)], ["goal", issue]]) {
-    const text = found ? (who === "goal" ? "המטרה לא עודכנה. " : "") + ISSUES[found] : "";
+    const text = found ? (who === "goal" ? "המטרה לא עודכנה. " : "") + issueText(found, state.height) : "";
     if ($(`${who}-issue`).textContent !== text) $(`${who}-issue`).textContent = text;   // רק שינוי מוקרא
   }
   viewer.show({ today, goal, issue });

@@ -1,13 +1,13 @@
 // מסכי השאלון: צעד אחד בכל מסך, עם פס התקדמות וחזרה (ONB-01 עד ONB-11).
 import { el, icon } from "../ui/dom.js";
-import { busy, choice, choices, field, markProblems, numberField, readNumber, showProblems, showStep, stepField } from "../ui/form.js";
+import { busy, choice, choices, field, markProblems, numberField, readNumber, showProblems, showSlider, sliderField } from "../ui/form.js";
 import { COACHES, coachPhoto } from "../coaches.js";
 import { tooYoung } from "../account/screens.js";
-import { ISSUES, LOOK, createViewer, describe, disclaimer } from "../avatar/viewer.js";
+import { LOOK, createViewer, describe, disclaimer, issueText } from "../avatar/viewer.js";
 import {
-  LIMITS, STEPS, WEIGHT_GOALS, avatarBodies, canTargetFat, canUseSteps, compositionProblem, estimates, goalOptions, goalsWithoutTargets, inRange, keepRange, speak, stepIssue, stepsFor, targetProblem,
+  LIMITS, STEPS, WEIGHT_GOALS, avatarBodies, canTargetFat, canUseSteps, compositionProblem, estimates, goalOptions, goalsWithoutTargets, inRange, keepRange, nearestSteps, speak, stepIssue, stepProblem, stepsFor, targetProblem,
 } from "./flow.js";
-import { MUSCLE_STEPS, TONE_STEPS } from "./body-steps.js";
+import { AXES, nameOf, tenth } from "./body-steps.js";
 import { MIN_GOAL_FAT, estimateMuscle } from "../avatar/body.js";
 
 const DAYS = [["א", "ראשון"], ["ב", "שני"], ["ג", "שלישי"], ["ד", "רביעי"], ["ה", "חמישי"], ["ו", "שישי"], ["ש", "שבת"]];
@@ -51,13 +51,14 @@ const TARGET_FIELDS = [["targetWeightKg", "weightKg"], ["targetFatPercent", "fat
 function targetIssue(d) {
   const issue = targetProblem(d);
   if (!issue) return {};
-  if (issue === "steps") return { [d.muscleStep ? "muscleStep" : "toneStep"]: "השילוב הזה לא זמין. אפשר לבחור צעד אחר או משקל יעד אחר." };
+  if (issue === "steps") return { [d.muscleStep ? "muscleStep" : "toneStep"]: "הבחירה הזאת לא מתאימה למשקל היעד. אפשר לבחור פחות, או משקל יעד אחר." };
   if (CONFLICTS[issue]) return { targetWeightKg: CONFLICTS[issue](d) };
   const name = PROBLEM_FIELD[issue];
-  return { [name === "targetMuscleKg" && d.targetMuscleKg === undefined ? "targetFatPercent" : name]: ISSUES[issue] };
+  return { [name === "targetMuscleKg" && d.targetMuscleKg === undefined ? "targetFatPercent" : name]: issueText(issue, d.heightCm, canUseSteps(d)) };
 }
 
 // ONB-06: שני המחוונים. בלי data-on קובעים המספרים שהוזנו, ואם אין כאלה, ההערכה הרגילה
+const axisField = (name, props) => sliderField({ name, max: AXES[name].max, press: AXES[name].press, ends: [AXES[name].names[0][1], AXES[name].names.at(-1)[1]], ...props });
 const sliders = (form) => [form.elements.muscleStep, form.elements.toneStep];
 const readSteps = (form) => {
   const [muscle, tone] = sliders(form);
@@ -70,21 +71,12 @@ function readTarget(form) {
   return { values: { ...values, ...steps }, problems };
 }
 const WHY = {
-  fat: `אחוז השומן היה יורד מתחת ל-${MIN_GOAL_FAT}%, הגבול שלנו לטווח בריא.`,
-  lean: "זה יותר שריר ממה שסביר במשקל הזה.",
+  fat: `האפליקציה לא קובעת יעד מתחת ל-${MIN_GOAL_FAT}% שומן.`,
+  lean: "זה הגבול שלנו לתוספת שריר במשקל כזה.",
   loss: "בירידה כזאת במשקל קשה לשמור על השריר ולבנות עוד.",
 };
 const atWeight = (d) => d.targetWeightKg === undefined ? "במשקל של היום" : `במשקל יעד ${d.targetWeightKg} ק״ג`;
-const stepNames = ({ muscleStep, toneStep }) => [muscleStep && `שרירים "${MUSCLE_STEPS[muscleStep]}"`, toneStep && `חיטוב "${TONE_STEPS[toneStep]}"`].filter(Boolean).join(" עם ");
-// הצעד הזמין הקרוב, שקטן מזה שלא זמין. קודם באותו מחוון, ואם אין בו, במחוון השני
-function smallerStep(d, name) {
-  for (const key of [name, name === "muscleStep" ? "toneStep" : "muscleStep"])
-    for (let i = d[key] - 1; i >= 0; i--) if (!stepIssue({ ...d, [key]: i })) return { ...d, [key]: i };
-}
-const FAR_KG = 3;                                                 // מעל המרחק הזה מציעים קודם צעד קטן יותר, ורק אחר כך משקל אחר
-const whyBlocked = (d, { problem, weight }, step) => step
-  ? `${stepNames(d)}: לא זמין ${atWeight(d)}. ${WHY[problem]} הצעד הקרוב שמתאים: ${stepNames(step) || `"${MUSCLE_STEPS[0]}"`}.${weight ? ` אפשר גם לבחור משקל יעד של ${weight} ק״ג.` : ""}`
-  :  `${stepNames(d)}: לא זמין ${atWeight(d)}. ${WHY[problem]} אפשר לבחור צעד קטן יותר${weight ? `, או משקל יעד של ${weight} ק״ג` : ""}.`;
+const FAR_KG = 3;                                                 // מעל המרחק הזה מציעים קודם לבחור פחות, ורק אחר כך משקל אחר
 
 // מחברת את המחוונים לטופס. changed נקראת אחרי כל שינוי. מחזירה פונקציה שמציירת את המצב
 function wireSteps(form, d, changed) {
@@ -97,9 +89,9 @@ function wireSteps(form, d, changed) {
     input.closest(".slider").append(box);
     return [input, { box, text, actions }];
   }));
-  let refused;                                                     // צעד שניסו ולא זמין
+  let refused;                                                     // ערך שניסו ולא זמין
   const weight = () => { const { values, problems } = numbers(form, TARGET_FIELDS.slice(0, 1)); return problems.targetWeightKg ? undefined : values.targetWeightKg; };
-  const at = (m, t) => ({ ...d, targetWeightKg: weight(), muscleStep: m, toneStep: t });
+  const now = () => ({ ...d, targetWeightKg: weight(), muscleStep: Number(muscle.value), toneStep: Number(tone.value) });
   const typed = () => ["targetFatPercent", "targetMuscleKg"].some((name) => form.elements[name].value !== "");
   const say = (where, message, ...buttons) => notes.forEach(({ box, text, actions }, input) => {   // buttons: [כיתוב, פעולה]
     const mine = input === where, words = mine ? message : "";
@@ -108,14 +100,13 @@ function wireSteps(form, d, changed) {
     actions.forEach((action, i) => { const [label, onclick] = (mine && buttons[i]) || []; action.hidden = !label; action.textContent = label ?? ""; action.onclick = onclick ?? null; });
   });
   for (const input of both) input.addEventListener("input", () => {
-    const issue = (x) => stepIssue(input === muscle ? at(x, Number(tone.value)) : at(Number(muscle.value), x));
-    const wanted = Number(input.value);
+    const wish = now(), blocked = (x) => stepProblem({ ...wish, [input.name]: x });
     muscle.dataset.on = "1"; refused = undefined;
-    if (issue(wanted)) {
-      refused = { ...at(Number(muscle.value), Number(tone.value)), input };
-      let best = wanted;
-      while (best > 0 && issue(best)) best--;
-      input.value = issue(best) ? Math.min(last.get(input), wanted) : best;
+    if (stepProblem(wish)) {                                       // נעצרים בקצה שמתאים למשקל
+      refused = { ...wish, input };
+      let best = wish[input.name];
+      while (best > 0 && blocked(best)) best = tenth(best - .1);
+      input.value = blocked(best) ? Math.min(last.get(input), wish[input.name]) : best;
     }
     last.set(input, Number(input.value));
     changed();
@@ -127,26 +118,29 @@ function wireSteps(form, d, changed) {
   }, true);
 
   return (next, goal, health) => {
-    const on = Boolean(muscle.dataset.on), own = !on && typed(), m = Number(muscle.value), t = Number(tone.value);
-    const blocked = (steps, make) => steps.map((_, i) => Boolean(stepIssue(make(i))));
-    showStep(muscle, { text: own ? "לפי המספרים שלך" : MUSCLE_STEPS[m], chosen: own ? -1 : m, blocked: blocked(MUSCLE_STEPS, (i) => at(i, t)) });
-    showStep(tone, { text: own ? "לפי המספרים שלך" : TONE_STEPS[t], chosen: own ? -1 : t, blocked: blocked(TONE_STEPS, (i) => at(m, i)) });
-    const now = stepIssue(next);
-    result.textContent = !goal || now || health ? "" : own
+    const on = Boolean(muscle.dataset.on), own = !on && typed(), problem = stepProblem(next);
+    // הערכים הם של הדמות שמוצגת. כשהבחירה לא מתאימה למשקל, או בלי מטרה, מוצג רק השם
+    const fat = goal && !problem && !health ? goal.fat : undefined, muscleKg = fat === undefined ? undefined : goal.muscle ?? estimateMuscle(goal);
+    const label = (input, value) => own ? "לפי המספרים שלך" : [nameOf(input.name, Number(input.value)), Number(input.value) > 0 && value].filter(Boolean).join(", ");
+    showSlider(muscle, label(muscle, muscleKg !== undefined && `כ-${tenth(muscleKg)} ק״ג`));
+    showSlider(tone, label(tone, fat !== undefined && `כ-${tenth(fat)}% שומן`));
+    result.textContent = fat === undefined ? "" : own
       ? `לפי המספרים שלך: ${[next.targetFatPercent !== undefined && `${next.targetFatPercent}% שומן`, next.targetMuscleKg !== undefined && `${next.targetMuscleKg} ק״ג שריר`].filter(Boolean).join(", ")}.`
-      : `משוער: כ-${Math.round(goal.fat)}% שומן, כ-${Math.round(goal.muscle ?? estimateMuscle(goal))} ק״ג שריר${goal.guess.includes("weight") ? ", במשקל של היום" : ""}.`;
-    const wish = refused ?? (now && { ...next, input: m ? muscle : tone }), issue = wish && stepIssue(wish);
-    if (health) return say(muscle, next.targetWeightKg === undefined ? ISSUES[health] : "");   // כשיש משקל יעד, ההסבר ליד השדה שלו
-    if (issue) {
-      const far = !issue.weight || Math.abs(issue.weight - (wish.targetWeightKg ?? d.weightKg)) > FAR_KG, step = far ? smallerStep(wish, wish.input.name) : undefined;
+      : `משוער: כ-${Math.round(fat)}% שומן, כ-${Math.round(muscleKg)} ק״ג שריר${goal.guess.includes("weight") ? ", במשקל של היום" : ""}.`;
+    if (health) return say(muscle, next.targetWeightKg === undefined ? issueText(health, d.heightCm) : "");   // כשיש משקל יעד, ההסבר ליד השדה שלו
+    const wish = refused ?? (problem && { ...next, input: next.muscleStep ? muscle : tone });
+    if (wish) {
+      const issue = stepIssue(wish), far = !issue.weight || Math.abs(issue.weight - (wish.targetWeightKg ?? d.weightKg)) > FAR_KG;
       const choose = (steps, message) => {
-        muscle.value = steps.muscleStep; tone.value = steps.toneStep;
+        muscle.value = steps.muscleStep; tone.value = steps.toneStep; muscle.dataset.on = "1";
         for (const x of both) last.set(x, Number(x.value));
         refused = undefined; wish.input.focus(); changed(); say(wish.input, message);
       };
-      const lighter = step && [`לבחור ${stepNames(step) || `"${MUSCLE_STEPS[0]}"`}`, () => choose(step, `נבחר ${stepNames(step) || `"${MUSCLE_STEPS[0]}"`}. משקל היעד לא השתנה.`)];
+      // בגרירה המחוון כבר נעצר בקצה, ולכן אין מה להציע חוץ ממשקל אחר
+      const less = !refused && ["לבחור את הקרוב ביותר שמתאים", () => choose(nearestSteps(wish), "נבחר הקרוב ביותר שמתאים. משקל היעד לא השתנה.")];
       const other = issue.weight && [`לשנות את משקל היעד ל-${issue.weight} ק״ג`, () => { form.elements.targetWeightKg.value = issue.weight; choose(wish, `משקל היעד עכשיו ${issue.weight} ק״ג.`); }];
-      return say(wish.input, whyBlocked(wish, issue, step), ...[lighter, other].filter(Boolean));
+      const text = `${refused ? `זה הקצה ${atWeight(wish)}` : `הבחירה הזאת לא מתאימה ${atWeight(wish)}`}. ${WHY[issue.problem]}`;
+      return say(wish.input, text, ...(far ? [less, other] : [other, less]).filter(Boolean));
     }
     if (on && typed()) return say(tone, "עכשיו קובעים המחוונים, ולא המספרים שהזנת.", ["לחזור למספרים שלי", () => { back(); muscle.focus(); changed(); }]);
     say(muscle, "");
@@ -228,7 +222,7 @@ const VIEWS = {
     },
     read: (form, d) => {
       const { values, problems } = numbers(form, [["fatPercent", "fatPercent"], ["muscleKg", "muscleKg"]]);
-      if (!Object.keys(problems).length && compositionProblem({ ...d, ...values })) problems[values.muscleKg === undefined ? "fatPercent" : "muscleKg"] = ISSUES.contradiction;
+      if (!Object.keys(problems).length && compositionProblem({ ...d, ...values })) problems[values.muscleKg === undefined ? "fatPercent" : "muscleKg"] = issueText("contradiction");
       return { values, problems };
     },
   },
@@ -246,8 +240,8 @@ const VIEWS = {
       el("div", { id: "figures" }),
       numberField({ name: "targetWeightKg", icon: "target", label: "משקל יעד בק״ג", value: d.targetWeightKg }),
       ...(canUseSteps(d) ? [
-        stepField({ name: "muscleStep", label: "שרירים", steps: MUSCLE_STEPS, value: d.muscleStep }),
-        stepField({ name: "toneStep", label: "חיטוב", steps: TONE_STEPS, value: d.toneStep }),
+        axisField("muscleStep", { label: "שרירים", less: "פחות שריר", more: "יותר שריר", value: d.muscleStep }),
+        axisField("toneStep", { label: "חיטוב", less: "פחות חיטוב", more: "יותר חיטוב", value: d.toneStep }),
         el("p", { class: "hint", id: "steps-result" }),
       ] : []),
       canTargetFat(d) && el("details", { id: "own-numbers" }, el("summary", {}, `${speak(d.address)("אני יודעת", "אני יודע", "אני יודעת")} את המספרים`),

@@ -121,19 +121,17 @@
   .choice:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: 3px; }
   .choice:has([aria-invalid="true"]) { outline: 2px solid var(--error); }
 
-  /* מחוון של צעדים עם שמות: כל שם נמצא בדיוק מתחת למקום שלו */
-  .slider { --thumb: 1.75rem; }
+  /* מחוון רציף, עם מינוס ופלוס בשני הצדדים */
   .slider .now { @apply text-action font-strong; }
-  .slider > input { @apply mx-auto h-11 cursor-pointer bg-transparent; appearance: none; touch-action: pan-y; width: calc(100% - 100% / var(--steps) + var(--thumb)); }
-  .slider > input::-webkit-slider-runnable-track { @apply h-2 rounded-button bg-outline; }
-  .slider > input::-moz-range-track { @apply h-2 rounded-button bg-outline; }
-  .slider > input::-webkit-slider-thumb { @apply size-7 rounded-button bg-action shadow-card; appearance: none; margin-top: -0.625rem; border: 3px solid var(--surface); }
-  .slider > input::-moz-range-thumb { @apply size-7 rounded-button bg-action shadow-card; box-sizing: border-box; border: 3px solid var(--surface); }
-  .slider > input:focus-visible { @apply rounded-button; outline-offset: 0; }
-  .slider > .ticks { @apply grid text-small text-muted text-center leading-tight; grid-template-columns: repeat(var(--steps), 1fr); }
-  .ticks > span { @apply px-1 pb-1 cursor-pointer; }
-  .ticks > [data-chosen] { @apply text-text font-strong; }
-  .ticks > [data-blocked]::after { content: "לא זמין"; @apply block text-tiny font-body text-muted; }
+  .axis { @apply flex items-center gap-2; }
+  .axis > .btn-round { @apply shrink-0 bg-surface text-action font-strong text-lead; touch-action: manipulation; }
+  .axis > input { @apply h-11 min-w-0 grow cursor-pointer bg-transparent; appearance: none; touch-action: pan-y; }
+  .axis > input::-webkit-slider-runnable-track { @apply h-2 rounded-button bg-outline; }
+  .axis > input::-moz-range-track { @apply h-2 rounded-button bg-outline; }
+  .axis > input::-webkit-slider-thumb { @apply size-7 rounded-button bg-action shadow-card; appearance: none; margin-top: -0.625rem; border: 3px solid var(--surface); }
+  .axis > input::-moz-range-thumb { @apply size-7 rounded-button bg-action shadow-card; box-sizing: border-box; border: 3px solid var(--surface); }
+  .axis > input:focus-visible { @apply rounded-button; outline-offset: 0; }
+  .ends { @apply flex justify-between gap-3 px-14 text-small text-muted; }
 
   /* ימי השבוע ומספרים: שטח הלחיצה הוא כל התא, 44 פיקסלים לפחות. הרווח בין העיגולים נמצא בתוך התא */
   .days { @apply grid; grid-template-columns: repeat(7, minmax(44px, 1fr)); margin-inline: min(0px, (100vw - 348px) / 2); }

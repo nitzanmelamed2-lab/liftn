@@ -1,11 +1,16 @@
 // AVA-02, AVA-05: מהמספרים למבנה הגוף, והבדיקות. בלי תצוגה ובלי שמירה.
-export const MIN_BMI = 18.5;
-// [לאימות] תחתית הטווח "normal" לנשים בגיל 20-39, לפי BMI של NIH ו-WHO ו-Gallagher ואחרים (2000).
-// https://pmc.ncbi.nlm.nih.gov/articles/PMC5349253/table/table001
-export const MIN_GOAL_FAT = 21;
+// הגבולות של היעד בלבד, החלטה של ליה וניצן מ-28.12 [לאימות]. אותם ערכים גם ב-firestore.rules. הסיבות ב-PROCESS.md
+export const MIN_BMI = 17.5;
+export const MIN_GOAL_FAT = 16;
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const bmi = ({ height, weight }) => weight / (height / 100) ** 2;
+// משקל היעד הנמוך ביותר לגובה הזה, בעשיריות. נבדק מול bmi עצמו, כדי שהמספר שכתוב בהסבר תמיד יתקבל
+export function minWeight(height) {
+  let tenths = Math.floor(MIN_BMI * (height / 100) ** 2 * 10);
+  while (bmi({ height, weight: tenths / 10 }) < MIN_BMI) tenths++;
+  return tenths / 10;
+}
 
 // מסת שריר השלד בק"ג, כשהיא לא ידועה: בערך חצי ממה שאינו שומן [לאימות]
 export const estimateMuscle = ({ weight, fat }) => weight * (1 - fat / 100) * .5;
