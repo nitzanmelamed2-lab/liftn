@@ -1,7 +1,7 @@
 // ההיגיון של השאלון (ONB-01 עד ONB-11), בלי מסך.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowedStep, canTargetFat, compositionProblem, estimates, forStorage, goalOptions, stepsFor, targetProblem, toDraft, toRecords } from "../app/onboarding/flow.js";
+import { allowedStep, canTargetFat, compositionProblem, estimates, forStorage, goalOptions, stepsFor, targetProblem, toDraft, toRecords, avatarBodies } from "../app/onboarding/flow.js";
 import { loginError, resetError, signupError } from "../app/account/errors.js";
 
 const DRAFT = {
@@ -80,4 +80,25 @@ test("הודעות השגיאה לא חושפות אם אימייל רשום", (
   same(loginError, ["user-not-found", "wrong-password", "invalid-credential", "user-disabled", "invalid-email"]);
   same(signupError, ["email-already-in-use", "invalid-email", "operation-not-allowed", "internal-error"]);
   assert.equal(resetError({ code: "auth/user-not-found" }), null);
+});
+
+test("הדמויות: מתי הן מופיעות, ומה מוערך (ONB-06, SAF-02)", () => {
+  const d = { age: 30, sex: "f", heightCm: 165, weightKg: 68 };
+  assert.deepEqual(avatarBodies({ ...d, targetWeightKg: 60, noTargets: true }), { none: "no-targets" });
+  assert.equal(avatarBodies({ ...d, sex: "m" }).none, "male");
+  assert.equal(avatarBodies({ ...d, sex: undefined }).none, "details");
+  assert.equal(avatarBodies({ ...d, weightKg: undefined }).none, "details");
+  // בלי משקל יעד אין מטרה, גם אם הוזן אחוז שומן
+  assert.equal(avatarBodies({ ...d, targetFatPercent: 25 }).goal, undefined);
+  const { today, goal, issue, none } = avatarBodies({ ...d, targetWeightKg: 60 });
+  assert.deepEqual([none, issue, today.fat, goal.fat, goal.weight, goal.height], [undefined, null, 31, 27, 60, 165]);
+  assert.deepEqual(goal.guess, ["fat", "muscle"]);
+  assert.deepEqual(avatarBodies({ ...d, targetWeightKg: 60, targetFatPercent: 24, targetMuscleKg: 23 }).goal, { height: 165, weight: 60, fat: 24, muscle: 23, guess: [] });
+  // הערכה אף פעם לא יורדת מתחת לגבול של AVA-05
+  assert.equal(avatarBodies({ ...d, fatPercent: 18, targetWeightKg: 52 }).goal.fat, 21);
+  assert.equal(avatarBodies({ ...d, targetWeightKg: 50 }).issue, "low-bmi");
+  assert.equal(avatarBodies({ ...d, targetWeightKg: 60, targetFatPercent: 20 }).issue, "low-fat");
+  // מי ששרירית היום נשארת שרירית באותה מידה
+  const strong = avatarBodies({ ...d, fatPercent: 25, muscleKg: 30, targetWeightKg: 68 });
+  assert.ok(Math.abs(strong.goal.muscle - 30) < .01);
 });

@@ -14,6 +14,11 @@ export function field({ name, label, hint, value, ltr, icon, type, ...props }) {
 
 export const numberField = (props) => field({ type: "number", inputmode: "decimal", step: "any", autocomplete: "off", ...props });
 
+// בחירה מרשימה קצרה, באותה תיבה כמו שדה. options: [[ערך, טקסט]]
+export const selectField = ({ name, label, icon, options, value }) => el("div", { class: "field" }, el("label", { for: name }, label),
+  el("div", { class: "field-box" }, badge(icon),
+    el("select", { class: "input", id: name, name }, options.map(([key, text]) => el("option", { value: key, selected: key === value }, text))), drawIcon("caret-down", 20)));
+
 const choiceInput = ({ name, key, chosen, multiple }) => el("input", { type: multiple ? "checkbox" : "radio", name, value: key, checked: chosen });
 
 // תיבת בחירה. lead: אייקון בעיגול או תמונה. סימן ה-✓ מופיע כשנבחרה.
@@ -44,15 +49,19 @@ export function readNumber(form, name) {
   return input.value.trim() === "" ? undefined : Number(input.value);
 }
 
-// problems: { שם שדה: הודעה }. מחזירה true אם אין שגיאות, ואחרת עוברת לשדה הראשון.
-export function showProblems(form, problems) {
+// problems: { שם שדה: הודעה }
+export function markProblems(form, problems) {
   for (const p of form.querySelectorAll(".problem")) p.textContent = "";
   for (const input of form.querySelectorAll("[aria-invalid]")) input.removeAttribute("aria-invalid");
-  const names = Object.keys(problems);
-  for (const name of names) {
+  for (const name in problems) {
     form.querySelector(`#${name}-problem`).textContent = problems[name];
     for (const input of form.querySelectorAll(`[name="${name}"]`)) input.setAttribute("aria-invalid", "true");
   }
+}
+// מחזירה true אם אין שגיאות, ואחרת עוברת לשדה הראשון.
+export function showProblems(form, problems) {
+  markProblems(form, problems);
+  const names = Object.keys(problems);
   if (names.length) form.querySelector(`[name="${names[0]}"]`).focus();
   return names.length === 0;
 }

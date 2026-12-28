@@ -137,7 +137,7 @@ const save = (db, id, data) => setDoc(doc(db, `users/dana/profile/${id}`), { ...
 const SIGNUP = { age: 30, acceptedDemo: true, onboarded: false };
 const FULL = {
   age: 30, acceptedDemo: true, onboarded: true, noTargets: false, pauseLoadChanges: false, nickname: "דנה", address: "f", sex: "f",
-  heightCm: 165, fatPercent: 30, muscleKg: 21, goal: "strength", days: [0, 2, 4], activity: "low", workoutTypes: ["gym", "yoga"], gymDays: 2, gymFocus: "both", coach: "lia",
+  heightCm: 165, fatPercent: 30, muscleKg: 21, goal: "strength", days: [0, 2, 4], activity: "low", workoutTypes: ["gym", "yoga"], gymDays: 2, gymFocus: "both", coach: "lia", hair: "braid", skin: "dark",
 };
 const NO_TARGETS = { age: 30, acceptedDemo: true, onboarded: true, noTargets: true, pauseLoadChanges: true, heightCm: 165, goal: "habit" };
 const change = (changes) => Object.fromEntries(Object.entries({ ...FULL, ...changes }).filter(([, x]) => x !== undefined));
@@ -168,7 +168,7 @@ test("פרופיל: גיל, אישור ההדגמה ותשובות הבטיחו�
 test("פרופיל: אין שדה לסיבה רפואית, ואין ערכים מחוץ לרשימה (SAF-08)", async () => {
   const db = as("dana");
   for (const changes of [{ reason: "x" }, { pregnant: true }, { pain: "ברך" }, { goal: "x" }, { goal: "הריון" }, { coach: "x" }, { days: [7] }, { days: [0, 1, 2, 3, 4, 5, 6, 0] }, { workoutTypes: ["x"] },
-    { nickname: "א".repeat(21) }, { heightCm: 500 }, { heightCm: "165" }, { fatPercent: 90 }, { sex: "x" }, { address: "x" }, { activity: "x" }, { gymDays: 8 }, { gymFocus: "x" }]) {
+    { nickname: "א".repeat(21) }, { heightCm: 500 }, { heightCm: "165" }, { fatPercent: 90 }, { sex: "x" }, { address: "x" }, { activity: "x" }, { gymDays: 8 }, { gymFocus: "x" }, { hair: "x" }, { skin: "x" }]) {
     await assertFails(save(db, "main", change(changes)));
   }
 });

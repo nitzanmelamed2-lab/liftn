@@ -26,13 +26,15 @@ export async function start() {
   const problems = []; // שגיאות בדף. הבדיקה בסוף מוודאת שאין
   return {
     url, browser, problems,
-    async open({ width = 360, height = 740, scale = 1, path = "" } = {}) {
+    // בלי webgl: כמו מכשיר בלי תלת-ממד. כך רוב הבדיקות מהירות, והשאלון נבדק גם בלי דמויות
+    async open({ width = 360, height = 740, scale = 1, path = "", webgl = false } = {}) {
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, locale: "he-IL", timezoneId: "Asia/Jerusalem" });
       // אותם קבצים ש-gstatic מגיש, מתוך חבילת firebase באותה גרסה
       await context.route("https://www.gstatic.com/firebasejs/**", async (route) => {
         const file = new URL(route.request().url()).pathname.split("/").pop();
         await route.fulfill({ contentType: "text/javascript", body: await readFile(join(ROOT, "node_modules/firebase", file)) });
       });
+      if (!webgl) await context.addInitScript(() => { const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return kind.startsWith("webgl") ? null : real.call(this, kind, ...rest); }; });
       const page = await context.newPage();
       page.setDefaultTimeout(8000);
       page.on("pageerror", (error) => problems.push(String(error)));

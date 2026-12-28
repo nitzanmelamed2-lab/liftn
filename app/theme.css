@@ -16,6 +16,8 @@
   --box-from: #FFF8F4;
   --box-to: #F6DFDA;
   --badge: #E9C3C4;
+  /* מאחורי הדמויות, כמו הרקע שלהן ב-avatar.js */
+  --studio: #DCD4CB;
   /* טקסט */
   --text: #371E27;
   --text-muted: #644750;

@@ -27,7 +27,7 @@ service cloud.firestore {
     match /users/{uid}/profile/{docId} {
       function validProfile(d) {
         return d.keys().hasOnly(['age', 'acceptedDemo', 'onboarded', 'noTargets', 'pauseLoadChanges', 'nickname', 'address',
-            'sex', 'heightCm', 'fatPercent', 'muscleKg', 'goal', 'days', 'activity', 'workoutTypes', 'gymDays', 'gymFocus', 'coach', 'updatedAt'])
+            'sex', 'heightCm', 'fatPercent', 'muscleKg', 'goal', 'days', 'activity', 'workoutTypes', 'gymDays', 'gymFocus', 'coach', 'hair', 'skin', 'updatedAt'])
           && d.updatedAt == request.time
           && d.age is int && d.age >= 18 && d.age <= 120
           && d.acceptedDemo == true
@@ -48,7 +48,9 @@ service cloud.firestore {
           && d.get('workoutTypes', []).hasOnly(['machines', 'home-pilates', 'yoga', 'gym'])
           && d.get('gymDays', 1) in [1, 2, 3, 4, 5, 6, 7]
           && d.get('gymFocus', 'both') in ['upper', 'lower', 'both']
-          && d.get('coach', 'nitzan') in ['nitzan', 'lia'];
+          && d.get('coach', 'nitzan') in ['nitzan', 'lia']
+          // המראה של הדמות (AVA-03)
+          && d.get('hair', 'braid') in ['ponytail', 'braid'] && d.get('skin', 'dark') in ['light', 'dark'];
       }
       allow read: if isOwner(uid);
       allow create, update: if isOwner(uid) && docId == 'main' && validProfile(request.resource.data);
