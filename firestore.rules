@@ -27,7 +27,7 @@ service cloud.firestore {
     match /users/{uid}/profile/{docId} {
       function validProfile(d) {
         return d.keys().hasOnly(['age', 'acceptedDemo', 'onboarded', 'noTargets', 'pauseLoadChanges', 'nickname', 'address',
-            'sex', 'heightCm', 'fatPercent', 'muscleKg', 'goal', 'days', 'activity', 'workoutTypes', 'gymDays', 'gymFocus', 'coach', 'hair', 'skin', 'updatedAt'])
+            'sex', 'heightCm', 'fatPercent', 'muscleKg', 'goal', 'goals', 'days', 'activity', 'workoutTypes', 'gymDays', 'gymFocus', 'coach', 'hair', 'skin', 'updatedAt'])
           && d.updatedAt == request.time
           && d.age is int && d.age >= 18 && d.age <= 120
           && d.acceptedDemo == true
@@ -35,13 +35,20 @@ service cloud.firestore {
           // בלי תשובה על בטיחות וכאב השאלון לא מסתיים
           && (d.onboarded == false || (d.noTargets is bool && d.pauseLoadChanges is bool))
           // SAF-02: "ללא יעדים" נשמר בלי הרכב גוף ובלי מטרה שקשורה למשקל
-          && (d.get('noTargets', false) == false || (!d.keys().hasAny(['sex', 'fatPercent', 'muscleKg']) && d.get('goal', 'habit') in ['strength', 'habit']))
+          && (d.get('noTargets', false) == false || (!d.keys().hasAny(['sex', 'fatPercent', 'muscleKg']) && d.get('goal', 'habit') in ['strength', 'habit'] && d.get('goals', []).hasOnly(['strength', 'habit'])))
           && d.get('noTargets', false) is bool && d.get('pauseLoadChanges', false) is bool
           && d.get('nickname', 'x') is string && d.get('nickname', 'x').size() <= 20
           && d.get('address', 'f') in ['f', 'm'] && d.get('sex', 'f') in ['f', 'm']
           && between(d.get('heightCm', 170), 120, 230)
           && between(d.get('fatPercent', 30), 3, 70) && between(d.get('muscleKg', 20), 5, 150)
+          // ONB-05: רשימת מטרות בלי כפילויות, ומטרת משקל אחת לכל היותר
+          && d.get('goals', []) is list && d.get('goals', []).size() <= 3
+          && d.get('goals', []).hasOnly(['loss', 'keep', 'gain', 'strength', 'habit'])
+          && d.get('goals', []).toSet().size() == d.get('goals', []).size()
+          && d.get('goals', []).toSet().intersection(['loss', 'keep', 'gain'].toSet()).size() <= 1
+          // השדה הישן, מטרה אחת. נשאר מותר בשביל חשבונות קיימים, אבל לא יחד עם הרשימה
           && d.get('goal', 'habit') in ['loss', 'keep', 'gain', 'strength', 'habit']
+          && !d.keys().hasAll(['goal', 'goals'])
           && d.get('days', []) is list && d.get('days', []).size() <= 7 && d.get('days', []).hasOnly([0, 1, 2, 3, 4, 5, 6])
           && d.get('activity', 'low') in ['low', 'medium', 'high']
           && d.get('workoutTypes', []) is list && d.get('workoutTypes', []).size() <= 4

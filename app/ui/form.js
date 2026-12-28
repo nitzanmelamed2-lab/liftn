@@ -30,16 +30,28 @@ const pill = ({ letter, text, ...input }) => el("label", { class: "day" },
   choiceInput(input), el("span", { class: "pill", "aria-hidden": text ? "true" : undefined }, letter), text && el("span", {}, text));
 
 // options: [[ערך, טקסט, אייקון]]. pills: [[ערך, אות, שם]]. value: ערך אחד, או מערך בבחירה מרובה. שום דבר לא מסומן מראש.
-export function choices({ name, legend, hint, options, value, multiple, pills, hideLegend }) {
+// onlyOne: ערכים בבחירה מרובה שרק אחד מהם יכול להיות מסומן. סימון אחד מבטל את הקודם, וקורא מסך שומע זאת.
+export function choices({ name, legend, hint, options, value, multiple, pills, hideLegend, onlyOne }) {
   const chosen = [value].flat().map(String);
+  const status = onlyOne && el("p", { class: "sr-only", role: "status" });
+  const textOf = (key) => options.find(([k]) => k === key)[1];
+  const release = ({ target, currentTarget }) => {
+    status.textContent = "";
+    if (!target.checked || !onlyOne.includes(target.value)) return;
+    for (const other of currentTarget.querySelectorAll(":checked")) {
+      if (other === target || !onlyOne.includes(other.value)) continue;
+      other.checked = false;
+      status.textContent = `נבחרה ${textOf(target.value)}. הסימון של ${textOf(other.value)} בוטל.`;
+    }
+  };
   return el("fieldset", { class: "field", "aria-describedby": `${hint ? `${name}-hint ` : ""}${name}-problem` },
     el("legend", { class: hideLegend ? "sr-only" : "group-label mb-2" }, legend),
     hint && el("p", { class: "hint mb-1", id: `${name}-hint` }, hint),
-    el("div", { class: pills ? "days" : "choices" }, options.map(([key, second, third]) => {
+    el("div", { class: pills ? "days" : "choices", ...(onlyOne && { onchange: release }) }, options.map(([key, second, third]) => {
       const input = { name, key, multiple, chosen: chosen.includes(String(key)) };
       return pills ? pill({ letter: second, text: third, ...input }) : choice({ text: second, lead: third, ...input });
     })),
-    el("p", { class: "problem", id: `${name}-problem` }));
+    status, el("p", { class: "problem", id: `${name}-problem` }));
 }
 
 // ריק: undefined. טקסט שאינו מספר: NaN, כדי שלא ייחשב כדילוג.

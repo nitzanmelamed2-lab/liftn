@@ -137,9 +137,9 @@ const save = (db, id, data) => setDoc(doc(db, `users/dana/profile/${id}`), { ...
 const SIGNUP = { age: 30, acceptedDemo: true, onboarded: false };
 const FULL = {
   age: 30, acceptedDemo: true, onboarded: true, noTargets: false, pauseLoadChanges: false, nickname: "דנה", address: "f", sex: "f",
-  heightCm: 165, fatPercent: 30, muscleKg: 21, goal: "strength", days: [0, 2, 4], activity: "low", workoutTypes: ["gym", "yoga"], gymDays: 2, gymFocus: "both", coach: "lia", hair: "braid", skin: "dark",
+  heightCm: 165, fatPercent: 30, muscleKg: 21, goals: ["loss", "strength", "habit"], days: [0, 2, 4], activity: "low", workoutTypes: ["gym", "yoga"], gymDays: 2, gymFocus: "both", coach: "lia", hair: "braid", skin: "dark",
 };
-const NO_TARGETS = { age: 30, acceptedDemo: true, onboarded: true, noTargets: true, pauseLoadChanges: true, heightCm: 165, goal: "habit" };
+const NO_TARGETS = { age: 30, acceptedDemo: true, onboarded: true, noTargets: true, pauseLoadChanges: true, heightCm: 165, goals: ["strength", "habit"] };
 const change = (changes) => Object.fromEntries(Object.entries({ ...FULL, ...changes }).filter(([, x]) => x !== undefined));
 const seed = (path, data) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), path), data));
 
@@ -167,15 +167,32 @@ test("פרופיל: גיל, אישור ההדגמה ותשובות הבטיחו�
 
 test("פרופיל: אין שדה לסיבה רפואית, ואין ערכים מחוץ לרשימה (SAF-08)", async () => {
   const db = as("dana");
-  for (const changes of [{ reason: "x" }, { pregnant: true }, { pain: "ברך" }, { goal: "x" }, { goal: "הריון" }, { coach: "x" }, { days: [7] }, { days: [0, 1, 2, 3, 4, 5, 6, 0] }, { workoutTypes: ["x"] },
+  for (const changes of [{ reason: "x" }, { pregnant: true }, { pain: "ברך" }, { goals: ["x"] }, { goals: ["הריון"] }, { goals: "loss" }, { goals: null }, { coach: "x" }, { days: [7] }, { days: [0, 1, 2, 3, 4, 5, 6, 0] }, { workoutTypes: ["x"] },
     { nickname: "א".repeat(21) }, { heightCm: 500 }, { heightCm: "165" }, { fatPercent: 90 }, { sex: "x" }, { address: "x" }, { activity: "x" }, { gymDays: 8 }, { gymFocus: "x" }, { hair: "x" }, { skin: "x" }]) {
     await assertFails(save(db, "main", change(changes)));
   }
 });
 
+test("מטרות: כמה יחד, בלי כפילויות, ומטרת משקל אחת לכל היותר (ONB-05)", async () => {
+  const db = as("dana");
+  for (const goals of [undefined, [], ["loss"], ["keep"], ["gain"], ["strength", "habit"], ["habit", "gain", "strength"]]) await assertSucceeds(save(db, "main", change({ goals })));
+  for (const goals of [["loss", "keep"], ["loss", "gain"], ["keep", "gain", "habit"], ["loss", "loss"], ["strength", "strength"], ["loss", "x"], ["loss", 1], { 0: "loss" }]) {
+    await assertFails(save(db, "main", change({ goals })));
+  }
+});
+
+test("חשבון ישן עם goal אחד ממשיך לעבוד, ועובר לרשימה בשמירה (ONB-05)", async () => {
+  const db = as("dana"), old = change({ goals: undefined, goal: "loss" });
+  await assertSucceeds(save(db, "main", old)); // גם האתר הישן, עד שהחדש עולה
+  await assertSucceeds(updateDoc(doc(db, "users/dana/profile/main"), { coach: "nitzan", updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(db, "users/dana/profile/main"), { goals: ["gain"], updatedAt: serverTimestamp() })); // שני השדות יחד
+  await assertFails(save(db, "main", { ...old, goal: "x" }));
+  await assertSucceeds(save(db, "main", change({ goals: ["loss"] })));
+});
+
 test("ללא יעדים: אין הרכב גוף, מטרת משקל, שקילה או יעד (SAF-02)", async () => {
   const db = as("dana");
-  for (const extra of [{ goal: "loss" }, { goal: "keep" }, { goal: "gain" }, { fatPercent: 30 }, { muscleKg: 20 }, { sex: "f" }]) await assertFails(save(db, "main", { ...NO_TARGETS, ...extra }));
+  for (const extra of [{ goals: ["loss"] }, { goals: ["strength", "keep"] }, { goals: ["gain"] }, { goals: undefined, goal: "loss" }, { fatPercent: 30 }, { muscleKg: 20 }, { sex: "f" }]) await assertFails(save(db, "main", Object.fromEntries(Object.entries({ ...NO_TARGETS, ...extra }).filter(([, x]) => x !== undefined))));
   await save(db, "main", NO_TARGETS);
   await assertFails(setDoc(doc(db, "users/dana/goals/g1"), { weightKg: 60, createdAt: serverTimestamp() }));
   await assertFails(setDoc(doc(db, "users/dana/weights/w1"), { weightKg: 60, createdAt: serverTimestamp() }));

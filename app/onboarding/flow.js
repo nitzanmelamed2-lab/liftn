@@ -9,6 +9,13 @@ export const GOALS = [
   ["strength", "כוח", "barbell"], ["habit", "התמדה", "calendar-check"],
 ];
 const GOALS_WITHOUT_TARGETS = ["strength", "habit"];
+// ONB-05: מבין אלה אפשר לבחור אחת לכל היותר
+export const WEIGHT_GOALS = ["loss", "keep", "gain"];
+// חשבון או טיוטה מלפני הבחירה המרובה: goal אחד נקרא כרשימה עם ערך אחד
+export function withGoals({ goal, ...rest }) {
+  return rest.goals === undefined && goal !== undefined ? { ...rest, goals: [goal] } : rest;
+}
+export const goalsWithoutTargets = (goals) => goals?.filter((key) => GOALS_WITHOUT_TARGETS.includes(key));
 // SAF-02: בלי יעדים לא מוצעת אף מטרה שקשורה למשקל
 export const goalOptions = (draft) => GOALS.filter(([key]) => !draft.noTargets || GOALS_WITHOUT_TARGETS.includes(key));
 
@@ -57,6 +64,9 @@ export const canTargetFat = (draft) => draft.sex === "f";
 export function targetProblem(draft) {
   const weight = draft.targetWeightKg;
   if (weight === undefined) return null;
+  return healthProblem(draft, weight) ?? goalConflict(draft);
+}
+function healthProblem(draft, weight) {
   if (!canTargetFat(draft)) return bmi({ height: draft.heightCm, weight }) < MIN_BMI ? "low-bmi" : null;
   return checkGoal({ height: draft.heightCm, weight, fat: draft.targetFatPercent, muscle: draft.targetMuscleKg });
 }
@@ -79,17 +89,29 @@ export function avatarBodies(d) {
   return { today, issue, goal: { height, weight, fat, muscle, guess: guess(d.targetFatPercent, d.targetMuscleKg) } };
 }
 
+// שמירה: עד 3% לכל כיוון, מעוגל פנימה לעשירית [לאימות]
+export const keepRange = (weight) => [Math.ceil(weight * 9.7 - 1e-6) / 10, Math.floor(weight * 10.3 + 1e-6) / 10];
+// משקל היעד צריך להתאים למטרת המשקל. בלי משקל נוכחי אין מול מה לבדוק.
+export function goalConflict({ goals = [], weightKg, targetWeightKg }) {
+  if (weightKg === undefined || targetWeightKg === undefined) return null;
+  const [low, high] = keepRange(weightKg);
+  if (goals.includes("loss") && targetWeightKg >= weightKg) return "not-loss";
+  if (goals.includes("gain") && targetWeightKg <= weightKg) return "not-gain";
+  if (goals.includes("keep") && (targetWeightKg < low || targetWeightKg > high)) return "not-keep";
+  return null;
+}
+
 const clean = (object) => Object.fromEntries(Object.entries(object).filter(([, x]) => x !== undefined && x !== "" && !(Array.isArray(x) && !x.length)));
 
 // מה נשמר. ב"ללא יעדים" לא נשמרים משקל, הרכב גוף או יעד, גם אם הוזנו לפני כן.
 export function toRecords(draft) {
   const d = draft.noTargets
-    ? { ...draft, weightKg: undefined, fatPercent: undefined, muscleKg: undefined, sex: undefined, goal: GOALS_WITHOUT_TARGETS.includes(draft.goal) ? draft.goal : undefined }
+    ? { ...draft, weightKg: undefined, fatPercent: undefined, muscleKg: undefined, sex: undefined, goals: goalsWithoutTargets(draft.goals) }
     : draft;
   const gym = Boolean(d.workoutTypes?.includes("gym"));
   const profile = clean({
     age: d.age, acceptedDemo: true, onboarded: true, noTargets: d.noTargets, pauseLoadChanges: d.pauseLoadChanges,
-    nickname: d.nickname, address: d.address, sex: d.sex, heightCm: d.heightCm, fatPercent: d.fatPercent, muscleKg: d.muscleKg, goal: d.goal,
+    nickname: d.nickname, address: d.address, sex: d.sex, heightCm: d.heightCm, fatPercent: d.fatPercent, muscleKg: d.muscleKg, goals: d.goals,
     days: d.days, activity: d.activity, workoutTypes: d.workoutTypes, gymDays: gym ? d.gymDays : undefined, gymFocus: gym ? d.gymFocus : undefined, coach: d.coach,
     hair: d.hair, skin: d.skin,
   });
@@ -100,7 +122,7 @@ export function toRecords(draft) {
 
 // מפרופיל קיים לתשובות, כדי לעדכן
 export const toDraft = (profile, goal, weightKg) => ({
-  ...profile, ageFromSignup: true, weightKg,
+  ...withGoals(profile), ageFromSignup: true, weightKg,
   targetWeightKg: goal?.weightKg, targetFatPercent: goal?.fatPercent, targetMuscleKg: goal?.muscleKg,
 });
 
