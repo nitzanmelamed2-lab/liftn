@@ -1,14 +1,16 @@
 // מסכי השאלון: צעד אחד בכל מסך, עם פס התקדמות וחזרה (ONB-01 עד ONB-11).
 import { el, icon } from "../ui/dom.js";
-import { busy, choices, field, numberField, readNumber, showProblems } from "../ui/form.js";
+import { busy, choice, choices, field, numberField, readNumber, showProblems } from "../ui/form.js";
 import { COACHES, coachPhoto } from "../coaches.js";
 import { tooYoung } from "../account/screens.js";
 import {
   LIMITS, STEPS, canTargetFat, compositionProblem, estimates, goalOptions, inRange, speak, stepsFor, targetProblem,
 } from "./flow.js";
 
-const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
-const TYPES = [["machines", "פילאטיס מכשירים בסטודיו"], ["home-pilates", "פילאטיס בבית"], ["yoga", "יוגה"], ["gym", "חדר כושר"]];
+const DAYS = [["א", "ראשון"], ["ב", "שני"], ["ג", "שלישי"], ["ד", "רביעי"], ["ה", "חמישי"], ["ו", "שישי"], ["ש", "שבת"]];
+const TYPES = [["machines", "פילאטיס מכשירים בסטודיו", "person-simple-tai-chi"], ["home-pilates", "פילאטיס בבית", "house-line"], ["yoga", "יוגה", "flower-lotus"], ["gym", "חדר כושר", "barbell"]];
+const SEXES = [["f", "נקבה", "gender-female"], ["m", "זכר", "gender-male"]];
+const YES_NO = [["yes", "כן", "check-circle"], ["no", "לא", "x-circle"]];
 const PROFESSIONAL = "כדאי להתייעץ עם רופאה או עם איש או אשת מקצוע לפני שמתחילים.";
 const TARGET_PROBLEMS = {
   "low-bmi": ["targetWeightKg", "המשקל הזה נמוך מהטווח שנחשב בריא לגובה שלך (BMI מתחת ל-18.5), ולכן אי אפשר לקבוע אותו כיעד. אפשר לבחור משקל אחר, ובשאלות כדאי להתייעץ עם רופאה או דיאטנית."],
@@ -38,10 +40,10 @@ const VIEWS = {
   age: {
     title: () => "לפני שמתחילים",
     body: (d) => [
-      numberField({ name: "age", label: "גיל", inputmode: "numeric", step: "1", value: d.age }),
+      numberField({ name: "age", icon: "cake", label: "גיל", inputmode: "numeric", step: "1", value: d.age }),
       el("div", { class: "field" },
-        el("p", { class: "notice" }, el("strong", {}, "זו הדגמה לימודית. "), "לא להזין שם, אימייל, נתוני גוף או מידע רפואי אמיתיים. אפשר להמציא."),
-        el("label", { class: "choice" }, el("input", { type: "checkbox", name: "acceptedDemo", checked: d.acceptedDemo }), el("span", {}, "קראתי, ולא אזין פרטים אמיתיים")),
+        el("p", { class: "notice" }, el("strong", {}, "זו הדגמה לימודית. "), "לא להזין פרטים אמיתיים. אפשר להמציא."),
+        choice({ name: "acceptedDemo", key: "yes", multiple: true, chosen: d.acceptedDemo, lead: "shield-check", text: "קראתי, ולא אזין פרטים אמיתיים" }),
         el("p", { class: "problem", id: "acceptedDemo-problem" })),
     ],
     read: (form) => {
@@ -56,8 +58,8 @@ const VIEWS = {
   name: {
     title: () => "נעים להכיר",
     body: (d) => [
-      field({ name: "nickname", label: "איך לקרוא לך?", hint: "כינוי, לא שם מלא.", maxlength: "20", autocomplete: "off", value: d.nickname }),
-      choices({ name: "address", legend: "לשון הפנייה", hint: "משפיעה רק על הניסוח.", options: [["f", "נקבה"], ["m", "זכר"]], value: d.address }),
+      field({ name: "nickname", icon: "user", label: "איך לקרוא לך?", hint: "כינוי, לא שם מלא.", maxlength: "20", autocomplete: "off", value: d.nickname }),
+      choices({ name: "address", legend: "לשון הפנייה", hint: "משפיעה רק על הניסוח.", options: SEXES, value: d.address }),
     ],
     read: (form) => ({ values: { nickname: form.elements.nickname.value.trim() || undefined, address: picked(form, "address") } }),
   },
@@ -66,7 +68,7 @@ const VIEWS = {
     body: (d) => [
       el("div", { class: "card stack" }, el("p", { class: "font-strong" }, "האם לפחות אחד מאלה נכון לגבייך?".replace("לגבייך", speak(d.address)("לגבייך", "לגביך", "לגביך"))),
         el("ul", { class: "list-disc ps-5" }, ["הריון או הנקה", "מצב רפואי שמשפיע על אימונים או על תזונה", "הפרעת אכילה, היום או בעבר"].map((text) => el("li", {}, text)))),
-      choices({ name: "safety", legend: "התשובה שלך", options: [["yes", "כן"], ["no", "לא"]], value: asYesNo(d.noTargets) }),
+      choices({ name: "safety", legend: "התשובה שלך", options: YES_NO, value: asYesNo(d.noTargets) }),
       el("p", { class: "hint" }, "לא שואלים איזה מהם, ולא שומרים את הסיבה. בתשובה \"כן\" האפליקציה עובדת בלי יעדי משקל וקלוריות."),
       el("p", { class: "notice", "data-when": "safety" }, PROFESSIONAL),
     ],
@@ -81,9 +83,9 @@ const VIEWS = {
     title: (d) => (d.noTargets ? "גובה" : "גובה ומשקל"),
     body: (d) => [
       el("p", {}, d.noTargets ? "משמש רק להצגת הדמות." : "משמש לחישובים ולהצגת הדמות. אפשר להמציא."),
-      numberField({ name: "heightCm", label: "גובה בס״מ", value: d.heightCm }),
-      !d.noTargets && numberField({ name: "weightKg", label: "משקל בק״ג", value: d.weightKg }),
-      !d.noTargets && choices({ name: "sex", legend: "מין לחישוב", hint: "נוסחאות של שומן וקלוריות שונות לנשים ולגברים. לא משפיע על לשון הפנייה.", options: [["f", "נקבה"], ["m", "זכר"]], value: d.sex }),
+      numberField({ name: "heightCm", icon: "ruler", label: "גובה בס״מ", value: d.heightCm }),
+      !d.noTargets && numberField({ name: "weightKg", icon: "scales", label: "משקל בק״ג", value: d.weightKg }),
+      !d.noTargets && choices({ name: "sex", legend: "מין לחישוב", hint: "נוסחאות של שומן וקלוריות שונות לנשים ולגברים. לא משפיע על לשון הפנייה.", options: SEXES, value: d.sex }),
     ],
     read: (form, d) => {
       const { values, problems } = numbers(form, [["heightCm", "heightCm"], ["weightKg", "weightKg"]]);
@@ -96,8 +98,8 @@ const VIEWS = {
       const guess = estimates({ ...d, fatPercent: undefined, muscleKg: undefined });
       return [
         el("p", {}, "אם לא ידוע, משאירים ריק."),
-        numberField({ name: "fatPercent", label: "אחוז שומן", value: d.fatPercent, hint: guess.fat === undefined ? undefined : `הערכה לפי מה שהזנת: כ-${guess.fat}%` }),
-        numberField({ name: "muscleKg", label: "מסת שריר בק״ג (רשות)", value: d.muscleKg, hint: guess.muscle === undefined ? undefined : `הערכה לפי מה שהזנת: כ-${guess.muscle} ק״ג` }),
+        numberField({ name: "fatPercent", icon: "percent", label: "אחוז שומן", value: d.fatPercent, hint: guess.fat === undefined ? undefined : `הערכה לפי מה שהזנת: כ-${guess.fat}%` }),
+        numberField({ name: "muscleKg", icon: "barbell", label: "מסת שריר בק״ג (רשות)", value: d.muscleKg, hint: guess.muscle === undefined ? undefined : `הערכה לפי מה שהזנת: כ-${guess.muscle} ק״ג` }),
         guess.fat !== undefined && el("p", { class: "hint" }, "הערכה היא חישוב כללי, ולא מדידה."),
       ];
     },
@@ -117,9 +119,9 @@ const VIEWS = {
     body: (d) => [
       // כאן יתחבר האווטאר (AVA-01): "היום" ו"המטרה" זו לצד זו, לפי השדות שלמטה.
       el("div", { id: "avatar-slot", hidden: true }),
-      numberField({ name: "targetWeightKg", label: "משקל יעד בק״ג", value: d.targetWeightKg }),
-      canTargetFat(d) && numberField({ name: "targetFatPercent", label: "אחוז שומן (רשות)", value: d.targetFatPercent }),
-      canTargetFat(d) && numberField({ name: "targetMuscleKg", label: "מסת שריר בק״ג (רשות)", value: d.targetMuscleKg }),
+      numberField({ name: "targetWeightKg", icon: "target", label: "משקל יעד בק״ג", value: d.targetWeightKg }),
+      canTargetFat(d) && numberField({ name: "targetFatPercent", icon: "percent", label: "אחוז שומן (רשות)", value: d.targetFatPercent }),
+      canTargetFat(d) && numberField({ name: "targetMuscleKg", icon: "barbell", label: "מסת שריר בק״ג (רשות)", value: d.targetMuscleKg }),
       el("p", { class: "hint" }, "זו שאיפה, לא הבטחה. אפשר לשנות בכל רגע."),
     ],
     read: (form, d) => {
@@ -133,8 +135,8 @@ const VIEWS = {
   schedule: {
     title: () => "מתי נוח להתאמן?",
     body: (d) => [
-      choices({ name: "days", legend: "ימי אימון", hint: "אפשר לבחור כמה ימים.", options: DAYS.map((day, i) => [i, day]), value: d.days ?? [], multiple: true, className: "days" }),
-      choices({ name: "activity", legend: "כמה פעילות יש ביום רגיל, בלי האימונים?", options: [["low", "רוב היום בישיבה"], ["medium", "הולכים ועומדים לא מעט"], ["high", "יום פעיל או עבודה פיזית"]], value: d.activity }),
+      choices({ name: "days", legend: "ימי אימון", options: DAYS.map((day, i) => [i, ...day]), value: d.days ?? [], multiple: true, pills: true }),
+      choices({ name: "activity", legend: "כמה פעילות יש ביום רגיל?", hint: "בלי האימונים.", options: [["low", "רוב היום בישיבה", "armchair"], ["medium", "הולכים ועומדים לא מעט", "person-simple-walk"], ["high", "יום פעיל או עבודה פיזית", "person-simple-run"]], value: d.activity }),
     ],
     read: (form) => ({ values: { days: pickedAll(form, "days").map(Number), activity: picked(form, "activity") } }),
   },
@@ -148,8 +150,8 @@ const VIEWS = {
     body: (d) => {
       const most = d.days?.length || 7;
       return [
-        choices({ name: "gymDays", legend: "כמה ימים בשבוע?", hint: d.days?.length ? `מתוך ${most === 1 ? "יום אחד שנבחר" : `${most} ימים שנבחרו`}.` : undefined, options: Array.from({ length: most }, (_, i) => [i + 1, String(i + 1)]), value: d.gymDays, className: "days" }),
-        choices({ name: "gymFocus", legend: "מיקוד", options: [["upper", "פלג גוף עליון"], ["lower", "פלג גוף תחתון"], ["both", "שילוב"]], value: d.gymFocus }),
+        choices({ name: "gymDays", legend: "כמה ימים בשבוע?", hint: d.days?.length ? `מתוך ${most === 1 ? "יום אחד שנבחר" : `${most} ימים שנבחרו`}.` : undefined, options: Array.from({ length: most }, (_, i) => [i + 1, String(i + 1)]), value: d.gymDays, pills: true }),
+        choices({ name: "gymFocus", legend: "מיקוד", options: [["upper", "פלג גוף עליון", "arrow-up"], ["lower", "פלג גוף תחתון", "arrow-down"], ["both", "שילוב", "arrows-down-up"]], value: d.gymFocus }),
       ];
     },
     read: (form) => ({ values: { gymDays: picked(form, "gymDays") && Number(picked(form, "gymDays")), gymFocus: picked(form, "gymFocus") } }),
@@ -157,7 +159,7 @@ const VIEWS = {
   pain: {
     title: () => "כאב או מגבלה",
     body: (d) => [
-      choices({ name: "pain", legend: "יש כאב, פציעה או מגבלה שמשפיעים על אימון?", options: [["yes", "כן"], ["no", "לא"]], value: asYesNo(d.pauseLoadChanges) }),
+      choices({ name: "pain", legend: "יש כאב, פציעה או מגבלה שמשפיעים על אימון?", options: YES_NO, value: asYesNo(d.pauseLoadChanges) }),
       el("p", { class: "notice", "data-when": "pain" }, `${PROFESSIONAL} בינתיים האפליקציה לא תתאים עומסים לבד. לא שומרים מה הכאב או איפה.`),
     ],
     read: (form) => {
@@ -169,10 +171,9 @@ const VIEWS = {
     title: () => "מי תאמן אותך?",
     body: (d) => [
       el("fieldset", { class: "stack", "aria-describedby": "coach-hint" }, el("legend", { class: "sr-only" }, "המאמנת שלי"),
-        Object.entries(COACHES).map(([key, { name, text }]) => el("label", { class: "choice !p-3 !items-center" },
-          el("input", { type: "radio", name: "coach", value: key, checked: d.coach === key }),
-          el("img", { src: coachPhoto(key), alt: "", width: "88", height: "102", class: "w-22 h-25.5 rounded-field object-cover object-top" }),
-          el("span", { class: "font-body" }, el("strong", { class: "block text-heading" }, name), text)))),
+        Object.entries(COACHES).map(([key, { name, text }]) => choice({ name: "coach", key, chosen: d.coach === key,
+          lead: el("img", { src: coachPhoto(key), alt: "", width: "88", height: "102", class: "w-22 h-25.5 rounded-[1.125rem] object-cover object-top" }),
+          text: [el("strong", { class: "block text-heading" }, name), el("span", { class: "font-body" }, text)] }))),
       el("p", { class: "hint", id: "coach-hint" }, "אפשר להחליף בכל רגע. התמונות נוצרו ב-AI."),
     ],
     read: (form) => ({ values: { coach: picked(form, "coach") } }),
@@ -196,13 +197,13 @@ export function step({ name, draft, editing, update, go, back, finish, show, lea
     }
   }
 
-  const form = el("form", { class: "stack", method: "post", novalidate: true, onsubmit: (event) => {
+  const form = el("form", { class: "stack fill", method: "post", novalidate: true, onsubmit: (event) => {
     event.preventDefault();
     const { values, problems = {}, tooYoung: young } = view.read(form, draft);
     if (young) return show(tooYoung(el("button", { class: "btn-text", type: "button", onclick: leave }, "יציאה")));
     if (showProblems(form, problems)) advance(values);
   } }, ...view.body(draft).filter(Boolean), alert,
-  el("div", { class: "flex flex-col gap-1 pt-2" }, next,
+  el("div", { class: "actions" }, next,
     canSkip && el("button", { class: "btn-text", type: "button", onclick: () => {
       form.reset();
       const blank = Object.fromEntries(Object.keys(view.read(form, draft).values).map((key) => [key, undefined]));
@@ -216,9 +217,8 @@ export function step({ name, draft, editing, update, go, back, finish, show, lea
 
   return el("main", { class: "page" },
     el("div", { class: "topbar min-h-12" },
-      at > 0 || editing ? el("button", { class: "btn-round", type: "button", "aria-label": at > 0 ? "חזרה לשאלה הקודמת" : "חזרה להגדרות", onclick: () => (at > 0 ? back(steps[at - 1]) : leave()) }, icon("arrow-right")) : el("span", { class: "size-12" }),
-      el("p", { class: "hint", id: "step-count" }, `שלב ${at + 1} מתוך ${steps.length}`),
-      el("span", { class: "size-12" })),
+      at > 0 || editing ? el("button", { class: "btn-round -ms-3", type: "button", "aria-label": at > 0 ? "חזרה לשאלה הקודמת" : "חזרה להגדרות", onclick: () => (at > 0 ? back(steps[at - 1]) : leave()) }, icon("arrow-right")) : el("span", { class: "size-12" }),
+      el("p", { class: "hint", id: "step-count" }, `שלב ${at + 1} מתוך ${steps.length}`)),
     el("div", { class: "steps", role: "progressbar", "aria-label": "התקדמות בשאלון", "aria-valuemin": "0", "aria-valuemax": steps.length, "aria-valuenow": at + 1, "aria-valuetext": `שלב ${at + 1} מתוך ${steps.length}` },
       el("span", { style: `width: ${((at + 1) / steps.length) * 100}%` })),
     el("h1", { tabindex: "-1" }, view.title(draft)), form);

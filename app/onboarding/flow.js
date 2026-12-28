@@ -4,7 +4,10 @@ import { MIN_BMI, bmi, checkGoal, checkToday, estimateMuscle } from "../avatar/b
 export const LIMITS = { age: [18, 120], heightCm: [120, 230], weightKg: [30, 300], fatPercent: [3, 70], muscleKg: [5, 150] };
 export const inRange = (name, x) => x >= LIMITS[name][0] && x <= LIMITS[name][1];
 
-export const GOALS = [["loss", "ירידה במשקל"], ["keep", "שמירה על המשקל"], ["gain", "עלייה במשקל"], ["strength", "כוח"], ["habit", "התמדה"]];
+export const GOALS = [
+  ["loss", "ירידה במשקל", "trend-down"], ["keep", "שמירה על המשקל", "equals"], ["gain", "עלייה במשקל", "trend-up"],
+  ["strength", "כוח", "barbell"], ["habit", "התמדה", "calendar-check"],
+];
 const GOALS_WITHOUT_TARGETS = ["strength", "habit"];
 // SAF-02: בלי יעדים לא מוצעת אף מטרה שקשורה למשקל
 export const goalOptions = (draft) => GOALS.filter(([key]) => !draft.noTargets || GOALS_WITHOUT_TARGETS.includes(key));

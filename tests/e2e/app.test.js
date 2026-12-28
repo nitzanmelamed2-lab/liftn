@@ -255,6 +255,38 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await at(page, "start/safety");
   });
 
+  test("ימי השבוע: שורה אחת, ושטח לחיצה של 44 לפחות (UX-11)", async () => {
+    for (const width of [360, 320]) {
+      const { page } = await signedUp({ width });
+      await answer(page, "name"); await answer(page, "safety", () => page.check("[name=safety][value=no]"));
+      for (const step of ["body", "composition", "goal"]) await answer(page, step);
+      await at(page, "start/schedule");
+      await page.locator("[name=days]").first().waitFor();
+      const cells = await page.locator("[name=days]").evaluateAll((inputs) => inputs.map((i) => i.getBoundingClientRect()).map(({ x, y, width: w, height: h }) => ({ x, y, w, h })));
+      assert.equal(cells.length, 7);
+      assert.equal(new Set(cells.map((c) => Math.round(c.y))).size, 1);
+      for (const c of cells) assert.ok(c.w >= 44 && c.h >= 44 && c.x >= 0 && c.x + c.w <= width, JSON.stringify([width, c]));
+      // קורא מסך שומע שם מלא, ומקלדת מסמנת
+      const tuesday = page.getByRole("checkbox", { name: "שלישי", exact: true });
+      await tuesday.focus(); await page.keyboard.press("Space");
+      assert.ok(await tuesday.isChecked());
+    }
+  });
+
+  test("שדה פעיל ושדה עם שגיאה: מסגרת, טקסט וקישור לקורא מסך", async () => {
+    const page = await app.open(), frame = (id) => page.evaluate((x) => { const s = getComputedStyle(document.getElementById(x).closest(".field-box")); return [s.outlineStyle, s.outlineWidth, s.outlineColor]; }, id);
+    await page.goto(`${app.url}#/login`); await page.locator("#email").waitFor();
+    const calm = await frame("email");
+    await page.locator("#email").focus(); const active = await frame("email");
+    await page.click("[type=submit]"); await page.locator("#password-problem:not(:empty)").waitFor();
+    const wrong = await frame("password");
+    assert.equal(calm[0], "none");
+    assert.deepEqual([active[0], active[1], wrong[0]], ["solid", "3px", "solid"]);
+    assert.notEqual(active[2], wrong[2]);
+    assert.equal(await page.getAttribute("#password", "aria-invalid"), "true");
+    assert.match(await page.getAttribute("#password", "aria-describedby"), /password-problem/);
+  });
+
   test("התקנה: manifest ואייקונים (UX-06)", async () => {
     const page = await app.open();
     const manifest = await (await page.request.get(`${app.url}manifest.webmanifest`)).json();
