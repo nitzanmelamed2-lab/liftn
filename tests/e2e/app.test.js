@@ -293,7 +293,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
   }
   async function started(options) {
     const made = await planned(options);
-    await made.page.getByRole("link", { name: /כל הגוף A/ }).click();
+    await made.page.getByRole("link", { name: /כל הגוף, דגש על סקוואט/ }).click();
     await press(made.page, "להתחיל את האימון"); await made.page.locator("[data-exercise]").first().waitFor();
     return made;
   }
@@ -305,14 +305,14 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     assert.match(await page.locator("#experience-problem").textContent(), /לבחור תשובה/);
     await checkPage(page, "שאלת ניסיון");
     await page.check("[name=experience][value=new]"); await press(page, "בניית התוכנית");
-    await page.getByRole("link", { name: /יום ראשון: כל הגוף A/ }).waitFor();
-    await page.getByRole("link", { name: /יום רביעי: כל הגוף B/ }).click();
-    await page.getByRole("heading", { name: "כל הגוף B" }).waitFor();
+    await page.getByRole("link", { name: /יום ראשון: כל הגוף, דגש על סקוואט/ }).waitFor();
+    await page.getByRole("link", { name: /יום רביעי: כל הגוף, דגש על ישבן/ }).click();
+    await page.getByRole("heading", { name: "כל הגוף, דגש על ישבן" }).waitFor();
     const text = await page.locator("main").textContent();
     assert.match(text, /1\. היפ ת'ראסט.*2 סטים × 8 חזרות.*מנוחה 120 שניות/); // מתחילה: 2 סטים
     assert.match(text, /5 דקות של תנועה קלה/);
     await page.getByText("איך עושים את התרגיל").first().click();
-    for (const part of ["ביצוע", "דגשים", "טעויות נפוצות"]) await page.getByRole("heading", { name: part }).first().waitFor();
+    for (const part of ["ביצוע", "נשימה", "דגשים", "טעויות נפוצות"]) await page.getByRole("heading", { name: part }).first().waitFor();
     await checkPage(page, "אימון מהתוכנית");
     const plan = plain({ mapValue: { fields: (await documentsOf(email))["trainingPlan/current"] } });
     assert.deepEqual([plan.basis.experience, plan.sessions.length, plan.sessions[0].exercises[0].exerciseId], ["new", 2, "goblet-squat"]);
@@ -329,7 +329,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     for (const step of ["types", "gym", "pain", "coach"]) await answer(page, step);
     await at(page, "today"); await page.goto(`${app.url}#/workouts`);
     await page.getByText("התשובות בשאלון השתנו").waitFor(); await page.getByRole("link", { name: /יום ראשון/ }).waitFor();
-    await press(page, "עדכון התוכנית"); await page.getByRole("link", { name: /יום שני: כל הגוף A/ }).waitFor();
+    await press(page, "עדכון התוכנית"); await page.getByRole("link", { name: /יום שני: כל הגוף, דגש על סקוואט/ }).waitFor();
   });
 
   test("ימים של יוגה ופילאטיס מופיעים, ובלי ימים אין תוכנית מומצאת", async () => {
@@ -384,7 +384,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const plan = async () => plain({ mapValue: { fields: (await documentsOf(email))["trainingPlan/current"] } });
     await page.waitForTimeout(300); assert.equal(Number((await plan()).sessions[0].exercises[0].weightKg), 13); // מה שבוצע
     // בפעם הבאה
-    await page.goto(`${app.url}#/workouts`); await page.getByRole("link", { name: /יום ראשון: כל הגוף A/ }).click(); await press(page, "להתחיל את האימון");
+    await page.goto(`${app.url}#/workouts`); await page.getByRole("link", { name: /יום ראשון: כל הגוף, דגש על סקוואט/ }).click(); await press(page, "להתחיל את האימון");
     await card(page, "goblet-squat").getByText("בפעם הקודמת: 12.5 ק״ג, 10 חזרות").waitFor();
     await press(page, "ביטול האימון"); await at(page, "workouts");
     assert.equal((await workoutsOf(email)).length, 1);
@@ -415,7 +415,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
   test("כאב: הפניה לאיש מקצוע, אזהרה מעל הפעם הקודמת, ו״ביטול״ (WRK-09, SAF-05)", async () => {
     const { page, email } = await started();
     await saveSet(page, "goblet-squat", 10, 10); await press(page, "סיום האימון"); await synced(page);
-    await page.goto(`${app.url}#/workouts`); await page.getByRole("link", { name: /יום ראשון: כל הגוף A/ }).click(); await press(page, "להתחיל את האימון");
+    await page.goto(`${app.url}#/workouts`); await page.getByRole("link", { name: /יום ראשון: כל הגוף, דגש על סקוואט/ }).click(); await press(page, "להתחיל את האימון");
     const report = async (area) => { await page.getByRole("link", { name: "דיווח על כאב" }).click(); await page.locator("[name=area]").first().waitFor(); await page.check(`[value=${area}]`); await press(page, "שמירת הדיווח"); await page.getByText("הדיווח נשמר.").waitFor(); };
     await report("back"); await press(page, "ביטול");
     assert.equal(await page.getByText("דיווחת על כאב").count(), 0);
@@ -429,7 +429,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     assert.deepEqual([saved.pain, saved.exercises[0].sets[0].weightKg], [[{ area: "knee" }], "12"]);
     assert.deepEqual(plan.sessions[0].exercises.slice(0, 2).map((e) => e.weightKg), ["10", "12"]); // בברך לא עולה
     // כאב בגב: גוד מורנינג לא מוצע
-    const options = async () => { await page.goto(`${app.url}#/workouts`); await page.getByRole("link", { name: /יום רביעי: כל הגוף B/ }).click(); await press(page, "להתחיל את האימון"); await card(page, "hip-thrust").getByRole("link", { name: "החלפת התרגיל" }).click(); await page.locator("[name=to]").first().waitFor(); return page.locator("[name=to]").evaluateAll((all) => all.map((x) => x.value)); };
+    const options = async () => { await page.goto(`${app.url}#/workouts`); await page.getByRole("link", { name: /יום רביעי: כל הגוף, דגש על ישבן/ }).click(); await press(page, "להתחיל את האימון"); await card(page, "hip-thrust").getByRole("link", { name: "החלפת התרגיל" }).click(); await page.locator("[name=to]").first().waitFor(); return page.locator("[name=to]").evaluateAll((all) => all.map((x) => x.value)); };
     assert.ok((await options()).includes("good-morning")); await page.getByText("קל מאוד").waitFor();
     await page.getByRole("link", { name: "לאימון" }).click(); await report("back");
     await card(page, "hip-thrust").getByRole("link", { name: "החלפת התרגיל" }).click(); await page.locator("[name=to]").first().waitFor();

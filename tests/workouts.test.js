@@ -16,8 +16,8 @@ const read = ({ plan }) => plan.sessions.map((s) => `${s.weekday} ${s.name} ${s.
 test("דוגמה 1: יומיים, כל הגוף, ירידה במשקל", () => {
   const built = buildPlan(person({ days: [0, 3], gymDays: 2, goals: ["loss"] }), some);
   assert.deepEqual(read(built), [
-    "0 כל הגוף A 53: goblet-squat 3x10 90, dumbbell-bench-press 3x10 90, romanian-deadlift 3x10 90, seated-row 3x10 90, shoulder-press 3x10 90, dead-bug 3x8/side 60",
-    "3 כל הגוף B 50: hip-thrust 3x10 90, lat-pulldown 3x10 90, bulgarian-split-squat 3x10/side 90, chest-press-machine 3x10 90, hip-abduction 3x12 60, plank 3x20s 60",
+    "0 כל הגוף, דגש על סקוואט 53: goblet-squat 3x10 90, dumbbell-bench-press 3x10 90, romanian-deadlift 3x10 90, seated-row 3x10 90, shoulder-press 3x10 90, dead-bug 3x8/side 60",
+    "3 כל הגוף, דגש על ישבן 50: hip-thrust 3x10 90, lat-pulldown 3x10 90, bulgarian-split-squat 3x10/side 90, chest-press-machine 3x10 90, hip-abduction 3x12 60, plank 3x20s 60",
   ]);
   assert.deepEqual(weeklySets(built.plan.sessions), { quads: 6, chest: 6, hinge: 6, back: 6, shoulders: 3, core: 6, abduction: 3 });
   assert.deepEqual(built.notes, []);
@@ -25,19 +25,19 @@ test("דוגמה 1: יומיים, כל הגוף, ירידה במשקל", () => {
 test("דוגמה 2: שלושה ימים, מיקוד תחתון, כוח", () => {
   const built = buildPlan(person({ days: [0, 2, 4], gymDays: 3, gymFocus: "lower", goals: ["strength"] }), some);
   assert.deepEqual(read(built), [
-    "0 פלג גוף תחתון A 46: goblet-squat 4x8 120, hip-thrust 3x8 120, romanian-deadlift 3x8 120, hip-abduction 3x12 60, plank 2x20s 60",
+    "0 פלג גוף תחתון, דגש על סקוואט 46: goblet-squat 4x8 120, hip-thrust 3x8 120, romanian-deadlift 3x8 120, hip-abduction 3x12 60, plank 2x20s 60",
     "2 פלג גוף עליון 51: dumbbell-bench-press 4x8 120, seated-row 3x8 120, shoulder-press 3x8 120, lat-pulldown 3x8 120, dead-bug 2x8/side 60",
-    "4 פלג גוף תחתון B 50: hip-thrust 3x8 120, bulgarian-split-squat 4x8/side 120, leg-curl 3x12 60, lateral-band-walk 3x10/side 60, bird-dog 2x8/side 60",
+    "4 פלג גוף תחתון, דגש על ישבן 50: hip-thrust 3x8 120, bulgarian-split-squat 4x8/side 120, leg-curl 3x12 60, lateral-band-walk 3x10/side 60, bird-dog 2x8/side 60",
   ]);
   assert.deepEqual(weeklySets(built.plan.sessions), { quads: 8, hinge: 12, abduction: 6, core: 6, chest: 4, back: 6, shoulders: 3 });
 });
 test("דוגמה 3: ארבעה ימים, משולב, עלייה במשקל", () => {
   const built = buildPlan(person({ days: [0, 1, 3, 4], gymDays: 4, gymFocus: "both", goals: ["gain"] }), some);
   assert.deepEqual(read(built), [
-    "0 פלג גוף תחתון A 39: goblet-squat 3x10 90, hip-thrust 3x10 90, romanian-deadlift 3x10 90, hip-abduction 3x12 60, plank 2x20s 60",
-    "1 פלג גוף עליון A 43: dumbbell-bench-press 3x10 90, seated-row 3x10 90, shoulder-press 3x10 90, lat-pulldown 3x10 90, dead-bug 2x8/side 60",
-    "3 פלג גוף תחתון B 44: hip-thrust 3x10 90, bulgarian-split-squat 3x10/side 90, leg-curl 3x12 60, lateral-band-walk 3x10/side 60, bird-dog 2x8/side 60",
-    "4 פלג גוף עליון B 41: lat-pulldown 3x10 90, chest-press-machine 3x10 90, dumbbell-row 3x10/side 90, lateral-raise 3x12 60, plank 2x20s 60",
+    "0 פלג גוף תחתון, דגש על סקוואט 39: goblet-squat 3x10 90, hip-thrust 3x10 90, romanian-deadlift 3x10 90, hip-abduction 3x12 60, plank 2x20s 60",
+    "1 פלג גוף עליון 43: dumbbell-bench-press 3x10 90, seated-row 3x10 90, shoulder-press 3x10 90, lat-pulldown 3x10 90, dead-bug 2x8/side 60",
+    "3 פלג גוף תחתון, דגש על ישבן 44: hip-thrust 3x10 90, bulgarian-split-squat 3x10/side 90, leg-curl 3x12 60, lateral-band-walk 3x10/side 60, bird-dog 2x8/side 60",
+    "4 פלג גוף עליון 41: lat-pulldown 3x10 90, chest-press-machine 3x10 90, dumbbell-row 3x10/side 90, lateral-raise 3x12 60, plank 2x20s 60",
   ]);
   assert.deepEqual(weeklySets(built.plan.sessions), { quads: 6, hinge: 12, abduction: 6, core: 8, chest: 6, back: 12, shoulders: 6 });
 });
@@ -60,6 +60,7 @@ test("כל שילוב של תשובות: ימים, סדר, מנוחה, נפח ו
       const clash = days.some((d) => [...muscles(d)].some((g) => muscles((d + 1) % 7).has(g)));
       assert.equal(notes.includes("rest"), clash, label);
       if (clash) assert.equal(sessions.length, 7, `${label}: יש דרך לשמור על מנוחה`);
+      assert.ok(sessions.every((s) => !/[A-Za-z]/.test(s.name)), label); // בלי A ו-B במסך
       for (const { exercises, minutes } of sessions) {
         const kinds = exercises.map((e) => order.indexOf(EXERCISES[e.exerciseId].kind));
         assert.deepEqual(kinds, [...kinds].sort(), label);
@@ -126,6 +127,9 @@ test("24 תרגילים, ולכל אחד שלושת חלקי ההנחיה ומק
     for (const part of [e.how, e.cues, e.mistakes]) assert.ok(part.length === 3 && part.every((line) => line.length > 5), id);
     assert.ok(e.sources.length && e.sources.every(([name, url]) => name && url.startsWith("https://")), id);
   }
+  for (const [id, e] of Object.entries(EXERCISES)) assert.match(e.breath, /^(נושפים|שואפים|נושמים) .+\. לא עוצרים נשימה\.$/, id);
+  // רק אלה עוד מחכים לקריאת המקור [לאימות]
+  assert.deepEqual(Object.keys(EXERCISES).filter((id) => EXERCISES[id].unread), ["hip-abduction", "barbell-shoulder-press", "shoulder-press-machine"]);
   assert.match(EXERCISES["good-morning"].caution, /קל מאוד/);
 });
 

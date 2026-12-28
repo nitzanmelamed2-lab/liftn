@@ -64,7 +64,7 @@ export function guidance(exerciseId) {
   if (!e) return el("p", { class: "hint" }, "אין עוד הנחיות לתרגיל הזה.");
   return el("details", { "data-key": `${exerciseId}-guide` }, el("summary", {}, "איך עושים את התרגיל"),
     e.caution && el("p", { class: "notice" }, e.caution),
-    lines("ביצוע", e.how, "ol"), lines("דגשים", e.cues), lines("טעויות נפוצות", e.mistakes),
+    lines("ביצוע", e.how, "ol"), el("h3", { class: "font-strong mt-2" }, "נשימה"), el("p", {}, e.breath), lines("דגשים", e.cues), lines("טעויות נפוצות", e.mistakes),
     el("p", { class: "hint mt-3" }, "מקורות: ", e.sources.flatMap(([name, url], i) => [i ? ", " : "", el("a", { href: url, target: "_blank", rel: "noopener" }, name, el("span", { class: "sr-only" }, " (נפתח בלשונית חדשה)"))])),
     el("p", { class: "hint" }, "הנחיה כללית. לא מחליפה איש מקצוע."));
 }
@@ -131,7 +131,7 @@ export function week({ profile, store, topbar, draw }) {
     if (activity) return el("div", { class: "box flex items-center gap-4 p-4" }, el("span", { class: "badge" }, icon(activity[1], 26)),
       el("span", { class: "grow" }, el("strong", { class: "block text-lead" }, `${day}: ${activity[0]}`), el("span", { class: "hint" }, item.type === "machines" ? "אימון בסטודיו" : "הסרטונים עוד לא חוברו")));
     return el("a", { class: "box flex items-center gap-4 p-4 no-underline !text-text", href: `#/workouts/session/${item.sessionId}` }, el("span", { class: "badge" }, icon("barbell", 26)),
-      el("span", { class: "grow" }, el("strong", { class: "block text-lead" }, `${day}: ${item.name.replace(/ (?=[AB]$)/, "\u00a0")}`), el("span", { class: "hint font-body" }, `${item.exercises.length} תרגילים, בערך ${item.minutes} דקות`)), icon("caret-left", 22));
+      el("span", { class: "grow" }, el("strong", { class: "block text-lead" }, `${day}: ${item.name}`), el("span", { class: "hint font-body" }, `${item.exercises.length} תרגילים, בערך ${item.minutes} דקות`)), el("span", { class: "shrink-0" }, icon("caret-left", 22)));
   };
   const days = [...plan.sessions, ...(plan.activities ?? [])].sort((a, b) => a.weekday - b.weekday), past = workouts.filter((w) => w.status !== "in_progress").slice(0, 10);
   return screen(

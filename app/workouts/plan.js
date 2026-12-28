@@ -9,20 +9,20 @@ export const TRIAL_DAYS = 14; // אחרי כמה ימים מוצע למתחיל�
 
 // הסדר בכל רשימה: תרגילים גדולים, ממוקדים, ובטן בסוף
 const SESSIONS = {
-  full: { name: "כל הגוף", options: [
+  full: { names: ["כל הגוף, דגש על סקוואט", "כל הגוף, דגש על ישבן"], options: [
     ["goblet-squat", "dumbbell-bench-press", "romanian-deadlift", "seated-row", "shoulder-press", "dead-bug"],
     ["hip-thrust", "lat-pulldown", "bulgarian-split-squat", "chest-press-machine", "hip-abduction", "plank"],
   ] },
-  lower: { name: "פלג גוף תחתון", options: [
+  lower: { names: ["פלג גוף תחתון, דגש על סקוואט", "פלג גוף תחתון, דגש על ישבן"], options: [
     ["goblet-squat", "hip-thrust", "romanian-deadlift", "hip-abduction", "plank"],
     ["hip-thrust", "bulgarian-split-squat", "leg-curl", "lateral-band-walk", "bird-dog"],
   ] },
-  upper: { name: "פלג גוף עליון", options: [
+  upper: { names: ["פלג גוף עליון", "פלג גוף עליון"], options: [
     ["dumbbell-bench-press", "seated-row", "shoulder-press", "lat-pulldown", "dead-bug"],
     ["lat-pulldown", "chest-press-machine", "dumbbell-row", "lateral-raise", "plank"],
   ] },
 };
-const LETTERS = ["A", "B"];
+const LETTERS = ["a", "b"]; // רק במזהה. במסך מופיע השם
 const ACTIVITIES = ["yoga", "home-pilates", "machines"];
 
 // ---- מהתשובות להגדרות ----
@@ -143,12 +143,12 @@ export function buildPlan(profile, { experience, since }) {
   const kinds = kindsFor(gymDays, focus), counts = {}, coreSets = !beginner && scheme.sets === 3 && kinds.length <= 2 ? 3 : 2;
   const sessions = gymDays.map((weekday, i) => {
     // כל הגוף ליד אימון ממוקד הוא B, כדי ששני האימונים יהיו שונים
-    const kind = kinds[i], turn = counts[kind] ?? (kind === "full" && kinds.some((k) => k !== kind) ? 1 : 0), { name, options } = SESSIONS[kind];
+    const kind = kinds[i], turn = counts[kind] ?? (kind === "full" && kinds.some((k) => k !== kind) ? 1 : 0), { names, options } = SESSIONS[kind];
     counts[kind] = turn + 1;
     const letter = LETTERS[turn % 2], again = Math.floor(turn / 2);
     return {
-      sessionId: `${kind}-${letter.toLowerCase()}${again ? `-${again + 1}` : ""}`,
-      name: kinds.filter((k) => k === kind).length > 1 ? `${name} ${letter}` : name, weekday,
+      sessionId: `${kind}-${letter}${again ? `-${again + 1}` : ""}`,
+      name: names[turn % 2], weekday,
       exercises: options[turn % 2].map((id) => item(id, prescribe(id, { ...numbers, ...(EXERCISES[id].kind === "core" && { sets: coreSets }) }))),
     };
   });

@@ -273,7 +273,7 @@ test("תוכנית: הבעלים שומרת תוכנית מהאפליקציה, �
 
 const WORKOUT = "users/dana/workouts/w1";
 const workout = (changes) => ({
-  date: "2027-01-10", sessionId: "full-a", name: "כל הגוף A", status: "in_progress", startedAt: 1799500000000,
+  date: "2027-01-10", sessionId: "full-a", name: "כל הגוף, דגש על סקוואט", status: "in_progress", startedAt: 1799500000000,
   exercises: [{ exerciseId: "goblet-squat", name: "סקוואט גביע", sets: [{ reps: 10, weightKg: 12.5 }], target: { sets: 3, reps: 10, restSec: 90 } }], pain: [], updatedAt: serverTimestamp(), ...changes,
 });
 test("אימון: הבעלים שומרת ומעדכנת, ורק במבנה הזה (WRK-03)", async () => {
