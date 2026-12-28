@@ -24,7 +24,7 @@ const ICONS = ["house", "barbell", "bowl-food", "chart-line-up", "chats", "gear"
   "cake", "envelope-simple", "lock-simple", "user", "ruler", "scales", "percent", "target", "shield-check",
   "gender-female", "gender-male", "check-circle", "x-circle", "trend-down", "trend-up", "equals", "calendar-check",
   "armchair", "person-simple-walk", "person-simple-run", "person-simple-tai-chi", "house-line", "flower-lotus",
-  "arrow-up", "arrow-down", "arrows-down-up"];
+  "arrow-up", "arrow-down", "arrows-down-up", "caret-down", "hair-dryer", "palette"];
 const paths = ICONS.map((name) => {
   const svg = readFileSync(`${root}node_modules/@phosphor-icons/core/assets/light/${name}-light.svg`, "utf8");
   return `  "${name}": "${svg.match(/<path d="([^"]+)"/)[1]}",`;

@@ -4,6 +4,7 @@
 @source "../../app/credits.html";
 @source "../../app/*.js";
 @source "../../app/{ui,account,onboarding,screens}/*.js";
+@source "../../app/avatar/{index.html,viewer.js,page.js}";
 
 @theme inline {
   --color-*: initial;
@@ -96,6 +97,11 @@
   .field-box:has([aria-invalid="true"]):focus-within { outline-width: 4px; }
   .input { @apply grow min-w-0 min-h-15.5 bg-transparent text-text text-lead outline-none; appearance: textfield; }
   .input::-webkit-inner-spin-button { appearance: none; }
+  select.input { @apply cursor-pointer; appearance: none; }
+  .field-box:has(select) { @apply relative; }
+  .field-box > select { @apply absolute inset-0 w-full ps-17 pe-10 rounded-field; }
+  .field-box > select ~ svg { @apply ms-auto me-2 pointer-events-none; }
+  .field-box > select > option { @apply bg-surface text-text; }
   .hint { @apply text-small text-muted; }
   .problem { @apply text-small text-error font-strong; }
   .problem:empty, .alert:empty, .notice:empty { display: none; }
@@ -139,6 +145,25 @@
   /* התקדמות בשאלון */
   .steps { @apply h-2 w-full rounded-button overflow-hidden bg-surface; }
   .steps > span { @apply block h-full rounded-button bg-action; }
+
+  /* הדמויות "היום" ו"המטרה" (AVA-01) */
+  .figures { @apply rounded-field shadow-card bg-surface overflow-hidden; }
+  .figures > .names { @apply grid grid-cols-2 text-center py-2; }
+  .stage { @apply relative h-[42dvh] min-h-64 max-h-[30rem]; background: var(--studio); }
+  .stage > canvas { @apply block size-full; touch-action: pan-y; cursor: grab; }
+  .stage > canvas:active { cursor: grabbing; }
+  .stage > .over { @apply absolute inset-0 flex flex-col items-center justify-center gap-2 p-5 text-center; }
+  .stage progress { @apply w-4/5 max-w-64 h-3; accent-color: var(--action); }
+  .stage > .half { @apply absolute inset-y-0 left-0 w-1/2 flex items-center justify-center px-4 text-center text-small; }
+  .stage > .held { @apply absolute bottom-2 left-1/4 -translate-x-1/2 px-3 py-0.5 rounded-button bg-surface text-small whitespace-nowrap; }
+  .stage > .held:empty { display: none; }
+  .always { @apply px-4 pt-2 text-center text-small; }
+  .always a { @apply inline-block py-1; }
+  .turn { @apply grid grid-cols-3; }
+  .looks { @apply grid grid-cols-2 gap-3; }
+  .looks > .hint { @apply col-span-2; }
+  .looks > .hint:empty { display: none; }
+  summary { @apply min-h-12 py-3 font-strong cursor-pointer; }
 
   /* כרטיס ראשי */
   .hero { @apply relative overflow-hidden rounded-card shadow-card p-6 text-on-dark; background: linear-gradient(135deg, var(--hero-from), var(--hero-mid) 45%, var(--hero-to)); }

@@ -287,6 +287,109 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     assert.match(await page.getAttribute("#password", "aria-describedby"), /password-problem/);
   });
 
+  // ---- הדמויות בשלב היעד ----
+  const heavy = (page) => { const seen = []; page.on("request", (r) => { if (/vendor\/three|avatar\/(avatar\.js|model\/)/.test(r.url())) seen.push(r.url().split("/").pop()); }); return seen; };
+  async function toTarget(page, { sex = "f" } = {}) {
+    await answer(page, "name"); await answer(page, "safety", () => page.check("[name=safety][value=no]"));
+    await answer(page, "body", async () => { await page.fill("#heightCm", "165"); await page.fill("#weightKg", "72"); if (sex) await page.check(`[name=sex][value=${sex}]`); });
+    await answer(page, "composition"); await answer(page, "goal"); await at(page, "start/target"); await page.locator("#targetWeightKg").waitFor();
+  }
+  const drawn = (page) => page.locator(".stage canvas:not([hidden])").waitFor({ timeout: 30000 });
+
+  test("הדמויות: נטענות רק בשלב היעד, משתנות, נחסמות ונשמרות (ONB-06, AVA-01 עד AVA-06)", async () => {
+    const page = await app.open({ webgl: true }), email = newEmail(), seen = heavy(page);
+    await fillSignup(page, { email });
+    await at(page, "start/name");
+    await toTarget(page).then(() => drawn(page));
+    assert.ok(seen.includes("body.glbz") && !seen.includes("hair_braid.glbz") && !seen.includes("skin_dark.webp"), String(seen));
+    await checkPage(page, "target עם דמויות");
+    assert.ok(await page.getByText("המטרה תופיע כאן").isVisible());
+    assert.ok(await page.getByText("המחשה בלבד, לא תחזית").isVisible());
+    const text = () => page.locator("#figures-description").textContent(), shot = () => page.locator(".stage canvas").screenshot();
+    assert.ok(!(await text()).includes("המטרה"));
+    await page.fill("#targetWeightKg", "60"); await page.waitForTimeout(400);
+    assert.match(await text(), /המטרה: גובה 165 ס״מ, משקל 60 ק״ג, אחוז שומן משוער/);
+    const before = await shot();
+    // יעד לא בריא: הסבר, והדמות נשארת
+    await page.fill("#targetWeightKg", "45"); await page.waitForTimeout(400);
+    assert.match(await page.locator("#targetWeightKg-problem").textContent(), /18.5/);
+    assert.equal(await page.locator(".held").textContent(), "המטרה לא עודכנה");
+    assert.match(await text(), /משקל 60/);
+    await page.fill("#targetWeightKg", "62"); await page.waitForTimeout(400);
+    assert.equal(await page.locator("#targetWeightKg-problem").textContent(), "");
+    assert.equal(await page.locator(".held").textContent(), "");
+    assert.ok(!before.equals(await shot()));
+    await press(page, "שמאלה"); await page.selectOption("#hair", "braid"); await page.selectOption("#skin", "dark");
+    await page.waitForFunction(() => document.querySelector(".looks > .hint").textContent === "");
+    assert.ok(seen.includes("hair_braid.glbz") && seen.includes("skin_dark.webp"));
+    await press(page, "המשך"); await at(page, "start/schedule");
+    for (const step of ["schedule", "types"]) await answer(page, step);
+    await answer(page, "pain", () => page.check("[name=pain][value=no]")); await answer(page, "coach"); await at(page, "today");
+    const { hair, skin } = (await documentsOf(email))["profile/main"];
+    assert.deepEqual([hair.stringValue, skin.stringValue], ["braid", "dark"]);
+    // בכניסה הבאה לשלב המראה נשאר
+    await page.goto(`${app.url}#/start/target`); await page.locator("#hair").waitFor();
+    assert.deepEqual([await page.inputValue("#hair"), await page.inputValue("#skin")], ["braid", "dark"]);
+  });
+
+  test("אחרי תשובת בטיחות חיובית אין מטרה, והדמויות לא נטענות (SAF-02)", async () => {
+    const page = await app.open({ webgl: true }), seen = heavy(page);
+    await fillSignup(page, { email: newEmail() });
+    await finish(page, { safety: "yes" });
+    await page.goto(`${app.url}#/start/target`); await page.waitForFunction(() => location.hash !== "#/start/target");
+    assert.equal(await page.locator(".figures").count(), 0);
+    assert.deepEqual(seen, []);
+  });
+
+  test("מין זכר לחישוב, או בלי מין: מספרים בלבד, בלי דמות", async () => {
+    for (const [sex, message] of [["m", /דמות של גבר עוד לא נבנתה/], [null, /צריך גם משקל ומין לחישוב/]]) {
+      const page = await app.open({ webgl: true }), seen = heavy(page);
+      await fillSignup(page, { email: newEmail() }); await toTarget(page, { sex });
+      const card = page.locator("#figures");
+      assert.match(await card.textContent(), message);
+      assert.match(await card.textContent(), /המחשה בלבד, לא תחזית.*מקורות ורישיונות/);
+      await page.fill("#targetWeightKg", "66");
+      assert.match(await card.textContent(), /היום: גובה 165 ס״מ, משקל 72.*המטרה: גובה 165 ס״מ, משקל 66 ק״ג/);
+      await checkPage(page, "target בלי דמות");
+      await press(page, "המשך"); await at(page, "start/schedule");
+      assert.deepEqual(seen, []);
+    }
+  });
+
+  test("הטעינה נכשלה או שאין תלת-ממד: אפשר להמשיך, ואפשר לנסות שוב (AVA-06)", async () => {
+    const page = await app.open({ webgl: true });
+    let broken = true;
+    await page.route("**/avatar/model/body.glbz", (route) => (broken ? route.fulfill({ status: 200, body: "x" }) : route.continue()));
+    await fillSignup(page, { email: newEmail() }); await toTarget(page);
+    await page.getByText("הדמויות לא נטענו").waitFor();
+    await page.fill("#targetWeightKg", "64"); await checkPage(page, "target אחרי כישלון");
+    broken = false; await press(page, "ניסיון נוסף"); await drawn(page);
+    assert.equal(await page.inputValue("#targetWeightKg"), "64");
+    // המכשיר עצר את התלת-ממד באמצע
+    await page.evaluate(() => document.querySelector(".stage canvas").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
+    await page.getByText("הצגת הדמויות נעצרה").waitFor();
+    await press(page, "ניסיון נוסף"); await drawn(page);
+    await press(page, "המשך"); await at(page, "start/schedule");
+
+    const old = await app.open(), seen = heavy(old);
+    await fillSignup(old, { email: newEmail() }); await toTarget(old);
+    await old.getByText("לא תומכים בתצוגה תלת-ממדית").waitFor();
+    await press(old, "המשך"); await at(old, "start/schedule");
+    assert.deepEqual(seen, []);
+  });
+
+  test("הדף /avatar/ משתמש באותו רכיב", async () => {
+    const page = await app.open({ webgl: true, width: 1280, height: 800, path: "avatar/" });
+    await drawn(page); await checkPage(page, "avatar");
+    const move = (id, x) => page.locator(id).evaluate((input, value) => { input.value = value; input.dispatchEvent(new Event("input", { bubbles: true })); }, x);
+    await move("#goal-weight", 45);
+    assert.match(await page.locator("#goal-issue").textContent(), /המטרה לא עודכנה.*18.5/);
+    assert.match(await page.locator("#figures-description").textContent(), /המטרה: גובה 165 ס״מ, משקל 62/);
+    await move("#goal-weight", 58);
+    assert.equal(await page.locator("#goal-issue").textContent(), "");
+    await page.setViewportSize({ width: 360, height: 740 }); await checkPage(page, "avatar 360");
+  });
+
   test("התקנה: manifest ואייקונים (UX-06)", async () => {
     const page = await app.open();
     const manifest = await (await page.request.get(`${app.url}manifest.webmanifest`)).json();

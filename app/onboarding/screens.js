@@ -1,10 +1,11 @@
 // מסכי השאלון: צעד אחד בכל מסך, עם פס התקדמות וחזרה (ONB-01 עד ONB-11).
 import { el, icon } from "../ui/dom.js";
-import { busy, choice, choices, field, numberField, readNumber, showProblems } from "../ui/form.js";
+import { busy, choice, choices, field, markProblems, numberField, readNumber, showProblems } from "../ui/form.js";
 import { COACHES, coachPhoto } from "../coaches.js";
 import { tooYoung } from "../account/screens.js";
+import { ISSUES, LOOK, createViewer, describe, disclaimer } from "../avatar/viewer.js";
 import {
-  LIMITS, STEPS, canTargetFat, compositionProblem, estimates, goalOptions, inRange, speak, stepsFor, targetProblem,
+  LIMITS, STEPS, avatarBodies, canTargetFat, compositionProblem, estimates, goalOptions, inRange, speak, stepsFor, targetProblem,
 } from "./flow.js";
 
 const DAYS = [["א", "ראשון"], ["ב", "שני"], ["ג", "שלישי"], ["ד", "רביעי"], ["ה", "חמישי"], ["ו", "שישי"], ["ש", "שבת"]];
@@ -12,12 +13,14 @@ const TYPES = [["machines", "פילאטיס מכשירים בסטודיו", "per
 const SEXES = [["f", "נקבה", "gender-female"], ["m", "זכר", "gender-male"]];
 const YES_NO = [["yes", "כן", "check-circle"], ["no", "לא", "x-circle"]];
 const PROFESSIONAL = "כדאי להתייעץ עם רופאה או עם איש או אשת מקצוע לפני שמתחילים.";
-const TARGET_PROBLEMS = {
-  "low-bmi": ["targetWeightKg", "המשקל הזה נמוך מהטווח שנחשב בריא לגובה שלך (BMI מתחת ל-18.5), ולכן אי אפשר לקבוע אותו כיעד. אפשר לבחור משקל אחר, ובשאלות כדאי להתייעץ עם רופאה או דיאטנית."],
-  "low-fat": ["targetFatPercent", "אחוז השומן הזה נמוך מהטווח המקובל, ולכן אי אפשר לקבוע אותו כיעד. אפשר לבחור אחוז אחר."],
-  contradiction: ["targetMuscleKg", "המספרים האלה לא מסתדרים יחד, כדאי לבדוק אותם."],
-};
+const PROBLEM_FIELD = { "low-bmi": "targetWeightKg", "low-fat": "targetFatPercent", contradiction: "targetMuscleKg" };
 
+// למה אין דמות. בכל מקרה אפשר לקבוע יעד במספרים ולהמשיך
+const NO_FIGURE = {
+  male: "דמות של גבר עוד לא נבנתה. בינתיים היעד מוצג במספרים.",
+  details: "כדי לראות את הדמויות צריך גם משקל ומין לחישוב. אפשר לחזור ולהוסיף, או להמשיך בלי הדמויות.",
+  fat: "כדי לראות את הדמויות צריך גם אחוז שומן. אפשר לחזור ולהוסיף, או להמשיך בלי הדמויות.",
+};
 const picked = (form, name) => form.querySelector(`[name="${name}"]:checked`)?.value;
 const pickedAll = (form, name) => [...form.querySelectorAll(`[name="${name}"]:checked`)].map((input) => input.value);
 const yesNo = { yes: true, no: false };
@@ -35,7 +38,15 @@ function numbers(form, limits) {
   return { values, problems };
 }
 
-// לכל צעד: כותרת, תוכן, וקריאה של התשובות. read מחזירה { values, problems }.
+const TARGET_FIELDS = [["targetWeightKg", "weightKg"], ["targetFatPercent", "fatPercent"], ["targetMuscleKg", "muscleKg"]];
+function targetIssue(d) {
+  const issue = targetProblem(d);
+  if (!issue) return {};
+  const name = PROBLEM_FIELD[issue];
+  return { [name === "targetMuscleKg" && d.targetMuscleKg === undefined ? "targetFatPercent" : name]: ISSUES[issue] };
+}
+
+// לכל צעד: כותרת, תוכן, וקריאה של התשובות. ready רצה אחרי שהטופס נבנה. read מחזירה { values, problems }.
 const VIEWS = {
   age: {
     title: () => "לפני שמתחילים",
@@ -82,7 +93,7 @@ const VIEWS = {
   body: {
     title: (d) => (d.noTargets ? "גובה" : "גובה ומשקל"),
     body: (d) => [
-      el("p", {}, d.noTargets ? "משמש רק להצגת הדמות." : "משמש לחישובים ולהצגת הדמות. אפשר להמציא."),
+      el("p", {}, d.noTargets ? "לא משמש לחישוב יעדים. אפשר לדלג." : "משמש לחישובים ולהצגת הדמות. אפשר להמציא."),
       numberField({ name: "heightCm", icon: "ruler", label: "גובה בס״מ", value: d.heightCm }),
       !d.noTargets && numberField({ name: "weightKg", icon: "scales", label: "משקל בק״ג", value: d.weightKg }),
       !d.noTargets && choices({ name: "sex", legend: "מין לחישוב", hint: "נוסחאות של שומן וקלוריות שונות לנשים ולגברים. לא משפיע על לשון הפנייה.", options: SEXES, value: d.sex }),
@@ -105,7 +116,7 @@ const VIEWS = {
     },
     read: (form, d) => {
       const { values, problems } = numbers(form, [["fatPercent", "fatPercent"], ["muscleKg", "muscleKg"]]);
-      if (!Object.keys(problems).length && compositionProblem({ ...d, ...values })) problems[values.muscleKg === undefined ? "fatPercent" : "muscleKg"] = TARGET_PROBLEMS.contradiction[1];
+      if (!Object.keys(problems).length && compositionProblem({ ...d, ...values })) problems[values.muscleKg === undefined ? "fatPercent" : "muscleKg"] = ISSUES.contradiction;
       return { values, problems };
     },
   },
@@ -117,18 +128,43 @@ const VIEWS = {
   target: {
     title: () => "לאן רוצים להגיע?",
     body: (d) => [
-      // כאן יתחבר האווטאר (AVA-01): "היום" ו"המטרה" זו לצד זו, לפי השדות שלמטה.
-      el("div", { id: "avatar-slot", hidden: true }),
+      el("div", { id: "figures" }),
       numberField({ name: "targetWeightKg", icon: "target", label: "משקל יעד בק״ג", value: d.targetWeightKg }),
       canTargetFat(d) && numberField({ name: "targetFatPercent", icon: "percent", label: "אחוז שומן (רשות)", value: d.targetFatPercent }),
       canTargetFat(d) && numberField({ name: "targetMuscleKg", icon: "barbell", label: "מסת שריר בק״ג (רשות)", value: d.targetMuscleKg }),
       el("p", { class: "hint" }, "זו שאיפה, לא הבטחה. אפשר לשנות בכל רגע."),
+      el("div", { class: "stack", id: "figures-more" }),
     ],
+    // ONB-06, AVA-01: הדמויות משתנות עם ההקלדה. מספר שעוד לא הושלם לא משנה כלום
+    ready: (form, d) => {
+      const slot = form.querySelector("#figures"), { none } = avatarBodies(d);
+      let show;
+      if (none) {
+        const numbersOnly = el("div", { class: "stack" });
+        slot.append(el("div", { class: "card stack" }, el("p", {}, NO_FIGURE[none]), numbersOnly, disclaimer()));
+        let goal;
+        show = (bodies) => { if (!bodies.issue) goal = bodies.goal; numbersOnly.replaceChildren(describe("today", bodies.today), ...(goal ? [describe("goal", goal)] : [])); };
+      } else {
+        const viewer = createViewer({ look: { ...(d.hair && { hair: d.hair }), ...(d.skin && { skin: d.skin }) } });
+        slot.append(viewer.root);
+        form.querySelector("#figures-more").append(viewer.lookFields, el("details", {}, el("summary", {}, "תיאור הדמויות בטקסט"), viewer.description));
+        show = viewer.show;
+      }
+      const update = () => {
+        const { values, problems } = numbers(form, TARGET_FIELDS), next = { ...d, ...values };
+        if (Object.keys(problems).length) return;
+        markProblems(form, targetIssue(next));
+        show(avatarBodies(next));
+      };
+      form.addEventListener("input", (event) => { if (event.target.type === "number") update(); });
+      update();
+    },
     read: (form, d) => {
-      const { values, problems } = numbers(form, [["targetWeightKg", "weightKg"], ["targetFatPercent", "fatPercent"], ["targetMuscleKg", "muscleKg"]]);
+      const { values, problems } = numbers(form, TARGET_FIELDS);
       if (values.targetWeightKg === undefined && (values.targetFatPercent !== undefined || values.targetMuscleKg !== undefined)) problems.targetWeightKg ??= "כדי לקבוע יעד צריך גם משקל.";
-      const issue = !Object.keys(problems).length && TARGET_PROBLEMS[targetProblem({ ...d, ...values })];
-      if (issue) problems[issue[0] === "targetMuscleKg" && values.targetMuscleKg === undefined ? "targetFatPercent" : issue[0]] = issue[1];
+      if (!Object.keys(problems).length) Object.assign(problems, targetIssue({ ...d, ...values }));
+      // נשמר רק מראה שנבחר, ולא ברירת המחדל (AVA-03)
+      for (const [name, usual] of Object.entries(LOOK)) if (form.elements[name]) values[name] = form.elements[name].value === usual ? undefined : form.elements[name].value;
       return { values, problems };
     },
   },
@@ -214,6 +250,7 @@ export function step({ name, draft, editing, update, go, back, finish, show, lea
   const reveal = () => { for (const p of form.querySelectorAll("[data-when]")) p.hidden = picked(form, p.dataset.when) !== "yes"; };
   form.addEventListener("change", reveal);
   reveal();
+  view.ready?.(form, draft);
 
   return el("main", { class: "page" },
     el("div", { class: "topbar min-h-12" },
