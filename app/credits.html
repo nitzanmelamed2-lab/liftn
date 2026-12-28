@@ -4,16 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>מקורות ורישיונות | LiftN</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css">
-  <style>dt { font-weight: 700; } dd { margin: 0 0 1rem; } a { overflow-wrap: anywhere; } nav { margin-top: 1rem; text-align: center; } nav a { display: inline-block; padding: 0.75rem; }</style>
+  <link rel="icon" href="ui/brand/liftn-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="ui.css">
 </head>
 <body>
-  <main>
+  <main class="page">
     <h1>מקורות ורישיונות</h1>
-    <p>הדמויות נבנו מעבודות של יוצרים אחרים, ומחלקים שיצרנו בעצמנו.</p>
-    <section>
-      <dl>
+    <section class="card">
+      <h2>עיצוב ותמונות</h2>
+      <dl class="credits">
+        <dt>תמונות המאמנות</dt>
+        <dd>נוצרו ב-AI, עם Gemini של Google. הן לא מציגות נשים אמיתיות.</dd>
+        <dt>לוגו</dt>
+        <dd>LiftN, על בסיס הגופן <a href="https://github.com/SorkinType/Pinyon">Pinyon Script</a>, <bdi>The Pinyon Project Authors</bdi>. רישיון <a href="https://openfontlicense.org">SIL OFL 1.1</a>.</dd>
+        <dt>גופן</dt>
+        <dd><a href="https://github.com/IBM/plex">IBM Plex Sans Hebrew</a>, <bdi>IBM Corp.</bdi> רישיון SIL OFL 1.1, <a href="ui/fonts/LICENSE.txt">הנוסח המלא</a>.</dd>
+        <dt>אייקונים</dt>
+        <dd><a href="https://phosphoricons.com">Phosphor Light</a>, <bdi>Phosphor Icons</bdi>. רישיון MIT, <a href="ui/icons-LICENSE.txt">הנוסח המלא</a>.</dd>
+        <dt>עיצוב הדפים</dt>
+        <dd><a href="https://tailwindcss.com">Tailwind CSS</a>, <bdi>Tailwind Labs</bdi>. רישיון MIT.</dd>
+      </dl>
+    </section>
+    <section class="card">
+      <h2>הדמויות</h2>
+      <p>נבנו מעבודות של יוצרים אחרים, ומחלקים שיצרנו בעצמנו.</p>
+      <dl class="credits">
         <dt>גוף, מבני גוף ושלד</dt>
         <dd>קהילת MakeHuman, <a href="https://github.com/makehumancommunity/mpfb2">MPFB</a>. רישיון CC0.</dd>
         <dt>עור בהיר</dt>
@@ -31,7 +47,7 @@
         <dd><a href="https://github.com/mrdoob/three.js">three.js</a>, <bdi>three.js authors</bdi>, ו-<a href="https://github.com/zeux/meshoptimizer">meshoptimizer</a>, <bdi>Arseny Kapoulkine</bdi>. רישיון MIT, <a href="vendor/three-LICENSE.txt">הנוסח המלא</a>.</dd>
       </dl>
     </section>
-    <nav aria-label="קישורים"><a href="avatar/">היום והמטרה</a> <a href="./">דף הבדיקה</a></nav>
+    <nav aria-label="קישורים" class="flex flex-wrap gap-2"><a class="btn-text" href="./">לאפליקציה</a><a class="btn-text" href="avatar/">הדמויות: היום והמטרה</a></nav>
   </main>
 </body>
 </html>

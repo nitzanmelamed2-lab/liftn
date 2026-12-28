@@ -1,0 +1,54 @@
+/* המקום היחיד לצבעים, גופנים, ריווח ופינות. שינוי כאן מופיע בכל האתר.
+   אחרי שינוי צבע: npm run build:ui (אייקונים ו-manifest) ואז npm run test:app (ניגודיות). */
+@font-face { font-family: "Plex Hebrew"; font-weight: 300; font-display: swap; src: url("ui/fonts/ibm-plex-sans-hebrew-hebrew-300-normal.woff2") format("woff2"); unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: "Plex Hebrew"; font-weight: 400; font-display: swap; src: url("ui/fonts/ibm-plex-sans-hebrew-hebrew-400-normal.woff2") format("woff2"); unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: "Plex Hebrew"; font-weight: 500; font-display: swap; src: url("ui/fonts/ibm-plex-sans-hebrew-hebrew-500-normal.woff2") format("woff2"); unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: "Plex Hebrew"; font-weight: 300; font-display: swap; src: url("ui/fonts/ibm-plex-sans-hebrew-latin-300-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+2212; }
+@font-face { font-family: "Plex Hebrew"; font-weight: 400; font-display: swap; src: url("ui/fonts/ibm-plex-sans-hebrew-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+2212; }
+@font-face { font-family: "Plex Hebrew"; font-weight: 500; font-display: swap; src: url("ui/fonts/ibm-plex-sans-hebrew-latin-500-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+2212; }
+
+:root {
+  /* משטחים */
+  --bg: #EAD8C6;
+  --surface: #FFFCF9;
+  --soft: #EFCFCB;
+  --calm: #D3BADF;
+  --deep: #4A2636;
+  /* טקסט */
+  --text: #371E27;
+  --text-muted: #644750;
+  --on-dark: #FFFCF9;
+  /* פעולות */
+  --action: #7A4467;
+  --action-hover: #653655;
+  --on-action: #FFFCF9;
+  /* סימון */
+  --accent: #A9764F;
+  --outline: #8B6573;
+  --hairline: #E2CDBD;
+  --error: #8E1F2F;
+  /* כרטיס ראשי. טקסט רק על החלק הכהה: בפינה הבהירה הניגודיות נמוכה מ-4.5 */
+  --hero-from: #A06A95;
+  --hero-mid: #7A4467;
+  --hero-to: #4A2636;
+
+  /* גופן */
+  --font: "Plex Hebrew", system-ui, sans-serif;
+  --weight-title: 300;
+  --weight-body: 400;
+  --weight-strong: 500;
+  --size-small: 0.875rem;
+  --size-body: 1rem;
+  --size-lead: 1.125rem;
+  --size-heading: 1.375rem;
+  --size-title: 1.875rem;
+
+  /* ריווח: כל המרווחים הם כפולות של היחידה הזאת */
+  --space: 0.25rem;
+
+  /* פינות וצל */
+  --round-card: 1.75rem;
+  --round-field: 1.125rem;
+  --round-button: 999px;
+  --shadow-card: 0 0.5rem 1.5rem rgb(55 30 39 / 0.1);
+}

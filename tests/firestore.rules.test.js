@@ -1,16 +1,21 @@
 // בדיקות ל-firestore.rules (SAF-14). רצות מול אמולטור מקומי, לא מול הפרויקט האמיתי.
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, test } from "node:test";
 import {
   assertFails, assertSucceeds, initializeTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import {
-  collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc,
+  collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch,
 } from "firebase/firestore";
+
+import { OWNED } from "../app/owned.js";
 
 let env;
 const PATH = "users/dana/connectionTest/latest";
-const as = (uid) => env.authenticatedContext(uid).firestore();
+const now = () => Math.floor(Date.now() / 1000);
+// ברירת המחדל: נכנסה לפני שעה. למחיקה צריך להזין סיסמה מחדש.
+const as = (uid, secondsAgo = 3600) => env.authenticatedContext(uid, { auth_time: now() - secondsAgo }).firestore();
 const guest = () => env.unauthenticatedContext().firestore();
 const valid = () => ({ checkedAt: serverTimestamp() });
 
@@ -58,8 +63,7 @@ test("בבדיקת החיבור מותר רק שדה זמן מהשרת, במסמ
 });
 
 test("כל נתיב אחר חסום, גם לבעלת הנתונים", async () => {
-  for (const path of ["users/dana", "users/dana/trainingPlan/current", "users/dana/workouts/w1",
-    "users/dana/coachMemory/m1", "testCalendars/test-calendar-1", "public/x"]) {
+  for (const path of ["users/dana", "users/dana/other/x", "testCalendars/test-calendar-1", "public/x"]) {
     await assertFails(getDoc(doc(as("dana"), path)));
     await assertFails(setDoc(doc(as("dana"), path), { a: 1 }));
   }
@@ -127,4 +131,118 @@ test("יומן ריצות ושאלות: הבעלים קוראת ולא כותב�
     await assertFails(setDoc(doc(as("dana"), path), { a: 1 }));
     await assertFails(getDoc(doc(as("noa"), path)));
   }
+});
+
+const save = (db, id, data) => setDoc(doc(db, `users/dana/profile/${id}`), { ...data, updatedAt: serverTimestamp() });
+const SIGNUP = { age: 30, acceptedDemo: true, onboarded: false };
+const FULL = {
+  age: 30, acceptedDemo: true, onboarded: true, noTargets: false, pauseLoadChanges: false, nickname: "דנה", address: "f", sex: "f",
+  heightCm: 165, fatPercent: 30, muscleKg: 21, goal: "strength", days: [0, 2, 4], activity: "low", workoutTypes: ["gym", "yoga"], gymDays: 2, gymFocus: "both", coach: "lia",
+};
+const NO_TARGETS = { age: 30, acceptedDemo: true, onboarded: true, noTargets: true, pauseLoadChanges: true, heightCm: 165, goal: "habit" };
+const change = (changes) => Object.fromEntries(Object.entries({ ...FULL, ...changes }).filter(([, x]) => x !== undefined));
+const seed = (path, data) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), path), data));
+
+test("פרופיל: נשמר ונקרא רק על ידי הבעלים", async () => {
+  await assertSucceeds(save(as("dana"), "main", SIGNUP));
+  await assertSucceeds(save(as("dana"), "main", FULL));
+  await assertSucceeds(save(as("dana"), "main", NO_TARGETS));
+  await assertSucceeds(getDoc(doc(as("dana"), "users/dana/profile/main")));
+  await assertFails(save(as("dana"), "other", FULL));
+  for (const db of [as("noa"), guest()]) {
+    await assertFails(getDoc(doc(db, "users/dana/profile/main")));
+    await assertFails(save(db, "main", FULL));
+    await assertFails(deleteDoc(doc(db, "users/dana/profile/main")));
+  }
+});
+
+test("פרופיל: גיל, אישור ההדגמה ותשובות הבטיחות חובה (SAF-03)", async () => {
+  const db = as("dana");
+  for (const changes of [{ age: 17 }, { age: undefined }, { age: "30" }, { age: 18.5 }, { acceptedDemo: false }, { acceptedDemo: undefined }, { noTargets: undefined }, { pauseLoadChanges: undefined }, { noTargets: "כן" }]) {
+    await assertFails(save(db, "main", change(changes)));
+  }
+  await assertFails(save(db, "main", { ...SIGNUP, age: 17 }));
+  await assertFails(setDoc(doc(db, "users/dana/profile/main"), { ...FULL, updatedAt: Timestamp.fromMillis(0) }));
+});
+
+test("פרופיל: אין שדה לסיבה רפואית, ואין ערכים מחוץ לרשימה (SAF-08)", async () => {
+  const db = as("dana");
+  for (const changes of [{ reason: "x" }, { pregnant: true }, { pain: "ברך" }, { goal: "x" }, { goal: "הריון" }, { coach: "x" }, { days: [7] }, { days: [0, 1, 2, 3, 4, 5, 6, 0] }, { workoutTypes: ["x"] },
+    { nickname: "א".repeat(21) }, { heightCm: 500 }, { heightCm: "165" }, { fatPercent: 90 }, { sex: "x" }, { address: "x" }, { activity: "x" }, { gymDays: 8 }, { gymFocus: "x" }]) {
+    await assertFails(save(db, "main", change(changes)));
+  }
+});
+
+test("ללא יעדים: אין הרכב גוף, מטרת משקל, שקילה או יעד (SAF-02)", async () => {
+  const db = as("dana");
+  for (const extra of [{ goal: "loss" }, { goal: "keep" }, { goal: "gain" }, { fatPercent: 30 }, { muscleKg: 20 }, { sex: "f" }]) await assertFails(save(db, "main", { ...NO_TARGETS, ...extra }));
+  await save(db, "main", NO_TARGETS);
+  await assertFails(setDoc(doc(db, "users/dana/goals/g1"), { weightKg: 60, createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(db, "users/dana/weights/w1"), { weightKg: 60, createdAt: serverTimestamp() }));
+  // יעד מלפני השינוי אפשר למחוק
+  await seed("users/dana/goals/old", { weightKg: 60 });
+  await assertSucceeds(deleteDoc(doc(db, "users/dana/goals/old")));
+});
+
+test("יעד: רק בטווח בריא, ורק חדש (SAF-01, AVA-05)", async () => {
+  const db = as("dana"), goal = (data, id = "g1") => setDoc(doc(db, `users/dana/goals/${id}`), { createdAt: serverTimestamp(), ...data });
+  await assertFails(goal({ weightKg: 60 })); // עוד אין פרופיל
+  await save(db, "main", FULL);
+  await assertSucceeds(goal({ weightKg: 60, fatPercent: 25, muscleKg: 23 }));
+  await assertFails(goal({ weightKg: 58 })); // שינוי של יעד קיים
+  await assertSucceeds(goal({ weightKg: 50.4 }, "g2")); // BMI 18.51
+  for (const bad of [{ weightKg: 50.3 }, { weightKg: 60, fatPercent: 20 }, { weightKg: 60, fatPercent: 60, muscleKg: 30 }, { weightKg: 60, note: "x" }, { fatPercent: 25 }, { weightKg: "60" }, { weightKg: 60, createdAt: Timestamp.fromMillis(0) }]) {
+    await assertFails(goal(bad, "bad"));
+  }
+  await save(db, "main", change({ sex: "m" }));
+  await assertFails(goal({ weightKg: 60, fatPercent: 25 }, "g3"));
+  await assertSucceeds(goal({ weightKg: 60 }, "g3"));
+  await save(db, "main", change({ heightCm: undefined }));
+  await assertFails(goal({ weightKg: 60 }, "g4"));
+  for (const other of [as("noa"), guest()]) {
+    await assertFails(getDocs(collection(other, "users/dana/goals")));
+    await assertFails(deleteDoc(doc(other, "users/dana/goals/g1")));
+  }
+});
+
+test("הפרופיל, היעד והשקילה נשמרים יחד", async () => {
+  const write = (profile) => {
+    const db = as("dana"), batch = writeBatch(db);
+    batch.set(doc(db, "users/dana/profile/main"), { ...profile, updatedAt: serverTimestamp() });
+    batch.set(doc(db, "users/dana/goals/g1"), { weightKg: 60, createdAt: serverTimestamp() });
+    batch.set(doc(db, "users/dana/weights/w1"), { weightKg: 65, createdAt: serverTimestamp() });
+    return batch.commit();
+  };
+  await assertFails(write(NO_TARGETS));
+  await assertSucceeds(write(FULL));
+  await assertFails(getDocs(collection(as("noa"), "users/dana/weights")));
+  await assertFails(setDoc(doc(as("dana"), "users/dana/weights/w1"), { weightKg: 66, createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(as("noa"), "users/dana/weights/w2"), { weightKg: 66, createdAt: serverTimestamp() }));
+});
+
+test("נתוני הסוכן: הבעלים קוראת, ולא כותבת", async () => {
+  for (const path of ["users/dana/trainingPlan/current", "users/dana/workouts/w1", "users/dana/coachMemory/m1"]) {
+    await seed(path, { a: 1 });
+    await assertSucceeds(getDoc(doc(as("dana"), path)));
+    await assertFails(setDoc(doc(as("dana"), path), { a: 2 }));
+    await assertFails(setDoc(doc(as("dana"), `${path}-new`), { a: 2 }));
+    await assertFails(getDoc(doc(as("noa"), path)));
+    await assertFails(getDoc(doc(guest(), path)));
+  }
+});
+
+test("מחיקת חשבון: כל האוספים, רק הבעלים, ורק אחרי הזנת סיסמה (ACC-04)", async () => {
+  for (const name of OWNED) {
+    const path = `users/dana/${name}/x`;
+    await seed(path, { status: "approved" });
+    for (const db of [as("noa", 10), guest()]) await assertFails(deleteDoc(doc(db, path)));
+    if (name !== "goals") await assertFails(deleteDoc(doc(as("dana"), path)));
+    await assertSucceeds(getDocs(collection(as("dana"), `users/dana/${name}`)));
+    await assertSucceeds(deleteDoc(doc(as("dana", 10), path)));
+  }
+});
+
+test("הרשימה למחיקה זהה לאוספים בכללים", () => {
+  const inRules = [...readFileSync("firestore.rules", "utf8").matchAll(/match \/users\/\{uid\}\/(\w+)\//g)].map((m) => m[1]);
+  assert.deepEqual([...OWNED].sort(), inRules.sort());
 });

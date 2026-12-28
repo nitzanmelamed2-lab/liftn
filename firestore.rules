@@ -7,9 +7,102 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
+    // כניסה עם סיסמה בעשר הדקות האחרונות. נדרשת למחיקת נתונים, שהיא חלק ממחיקת החשבון (ACC-04).
+    // כך אי אפשר למחוק אימון עם דיווח כאב בלחיצה, והסוכן ממשיך לראות אותו.
+    function canErase(uid) {
+      return isOwner(uid) && request.time.toMillis() / 1000 - request.auth.token.auth_time < 600;
+    }
+
+    function between(x, low, high) {
+      return x is number && x >= low && x <= high;
+    }
+
     // כל אוסף חדש תחת users/{uid} מקבל כאן בלוק משלו.
     // לא פותחים את כל users/{uid}/** בבת אחת: ב-Firestore הרשאה רחבה גוברת על
     // הרשאה צרה, ואז המשתמש היה יכול לשנות גם נתונים שרק הסוכן כותב (PRD 4.2).
+
+    // אוסף חדש צריך להופיע גם ב-app/owned.js, כדי שיימחק עם החשבון.
+
+    // התשובות לשאלון (ONB-01 עד ONB-11). רשימת השדות סגורה, ואין בה שדה לסיבה רפואית (SAF-08).
+    match /users/{uid}/profile/{docId} {
+      function validProfile(d) {
+        return d.keys().hasOnly(['age', 'acceptedDemo', 'onboarded', 'noTargets', 'pauseLoadChanges', 'nickname', 'address',
+            'sex', 'heightCm', 'fatPercent', 'muscleKg', 'goal', 'days', 'activity', 'workoutTypes', 'gymDays', 'gymFocus', 'coach', 'updatedAt'])
+          && d.updatedAt == request.time
+          && d.age is int && d.age >= 18 && d.age <= 120
+          && d.acceptedDemo == true
+          && d.onboarded is bool
+          // בלי תשובה על בטיחות וכאב השאלון לא מסתיים
+          && (d.onboarded == false || (d.noTargets is bool && d.pauseLoadChanges is bool))
+          // SAF-02: "ללא יעדים" נשמר בלי הרכב גוף ובלי מטרה שקשורה למשקל
+          && (d.get('noTargets', false) == false || (!d.keys().hasAny(['sex', 'fatPercent', 'muscleKg']) && d.get('goal', 'habit') in ['strength', 'habit']))
+          && d.get('noTargets', false) is bool && d.get('pauseLoadChanges', false) is bool
+          && d.get('nickname', 'x') is string && d.get('nickname', 'x').size() <= 20
+          && d.get('address', 'f') in ['f', 'm'] && d.get('sex', 'f') in ['f', 'm']
+          && between(d.get('heightCm', 170), 120, 230)
+          && between(d.get('fatPercent', 30), 3, 70) && between(d.get('muscleKg', 20), 5, 150)
+          && d.get('goal', 'habit') in ['loss', 'keep', 'gain', 'strength', 'habit']
+          && d.get('days', []) is list && d.get('days', []).size() <= 7 && d.get('days', []).hasOnly([0, 1, 2, 3, 4, 5, 6])
+          && d.get('activity', 'low') in ['low', 'medium', 'high']
+          && d.get('workoutTypes', []) is list && d.get('workoutTypes', []).size() <= 4
+          && d.get('workoutTypes', []).hasOnly(['machines', 'home-pilates', 'yoga', 'gym'])
+          && d.get('gymDays', 1) in [1, 2, 3, 4, 5, 6, 7]
+          && d.get('gymFocus', 'both') in ['upper', 'lower', 'both']
+          && d.get('coach', 'nitzan') in ['nitzan', 'lia'];
+      }
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && docId == 'main' && validProfile(request.resource.data);
+      allow delete: if canErase(uid);
+    }
+
+    // הפרופיל כפי שיהיה אחרי השמירה, כי הפרופיל והיעד נשמרים יחד
+    function profileAfter(uid) {
+      return getAfter(/databases/$(database)/documents/users/$(uid)/profile/main).data;
+    }
+
+    // יעדים, כל אחד עם תאריך (ONB-06, AVA-04). אי אפשר לשנות יעד קודם, רק להוסיף חדש.
+    match /users/{uid}/goals/{goalId} {
+      function validGoal(g, p) {
+        return g.keys().hasOnly(['weightKg', 'fatPercent', 'muscleKg', 'createdAt'])
+          && g.createdAt == request.time
+          && p.noTargets == false
+          && between(g.weightKg, 30, 300)
+          // SAF-01, AVA-05: אותם גבולות כמו ב-app/avatar/body.js
+          && g.weightKg / ((p.heightCm / 100.0) * (p.heightCm / 100.0)) >= 18.5
+          && (!g.keys().hasAny(['fatPercent', 'muscleKg']) || p.sex == 'f')
+          && between(g.get('fatPercent', 30), 21, 70)
+          && between(g.get('muscleKg', 20), 5, 150)
+          && g.weightKg * g.get('fatPercent', 0) / 100.0 + g.get('muscleKg', 0) <= g.weightKg;
+      }
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && validGoal(request.resource.data, profileAfter(uid));
+      // מותר תמיד: אחרי מעבר ל"ללא יעדים" היעדים נמחקים
+      allow delete: if isOwner(uid);
+    }
+
+    match /users/{uid}/weights/{weightId} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['weightKg', 'createdAt'])
+        && request.resource.data.createdAt == request.time
+        && between(request.resource.data.weightKg, 30, 300)
+        && profileAfter(uid).noTargets == false;
+      allow delete: if canErase(uid);
+    }
+
+    // נתונים שרק הסוכן כותב היום. לבעלת הנתונים: קריאה, ומחיקה עם החשבון.
+    match /users/{uid}/trainingPlan/{docId} {
+      allow read: if isOwner(uid);
+      allow delete: if canErase(uid);
+    }
+    match /users/{uid}/workouts/{docId} {
+      allow read: if isOwner(uid);
+      allow delete: if canErase(uid);
+    }
+    match /users/{uid}/coachMemory/{docId} {
+      allow read: if isOwner(uid);
+      allow delete: if canErase(uid);
+    }
 
     // מסמך אחד לבדיקת החיבור של שלב 0. מותר בו רק שדה זמן שנקבע בשרת.
     match /users/{uid}/connectionTest/{docId} {
@@ -18,6 +111,7 @@ service cloud.firestore {
         && docId == 'latest'
         && request.resource.data.keys().hasOnly(['checkedAt'])
         && request.resource.data.checkedAt == request.time;
+      allow delete: if canErase(uid);
     }
 
     // הצעה של הסוכן (AGT-04). את התוכן כותב רק שרת ה-MCP.
@@ -31,14 +125,18 @@ service cloud.firestore {
         && (request.resource.data.status == 'rejected'
           // אחרי שהשבוע התחיל כבר אי אפשר לאשר.
           || (request.resource.data.status == 'approved' && request.time < resource.data.expiresAt));
+      // רק עם החשבון. מחיקה לא פותחת דרך לאשר, כי יצירה חסומה.
+      allow delete: if canErase(uid);
     }
 
-    // יומן הריצות והשאלות של הסוכן: קריאה בלבד.
+    // יומן הריצות והשאלות של הסוכן: קריאה, ומחיקה עם החשבון.
     match /users/{uid}/agentRuns/{runId} {
       allow read: if isOwner(uid);
+      allow delete: if canErase(uid);
     }
     match /users/{uid}/agentQuestions/{runId} {
       allow read: if isOwner(uid);
+      allow delete: if canErase(uid);
     }
 
     // כל השאר חסום. זו גם ברירת המחדל של Firestore, והיא כתובה כאן כדי שיהיה ברור.
