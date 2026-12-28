@@ -24,11 +24,13 @@ export async function start() {
   const browser = await chromium.launch();
   const url = `http://127.0.0.1:${server.address().port}/`;
   const problems = []; // שגיאות בדף. הבדיקה בסוף מוודאת שאין
+  const offline = new Set(); // הקשרים שנותקו בכוונה
   return {
     url, browser, problems,
+    async disconnect(page, off = true) { if (off) offline.add(page.context()); await page.context().setOffline(off); },
     // בלי webgl: כמו מכשיר בלי תלת-ממד. כך רוב הבדיקות מהירות, והשאלון נבדק גם בלי דמויות
-    async open({ width = 360, height = 740, scale = 1, path = "", webgl = false } = {}) {
-      const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, locale: "he-IL", timezoneId: "Asia/Jerusalem" });
+    async open({ width = 360, height = 740, scale = 1, path = "", webgl = false, worker = false } = {}) {
+      const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, locale: "he-IL", timezoneId: "Asia/Jerusalem", serviceWorkers: worker ? "allow" : "block" });
       // אותם קבצים ש-gstatic מגיש, מתוך חבילת firebase באותה גרסה
       await context.route("https://www.gstatic.com/firebasejs/**", async (route) => {
         const file = new URL(route.request().url()).pathname.split("/").pop();
@@ -38,7 +40,7 @@ export async function start() {
       const page = await context.newPage();
       page.setDefaultTimeout(8000);
       page.on("pageerror", (error) => problems.push(String(error)));
-      page.on("requestfailed", (r) => { if (r.url().startsWith(url)) problems.push(`${r.url()} ${r.failure().errorText}`); });
+      page.on("requestfailed", (r) => { if (r.url().startsWith(url)) if (!offline.has(context)) problems.push(`${r.url()} ${r.failure().errorText}`); });
       page.on("response", (r) => { if (r.url().startsWith(url) && r.status() >= 400) problems.push(`${r.status()} ${r.url()}`); });
       await page.goto(url + path);
       return page;
