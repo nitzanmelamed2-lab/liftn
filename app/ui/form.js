@@ -54,6 +54,23 @@ export function choices({ name, legend, hint, options, value, multiple, pills, h
     status, el("p", { class: "problem", id: `${name}-problem` }));
 }
 
+// מחוון של צעדים עם שמות. steps: השמות. הלחיצה על שם היא רק קיצור למגע ולעכבר, ולכן קורא מסך לא שומע אותה.
+export function stepField({ name, label, steps, value = 0 }) {
+  const input = el("input", { type: "range", id: name, name, min: "0", max: steps.length - 1, step: "1", value, "aria-describedby": `${name}-problem` });
+  const pick = (i) => { input.value = i; input.focus(); input.dispatchEvent(new Event("input", { bubbles: true })); };
+  return el("div", { class: "field slider", style: `--steps: ${steps.length}` },
+    el("div", { class: "flex flex-wrap justify-between gap-x-3" }, el("label", { class: "group-label", for: name }, label), el("span", { class: "now", "aria-hidden": "true" })),
+    input, el("div", { class: "ticks", "aria-hidden": "true" }, steps.map((text, i) => el("span", { onclick: () => pick(i) }, text))),
+    el("p", { class: "problem", id: `${name}-problem` }));
+}
+// text: מה נבחר, במילים. blocked: אילו צעדים לא זמינים עכשיו. chosen: הצעד המסומן, אם יש
+export function showStep(input, { text, blocked, chosen }) {
+  const box = input.closest(".slider");
+  input.setAttribute("aria-valuetext", text);
+  box.querySelector(".now").textContent = text;
+  box.querySelectorAll(".ticks > span").forEach((tick, i) => { tick.toggleAttribute("data-blocked", Boolean(blocked[i])); tick.toggleAttribute("data-chosen", i === chosen); });
+}
+
 // ריק: undefined. טקסט שאינו מספר: NaN, כדי שלא ייחשב כדילוג.
 export function readNumber(form, name) {
   const input = form.elements[name];

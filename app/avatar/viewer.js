@@ -23,8 +23,8 @@ export function describe(who, v) {
   const guess = (name) => v.guess?.includes(name), estimated = v.muscle == null || guess("muscle");
   const muscle = v.muscle ?? (v.fat === undefined ? undefined : estimateMuscle(v));
   const parts = [
-    v.height !== undefined && `גובה ${v.height} ס״מ`, v.weight !== undefined && `משקל ${v.weight} ק״ג`,
-    v.fat !== undefined && `אחוז שומן ${guess("fat") ? "משוער כ-" : ""}${v.fat}%`,
+    v.height !== undefined && `גובה ${v.height} ס״מ`, v.weight !== undefined && `משקל ${guess("weight") ? "כמו היום, " : ""}${v.weight} ק״ג`,
+    v.fat !== undefined && `אחוז שומן ${guess("fat") ? `משוער כ-${Math.round(v.fat)}` : v.fat}%`,
     muscle !== undefined && `מסת שריר ${estimated ? `משוערת כ-${Math.round(muscle)}` : muscle} ק״ג`,
   ].filter(Boolean);
   return el("p", {}, el("strong", {}, `${WHO[who]}: `), `${parts.join(", ")}.`);
@@ -86,7 +86,7 @@ async function build(files, look, canvas, onLost) {
   };
 }
 
-// מחזירה שלושה חלקים, שכל מסך ממקם אצלו: root (הדמויות), lookFields (מראה) ו-description (תיאור בטקסט).
+// מחזירה חלקים, שכל מסך ממקם אצלו: root (הדמויות), turning (כפתורי הסיבוב), lookFields (מראה) ו-description (תיאור בטקסט).
 // show({ today, goal, issue }): goal חסר = אין עדיין מטרה. issue = המטרה נחסמה, והדמות שלה נשארת כמו שהייתה (AVA-05).
 export function createViewer({ look: chosen = {} } = {}) {
   let look = { ...LOOK, ...chosen }, shown = {}, view = null, files, angle = 0, gone = false, started = false;
@@ -103,15 +103,15 @@ export function createViewer({ look: chosen = {} } = {}) {
   const loading = el("div", { class: "over" }, el("label", { for: progress.id }, "הדמויות נטענות…"), progress, percent);
   const failedText = el("p", {}), retry = el("button", { class: "btn btn-light", type: "button" }, "ניסיון נוסף");
   const failed = el("div", { class: "over", role: "alert", hidden: true }, failedText, retry);
-  const empty = el("p", { class: "half", hidden: true }, "המטרה תופיע כאן אחרי שמזינים משקל יעד.");
+  const empty = el("p", { class: "half", hidden: true }, "המטרה תופיע כאן אחרי שבוחרים משקל יעד או מראה.");
   const held = el("p", { class: "held", role: "status" });
   const stage = el("div", { class: "stage" }, canvas, empty, held, loading, failed);
   const turnTo = (label, to) => el("button", { class: "btn-text", type: "button", onclick: () => turn(to()) }, label);
   const root = el("section", { class: "figures", "aria-label": "הדמויות" },
     el("div", { class: "names" }, el("h2", {}, WHO.today), el("h2", {}, WHO.goal)), stage,
-    disclaimer("הדמות היא קירוב, ולא יכולה להציג כל מבנה גוף."),
-    el("div", { class: "turn", role: "group", "aria-label": "סיבוב הדמויות יחד" },
-      turnTo("ימינה", () => angle + Math.PI / 4), turnTo("מלפנים", () => 0), turnTo("שמאלה", () => angle - Math.PI / 4)));
+    disclaimer("הדמות היא קירוב, ולא יכולה להציג כל מבנה גוף."));
+  const turning = el("div", { class: "turn", role: "group", "aria-label": "סיבוב הדמויות יחד" },
+      turnTo("ימינה", () => angle + Math.PI / 4), turnTo("מלפנים", () => 0), turnTo("שמאלה", () => angle - Math.PI / 4));
 
   function turn(to) { angle = to; view?.turn(to); }
 
@@ -192,5 +192,5 @@ export function createViewer({ look: chosen = {} } = {}) {
   });
   watch.observe(stage);
 
-  return { root, lookFields, description, show };
+  return { root, turning, lookFields, description, show };
 }

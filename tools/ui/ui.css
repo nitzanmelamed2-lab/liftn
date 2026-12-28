@@ -121,6 +121,20 @@
   .choice:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: 3px; }
   .choice:has([aria-invalid="true"]) { outline: 2px solid var(--error); }
 
+  /* מחוון של צעדים עם שמות: כל שם נמצא בדיוק מתחת למקום שלו */
+  .slider { --thumb: 1.75rem; }
+  .slider .now { @apply text-action font-strong; }
+  .slider > input { @apply mx-auto h-11 cursor-pointer bg-transparent; appearance: none; touch-action: pan-y; width: calc(100% - 100% / var(--steps) + var(--thumb)); }
+  .slider > input::-webkit-slider-runnable-track { @apply h-2 rounded-button bg-outline; }
+  .slider > input::-moz-range-track { @apply h-2 rounded-button bg-outline; }
+  .slider > input::-webkit-slider-thumb { @apply size-7 rounded-button bg-action shadow-card; appearance: none; margin-top: -0.625rem; border: 3px solid var(--surface); }
+  .slider > input::-moz-range-thumb { @apply size-7 rounded-button bg-action shadow-card; box-sizing: border-box; border: 3px solid var(--surface); }
+  .slider > input:focus-visible { @apply rounded-button; outline-offset: 0; }
+  .slider > .ticks { @apply grid text-small text-muted text-center leading-tight; grid-template-columns: repeat(var(--steps), 1fr); }
+  .ticks > span { @apply px-1 pb-1 cursor-pointer; }
+  .ticks > [data-chosen] { @apply text-text font-strong; }
+  .ticks > [data-blocked]::after { content: "לא זמין"; @apply block text-tiny font-body text-muted; }
+
   /* ימי השבוע ומספרים: שטח הלחיצה הוא כל התא, 44 פיקסלים לפחות. הרווח בין העיגולים נמצא בתוך התא */
   .days { @apply grid; grid-template-columns: repeat(7, minmax(44px, 1fr)); margin-inline: min(0px, (100vw - 348px) / 2); }
   .day { @apply relative flex flex-col items-center gap-1 text-tiny text-muted text-center cursor-pointer; }
@@ -157,6 +171,11 @@
   .stage > .half { @apply absolute inset-y-0 left-0 w-1/2 flex items-center justify-center px-4 text-center text-small; }
   .stage > .held { @apply absolute bottom-2 left-1/4 -translate-x-1/2 px-3 py-0.5 rounded-button bg-surface text-small whitespace-nowrap; }
   .stage > .held:empty { display: none; }
+  /* הדמויות נשארות מול העיניים כשמזיזים מחוון, רק כשיש מספיק גובה */
+  @media (min-height: 32rem) {
+    .pinned { @apply sticky top-0 z-1 bg-bg pb-2; }
+    .pinned ~ :is(.field, details, div) :is(input, summary, button, select) { scroll-margin-top: calc(42dvh + 9rem); }
+  }
   .always { @apply px-4 pt-2 text-center text-small; }
   .always a { @apply inline-block py-1; }
   .turn { @apply grid grid-cols-3; }

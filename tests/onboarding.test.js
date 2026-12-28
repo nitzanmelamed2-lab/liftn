@@ -1,7 +1,9 @@
 // ההיגיון של השאלון (ONB-01 עד ONB-11), בלי מסך.
 import assert from "node:assert/strict";
+import { checkGoal } from "../app/avatar/body.js";
+import { MUSCLE_STEPS, TONE_STEPS, stepBody, suggestWeight } from "../app/onboarding/body-steps.js";
 import { test } from "node:test";
-import { allowedStep, canTargetFat, compositionProblem, estimates, forStorage, goalConflict, goalOptions, keepRange, stepsFor, targetProblem, toDraft, toRecords, avatarBodies } from "../app/onboarding/flow.js";
+import { allowedStep, canTargetFat, compositionProblem, estimates, forStorage, goalConflict, goalOptions, keepRange, stepsFor, targetProblem, toDraft, toRecords, avatarBodies, canUseSteps, stepIssue } from "../app/onboarding/flow.js";
 import { loginError, resetError, signupError } from "../app/account/errors.js";
 
 const DRAFT = {
@@ -125,4 +127,63 @@ test("משקל היעד לא סותר את מטרת המשקל (ONB-05, ONB-06)"
   // קודם הבריאות: יעד נמוך מדי נחסם כ-low-bmi
   assert.equal(targetProblem({ ...DRAFT, goals: ["gain"], targetWeightKg: 45 }), "low-bmi");
   assert.equal(targetProblem({ ...DRAFT, targetWeightKg: 70 }), "not-loss");
+});
+
+// ---- ONB-06: המחוונים ----
+const TODAY = { height: 165, weight: 72, fat: 33 };
+const STEPS_DRAFT = { ...DRAFT, sex: "f", heightCm: 165, weightKg: 72, fatPercent: 33, muscleKg: undefined, goals: [], targetWeightKg: 72, targetFatPercent: undefined, targetMuscleKg: undefined };
+
+test("כל צעד שריר מוסיף שריר ומוריד אחוז שומן, וכל צעד חיטוב מוריד אחוז שומן", () => {
+  const muscles = MUSCLE_STEPS.map((_, i) => stepBody(TODAY, 72, i, 0)), tones = TONE_STEPS.map((_, i) => stepBody(TODAY, 72, 0, i));
+  for (const row of [muscles, tones]) row.slice(1).forEach((body, i) => assert.ok(!body.problem && body.fat < row[i].fat - 2 && body.muscle > row[i].muscle + 1, JSON.stringify(row)));
+});
+
+test("צעד זמין אף פעם לא יוצא מהגבולות של AVA-05, ונשמר רק כשהוא זמין", () => {
+  let ok = 0, blocked = 0;
+  for (const heightCm of [150, 165, 180]) for (let kg = 45; kg <= 130; kg += 5) for (const change of [.75, .9, 1, 1.08]) for (const muscleStep of [0, 1, 2, 3]) for (const toneStep of [0, 1, 2]) {
+    if (!muscleStep && !toneStep) continue;
+    const d = { ...STEPS_DRAFT, heightCm, weightKg: kg, fatPercent: undefined, age: 30, targetWeightKg: Math.round(kg * change), muscleStep, toneStep };
+    const { goal } = toRecords(d), issue = targetProblem(d);
+    if (issue === "steps") { blocked++; assert.ok(goal.fatPercent === undefined && goal.muscleKg === undefined); continue; }
+    if (issue || goal.fatPercent === undefined) continue;          // משקל לא בריא, או שאין הערכת שומן
+    ok++; assert.equal(checkGoal({ height: heightCm, weight: goal.weightKg, fat: goal.fatPercent, muscle: goal.muscleKg }), null, JSON.stringify(goal));
+  }
+  assert.ok(ok > 200 && blocked > 200, `${ok} ${blocked}`);
+});
+
+test("הרבה יותר שריר עם ירידה גדולה לא אפשרי, ומשקל היעד המוצע כן, ומתאים למטרה", () => {
+  const d = { ...STEPS_DRAFT, weightKg: 100, fatPercent: 46, targetWeightKg: 80, goals: ["loss"], muscleStep: 3, toneStep: 0 };
+  const issue = stepIssue(d);
+  assert.equal(issue.problem, "loss");
+  assert.ok(issue.weight > 80 && issue.weight < 100, String(issue.weight));
+  assert.equal(targetProblem({ ...d, targetWeightKg: issue.weight }), null);
+  assert.equal(d.targetWeightKg, 80);
+  // כשאין משקל קרוב שמתאים, לא מציעים כלום
+  assert.equal(suggestWeight({ height: 165, weight: 55, fat: 23 }, 55, 3, 2), null);
+});
+
+test("המחוונים נשמרים כמספרים, חוזרים למחוונים, ומספרים שהוזנו נשארים מספרים", () => {
+  const { profile, goal } = toRecords({ ...STEPS_DRAFT, muscleStep: 2, toneStep: 1 });
+  assert.deepEqual(Object.keys(goal), ["weightKg", "fatPercent", "muscleKg"]);
+  const back = toDraft(profile, goal, 72);
+  assert.deepEqual([back.muscleStep, back.toneStep, back.targetFatPercent], [2, 1, undefined]);
+  assert.deepEqual(toRecords(back).goal, goal);
+  for (const own of [{ weightKg: 70, fatPercent: 28, muscleKg: 27 }, { weightKg: 70, fatPercent: 28 }]) {
+    const draft = toDraft(profile, own, 72);
+    assert.equal(draft.muscleStep, undefined); assert.deepEqual(toRecords(draft).goal, own);
+  }
+  // "כמו היום" בשני המחוונים: נשמר רק משקל
+  assert.deepEqual(toRecords({ ...STEPS_DRAFT, muscleStep: 0, toneStep: 0, targetFatPercent: 25 }).goal, { weightKg: 72 });
+});
+
+test("מין זכר ותשובת בטיחות חיובית: אין מחוונים, ומה שנשאר בטיוטה לא משפיע", () => {
+  const steps = { ...STEPS_DRAFT, muscleStep: 2, toneStep: 1 };
+  assert.ok(canUseSteps(steps) && !canUseSteps({ ...steps, sex: "m" }) && !canUseSteps({ ...steps, noTargets: true }));
+  assert.deepEqual(toRecords({ ...steps, sex: "m" }).goal, { weightKg: 72 });
+  assert.equal(toRecords({ ...steps, noTargets: true }).goal, null);
+});
+
+test("הדמות משתנה גם לפני שהוזן משקל יעד, לפי המשקל של היום", () => {
+  const { goal } = avatarBodies({ ...STEPS_DRAFT, targetWeightKg: undefined, muscleStep: 1, toneStep: 0 });
+  assert.deepEqual([goal.weight, goal.guess], [72, ["weight", "fat", "muscle"]]);
 });

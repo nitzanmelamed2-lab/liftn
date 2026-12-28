@@ -53,6 +53,7 @@ function update() {
   viewer.show({ today, goal, issue });
 }
 
+viewer.root.append(viewer.turning);
 $("figures").replaceChildren(viewer.root);
 $("look").append(viewer.lookFields);
 $("text").append(viewer.description);

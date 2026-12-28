@@ -1,5 +1,6 @@
 // ההיגיון של השאלון, בלי מסך ובלי רשת: אילו צעדים, מה תקין ומה נשמר (ONB-01 עד ONB-11).
-import { MIN_BMI, MIN_GOAL_FAT, bmi, checkGoal, checkToday, estimateMuscle } from "../avatar/body.js";
+import { MIN_BMI, bmi, checkGoal, checkToday, estimateMuscle } from "../avatar/body.js";
+import { MUSCLE_STEPS, TONE_STEPS, asToday, stepBody, suggestWeight } from "./body-steps.js";
 
 export const LIMITS = { age: [18, 120], heightCm: [120, 230], weightKg: [30, 300], fatPercent: [3, 70], muscleKg: [5, 150] };
 export const inRange = (name, x) => x >= LIMITS[name][0] && x <= LIMITS[name][1];
@@ -61,32 +62,63 @@ export const compositionProblem = ({ weightKg, fatPercent, muscleKg, heightCm, s
 
 // AVA-05. מינימום השומן נבדק לנשים בלבד [לאימות], ולכן יעד שומן ושריר זמין רק להן.
 export const canTargetFat = (draft) => draft.sex === "f";
-export function targetProblem(draft) {
-  const weight = draft.targetWeightKg;
+export function targetProblem(d) {
+  const draft = resolved(d), weight = draft.targetWeightKg;
   if (weight === undefined) return null;
-  return healthProblem(draft, weight) ?? goalConflict(draft);
+  return healthProblem(draft, weight) ?? goalConflict(draft) ?? (stepIssue(d) && "steps");
 }
 function healthProblem(draft, weight) {
   if (!canTargetFat(draft)) return bmi({ height: draft.heightCm, weight }) < MIN_BMI ? "low-bmi" : null;
   return checkGoal({ height: draft.heightCm, weight, fat: draft.targetFatPercent, muscle: draft.targetMuscleKg });
 }
 
+// ONB-06: בחירה לפי מראה. muscleStep ו-toneStep קיימים = המחוונים קובעים, ולא המספרים שהוזנו.
+const todayOf = (d) => ({ height: d.heightCm, weight: d.weightKg, fat: estimates(d).fat, muscle: d.muscleKg });
+export const canUseSteps = (d) => !d.noTargets && canTargetFat(d) && Boolean(d.heightCm && d.weightKg) && estimates(d).fat !== undefined;
+const bySteps = (d) => d.muscleStep !== undefined && canUseSteps(d);
+// בלי משקל יעד מחשבים לפי המשקל של היום, כדי שהדמות תשתנה מיד
+const bodyOf = (d, muscle = d.muscleStep, tone = d.toneStep) => stepBody(todayOf(d), d.targetWeightKg ?? d.weightKg, muscle, tone);
+// למה הצעדים לא זמינים, ומשקל יעד שבו כן. null = הכול בסדר
+export function stepIssue(d) {
+  const problem = bySteps(d) ? bodyOf(d).problem : null;
+  const fits = (targetWeightKg) => bmi({ height: d.heightCm, weight: targetWeightKg }) >= MIN_BMI && !goalConflict({ ...d, targetWeightKg });
+  return problem && { problem, weight: suggestWeight(todayOf(d), d.targetWeightKg ?? d.weightKg, d.muscleStep, d.toneStep, fits) };
+}
+// הטיוטה, כשהצעדים מתורגמים למספרים. שני המחוונים על "כמו היום": אין מספרים, וההערכה הרגילה חלה.
+export function resolved(d) {
+  if (!bySteps(d)) return d;
+  const body = d.muscleStep || d.toneStep ? bodyOf(d) : {};
+  // צעד לא זמין לא הופך למספרים, ולכן גם לא יכול להישמר
+  return { ...d, targetFatPercent: body.problem ? undefined : body.fat, targetMuscleKg: body.problem ? undefined : body.muscle };
+}
+// מספרים שמורים שהם בדיוק תוצאה של צעדים, חוזרים למחוונים. כל מספר אחר נשאר מספר.
+function toSteps(d) {
+  if (!canUseSteps(d) || d.targetFatPercent === undefined || d.targetMuscleKg === undefined || d.targetWeightKg === undefined) return d;
+  for (const muscleStep of MUSCLE_STEPS.keys()) for (const toneStep of TONE_STEPS.keys()) {
+    const body = bodyOf(d, muscleStep, toneStep);
+    if ((muscleStep || toneStep) && !body.problem && body.fat === d.targetFatPercent && body.muscle === d.targetMuscleKg) return { ...d, muscleStep, toneStep, targetFatPercent: undefined, targetMuscleKg: undefined };
+  }
+  return d;
+}
+
 // AVA-01: המספרים של שתי הדמויות. none: למה אין דמות. guess: ערכים שחושבו ולא הוזנו.
-// יעד בלי אחוז שומן: השינוי בשומן מוערך לפי השינוי במשקל, באותה נוסחה כמו למעלה [לאימות], ולא מתחת לגבול של AVA-05.
-export function avatarBodies(d) {
-  if (d.noTargets) return { none: "no-targets" };
-  const known = estimates(d), height = d.heightCm, weight = d.targetWeightKg;
+export function avatarBodies(draft) {
+  if (draft.noTargets) return { none: "no-targets" };
+  const d = resolved(draft), known = estimates(d), height = d.heightCm;
+  const early = d.targetWeightKg === undefined && bySteps(d) && Boolean(d.muscleStep || d.toneStep);
+  const weight = early ? d.weightKg : d.targetWeightKg;
   const guess = (fat, muscle) => [fat === undefined && "fat", muscle === undefined && "muscle"].filter(Boolean);
   const today = { height, weight: d.weightKg, fat: known.fat, muscle: d.muscleKg, guess: guess(d.fatPercent, d.muscleKg) };
   const none = d.sex === "m" ? "male" : d.sex !== "f" || !d.weightKg ? "details" : known.fat === undefined ? "fat" : undefined;
   if (weight === undefined) return { none, today };
-  const issue = targetProblem(d);
+  const issue = targetProblem(early ? { ...draft, goals: [], targetWeightKg: weight } : draft);
   if (none) return { none, today, issue, goal: { height, weight, ...(canTargetFat(d) && { fat: d.targetFatPercent, muscle: d.targetMuscleKg }) } };
-  const drift = 1.2 * (bmi({ height, weight }) - bmi({ height, weight: d.weightKg }));
-  const fat = d.targetFatPercent ?? Math.round(Math.min(60, Math.max(MIN_GOAL_FAT, known.fat + drift)));
-  // מסת שריר ידועה היום: אותו חלק מהמסה הרזה נשאר גם ביעד
-  const muscle = d.targetMuscleKg ?? (d.muscleKg && (d.muscleKg / estimateMuscle({ weight: d.weightKg, fat: known.fat })) * estimateMuscle({ weight, fat }));
-  return { today, issue, goal: { height, weight, fat, muscle, guess: guess(d.targetFatPercent, d.targetMuscleKg) } };
+  const usual = asToday(todayOf(d), weight, d.targetFatPercent);
+  const steps = bySteps(d);
+  return { today, issue, goal: {
+    height, weight, fat: d.targetFatPercent ?? usual.fat, muscle: d.targetMuscleKg ?? usual.muscle,
+    guess: [early && "weight", ...(steps ? ["fat", "muscle"] : guess(d.targetFatPercent, d.targetMuscleKg))].filter(Boolean),
+  } };
 }
 
 // שמירה: עד 3% לכל כיוון, מעוגל פנימה לעשירית [לאימות]
@@ -104,7 +136,8 @@ export function goalConflict({ goals = [], weightKg, targetWeightKg }) {
 const clean = (object) => Object.fromEntries(Object.entries(object).filter(([, x]) => x !== undefined && x !== "" && !(Array.isArray(x) && !x.length)));
 
 // מה נשמר. ב"ללא יעדים" לא נשמרים משקל, הרכב גוף או יעד, גם אם הוזנו לפני כן.
-export function toRecords(draft) {
+export function toRecords(answers) {
+  const draft = resolved(answers);
   const d = draft.noTargets
     ? { ...draft, weightKg: undefined, fatPercent: undefined, muscleKg: undefined, sex: undefined, goals: goalsWithoutTargets(draft.goals) }
     : draft;
@@ -121,7 +154,7 @@ export function toRecords(draft) {
 }
 
 // מפרופיל קיים לתשובות, כדי לעדכן
-export const toDraft = (profile, goal, weightKg) => ({
+export const toDraft = (profile, goal, weightKg) => toSteps({
   ...withGoals(profile), ageFromSignup: true, weightKg,
   targetWeightKg: goal?.weightKg, targetFatPercent: goal?.fatPercent, targetMuscleKg: goal?.muscleKg,
 });
