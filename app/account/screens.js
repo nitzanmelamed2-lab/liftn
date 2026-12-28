@@ -6,7 +6,7 @@ import { auth } from "../firebase.js";
 import { saveSignup } from "../data.js";
 import { el, icon, svg } from "../ui/dom.js";
 import { logo } from "../ui/logo.js";
-import { busy, field, numberField, readNumber, showProblems } from "../ui/form.js";
+import { busy, choice, field, numberField, readNumber, showProblems } from "../ui/form.js";
 import { inRange } from "../onboarding/flow.js";
 import { loginError, resetError, signupError } from "./errors.js";
 
@@ -38,20 +38,20 @@ export function welcome({ notice }) {
 }
 
 const accountPage = (title, ...content) => el("main", { class: "page" },
-  el("div", { class: "topbar" }, logo("small", 9), el("a", { class: "btn-round", href: "#/welcome", "aria-label": "חזרה" }, icon("arrow-right"))),
+  el("div", { class: "topbar" }, el("a", { class: "btn-round -ms-3", href: "#/welcome", "aria-label": "חזרה" }, icon("arrow-right")), logo("small", 8.75)),
   el("h1", { tabindex: "-1" }, title), ...content);
 
-const emailField = () => field({ name: "email", label: "אימייל", type: "email", ltr: true, autocomplete: "username", inputmode: "email", autocapitalize: "none", spellcheck: "false" });
-const passwordField = (autocomplete, hint) => field({ name: "password", label: "סיסמה", hint, type: "password", ltr: true, autocomplete });
+const emailField = () => field({ name: "email", icon: "envelope-simple", label: "אימייל", type: "email", ltr: true, autocomplete: "username", inputmode: "email", autocapitalize: "none", spellcheck: "false" });
+const passwordField = (autocomplete, hint) => field({ name: "password", icon: "lock-simple", label: "סיסמה", hint, type: "password", ltr: true, autocomplete });
 
 function accountForm(button, submit, ...fields) {
   const alert = el("p", { class: "alert", role: "alert" });
   const send = el("button", { class: "btn", type: "submit" }, button);
-  return el("form", { class: "stack", method: "post", novalidate: true, onsubmit: async (event) => {
+  return el("form", { class: "stack fill", method: "post", novalidate: true, onsubmit: async (event) => {
     event.preventDefault();
     alert.textContent = "";
     await busy(send, () => submit(event.target, (text) => { alert.textContent = text; }));
-  } }, ...fields, alert, send);
+  } }, ...fields, alert, el("div", { class: "actions" }, send));
 }
 
 export function login() {
@@ -74,8 +74,8 @@ export function tooYoung(...actions) {
 }
 
 export function signup({ show, beginDraft }) {
-  const read = el("label", { class: "choice" }, el("input", { type: "checkbox", name: "acceptedDemo" }), el("span", {}, "קראתי, ולא אזין פרטים אמיתיים"));
-  return accountPage("יצירת חשבון", accountForm("יצירת חשבון", async (form, fail) => {
+  const read = choice({ name: "acceptedDemo", key: "yes", multiple: true, lead: "shield-check", text: "קראתי, ולא אזין פרטים אמיתיים" });
+  return accountPage("יצירת חשבון", el("p", { class: "text-muted -mt-3" }, "כמה פרטים, ומתחילות."), accountForm("יצירת חשבון", async (form, fail) => {
     const age = readNumber(form, "age"), email = form.elements.email.value.trim(), password = form.elements.password.value;
     // הגיל נבדק ראשון. מתחת ל-18 לא נוצר חשבון, ושום פרט לא נשמר או נשלח.
     if (Number.isInteger(age) && age >= 0 && age < 18) return show(tooYoung(el("a", { class: "btn-text", href: "#/welcome" }, "חזרה למסך הראשי")));
@@ -93,10 +93,10 @@ export function signup({ show, beginDraft }) {
       await saveSignup(user.uid, age).catch(() => {});
     } catch (error) { undo(); fail(signupError(error)); }
   },
-  numberField({ name: "age", label: "גיל", inputmode: "numeric", step: "1" }),
+  numberField({ name: "age", icon: "cake", label: "גיל", inputmode: "numeric", step: "1" }),
   emailField(), passwordField("new-password", `לפחות ${MIN_PASSWORD} תווים. לא סיסמה שבשימוש במקום אחר.`),
   el("div", { class: "field" },
-    el("p", { class: "notice" }, el("strong", {}, "זו הדגמה לימודית. "), "לא להזין שם, אימייל, נתוני גוף או מידע רפואי אמיתיים. אפשר להמציא."),
+    el("p", { class: "notice" }, el("strong", {}, "זו הדגמה לימודית. "), "לא להזין פרטים אמיתיים. אפשר להמציא."),
     read, el("p", { class: "problem", id: "acceptedDemo-problem" }))),
   el("a", { class: "btn-text self-center", href: "#/login" }, "כבר יש לי חשבון"));
 }

@@ -1,8 +1,8 @@
 // רכיב הלוגו היחיד. להחלפה: מחליפים את הקבצים ב-ui/brand/, ואם היחס השתנה מעדכנים גם את ratio.
 // הצבע מגיע מצבע הטקסט סביב הלוגו (theme.css).
 const LOGOS = {
-  full: { file: "liftn-logo.svg", ratio: 850 / 420 },   // עם הלוטוס: מסך הכניסה
-  small: { file: "liftn-logo-small.svg", ratio: 850 / 345 }, // ראש המסכים
+  full: { file: "liftn-logo.svg", ratio: 950 / 470 },   // עם הלוטוס: מסך הכניסה
+  small: { file: "liftn-logo-small.svg", ratio: 950 / 384 }, // ראש המסכים
 };
 
 export function logo(kind, widthRem) {

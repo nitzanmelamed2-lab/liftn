@@ -8,8 +8,8 @@
   "scope": "/",
   "display": "standalone",
   "description": "אימונים, תזונה והתקדמות. הדגמה לימודית.",
-  "background_color": "#EAD8C6",
-  "theme_color": "#EAD8C6",
+  "background_color": "#DFC9C3",
+  "theme_color": "#DFC9C3",
   "icons": [
     {
       "src": "ui/brand/icon-192.png",

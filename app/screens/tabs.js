@@ -1,16 +1,16 @@
 // המסכים של הניווט התחתון (PRD 3.1). מסך שעוד לא נבנה אומר זאת, בלי נתונים לדוגמה.
-import { el, flowLines, icon } from "../ui/dom.js";
+import { el, icon } from "../ui/dom.js";
 import { logo } from "../ui/logo.js";
 import { busy } from "../ui/form.js";
 import { COACHES, coachPhoto } from "../coaches.js";
 
-const TABS = [["today", "house", "היום"], ["workouts", "barbell", "אימונים"], ["nutrition", "bowl-food", "תזונה"], ["progress", "chart-line-up", "התקדמות"], ["coaches", "chats-circle", "המאמנות"]];
+const TABS = [["today", "house", "היום"], ["workouts", "barbell", "אימונים"], ["nutrition", "bowl-food", "תזונה"], ["progress", "chart-line-up", "התקדמות"], ["coaches", "chats", "המאמנות"]];
 const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 
 export const nav = (current) => el("nav", { class: "nav", "aria-label": "ניווט ראשי" },
-  TABS.map(([path, name, text]) => el("a", { href: `#/${path}`, "aria-current": path === current && "page" }, icon(name), el("span", {}, text))));
+  TABS.map(([path, name, text]) => el("a", { href: `#/${path}`, "aria-current": path === current && "page" }, el("span", { class: "tab" }, icon(name)), el("span", {}, text))));
 
-const topbar = () => el("div", { class: "topbar" }, logo("small", 9.5), el("a", { class: "btn-round", href: "#/settings", "aria-label": "הגדרות" }, icon("gear-six")));
+const topbar = () => el("div", { class: "topbar" }, logo("small", 8.75), el("a", { class: "btn-round", href: "#/settings", "aria-label": "הגדרות" }, icon("gear")));
 const page = (title, ...content) => el("main", { class: "page with-nav" }, topbar(), el("h1", { tabindex: "-1" }, title), ...content);
 
 function greeting() {
@@ -22,12 +22,12 @@ export function today({ profile }) {
   const days = [...(profile.days ?? [])].sort().map((day) => DAYS[day]), coach = COACHES[profile.coach];
   return page(profile.nickname ? el("span", {}, `${greeting()}, `, el("bdi", {}, profile.nickname)) : greeting(),
     el("div", { class: "stack wide-2" },
-      el("section", { class: "hero", "aria-labelledby": "next" }, flowLines(), el("div", {},
+      el("section", { class: "hero", "aria-labelledby": "next" }, el("div", {},
         el("p", {}, "ימי האימון שלך"),
-        el("h2", { id: "next", class: "!text-title" }, days.length ? days.join(", ") : "עוד לא נבחרו"),
+        el("h2", { id: "next" }, days.length ? days.join(", ") : "עוד לא נבחרו"),
         el("p", { class: "mb-2" }, "התוכנית השבועית עוד לא נבנתה."),
         el("a", { class: "btn btn-light", href: "#/start/schedule" }, days.length ? "עדכון הימים" : "בחירת ימים"))),
-      el("a", { class: "flex items-center gap-4 rounded-card shadow-card bg-soft p-5 no-underline !text-text", href: "#/coaches" },
+      el("a", { class: "flex items-center gap-4 box p-4 no-underline !text-text", href: "#/coaches" },
         coach && el("img", { src: coachPhoto(profile.coach), alt: "", class: "size-16 rounded-button object-cover object-[50%_12%] shrink-0" }),
         el("span", { class: "grow" }, el("strong", { class: "block text-lead" }, coach ? `${coach.name} מאמנת אותך` : "עוד לא נבחרה מאמנת"),
           el("span", { class: "font-body text-muted" }, coach ? "אפשר להחליף בכל רגע" : "לבחירה בין ניצן לליה")), icon("caret-left", 22))));
@@ -51,7 +51,7 @@ export function coaches({ profile, chooseCoach }) {
             try { await busy(event.currentTarget, () => chooseCoach(key)); } catch { alert.textContent = "הבחירה לא נשמרה. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב."; }
           } }, `לבחור ב${name}`)));
   };
-  return page("המאמנות שלך", el("p", { class: "text-muted -mt-3" }, "אפשר להחליף בכל רגע. השיחה איתן עוד לא נבנתה."), alert,
+  return page("המאמנות שלך", alert,
     el("div", { class: "stack wide-2" }, Object.entries(COACHES).map(card)),
-    el("p", { class: "hint" }, "התמונות נוצרו ב-AI."));
+    el("p", { class: "hint" }, "אפשר להחליף בכל רגע. השיחה איתן עוד לא נבנתה. התמונות נוצרו ב-AI."));
 }

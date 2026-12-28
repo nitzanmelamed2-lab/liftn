@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
+import sharp from "sharp";
 
 const read = (path) => readFileSync(path, "utf8");
 const tokens = Object.fromEntries([...read("app/theme.css").matchAll(/--([\w-]+):\s*(#[0-9A-Fa-f]{6});/g)].map((m) => [m[1], m[2]]));
@@ -22,19 +23,27 @@ test("צבעים וגופנים מוגדרים רק ב-theme.css", () => {
 
 test("ניגודיות של טקסט: 4.5 לפחות", () => {
   const pairs = [
-    ...["bg", "surface", "soft", "calm"].flatMap((under) => [["text", under], ["text-muted", under]]),
-    ...["bg", "surface", "soft"].map((under) => ["action", under]), // לא על calm: שם 4.16
-    ["on-action", "action"], ["on-action", "action-hover"], ["on-dark", "deep"], ["error", "surface"], ["error", "bg"],
+    ...["bg", "surface", "soft", "calm", "box-from", "box-to"].flatMap((under) => [["text", under], ["text-muted", under]]),
+    ...["bg", "surface", "soft", "box-from", "box-to"].map((under) => ["action", under]), // לא על calm: שם 4.16
+    ["on-action", "fill-from"], ["on-action", "fill-to"], ["on-dark", "deep"], ["deep", "surface"], ["error", "surface"], ["error", "bg"],
   ];
   for (const [text, under] of pairs) assert.ok(between(text, under) >= 4.5, `${text} על ${under}: ${between(text, under).toFixed(2)}`);
 });
 
 test("ניגודיות של מסגרות וסימנים: 3 לפחות", () => {
-  for (const [mark, under] of [["outline", "bg"], ["outline", "surface"], ["action", "bg"], ["accent", "surface"], ["text", "bg"]]) {
+  for (const [mark, under] of [["outline", "bg"], ["outline", "surface"], ["action", "bg"], ["outline", "box-to"], ["accent", "surface"], ["text", "bg"], ["error", "bg"], ["action", "badge"], ["on-action", "fill-badge"], ["fill-from", "box-to"]]) {
     assert.ok(between(mark, under) >= 3, `${mark} על ${under}: ${between(mark, under).toFixed(2)}`);
   }
 });
 
 test("הקבצים שנוצרים מהעיצוב מעודכנים", () => {
   execFileSync(process.execPath, ["tools/ui/build.mjs", "--check"], { stdio: "pipe" });
+});
+
+test("אייקון maskable: שום דבר לא נחתך", async () => {
+  // Android מבטיח עיגול שרדיוסו 40% מהרוחב. הסימן בהיר, והרקע תמיד כהה ממנו
+  const { data, info } = await sharp("app/ui/brand/icon-maskable-512.png").removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  let far = 0;
+  for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) if (data[(y * info.width + x) * 3] > 175) far = Math.max(far, Math.hypot(x - 255.5, y - 255.5));
+  assert.ok(far > 100 && far <= 0.4 * info.width, `המרחק הגדול ביותר מהמרכז: ${far.toFixed(0)}`);
 });

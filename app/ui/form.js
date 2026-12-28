@@ -1,25 +1,39 @@
 // שדות טופס עם תווית, הסבר ושגיאה שמחוברים לשדה גם בקורא מסך.
-import { el } from "./dom.js";
+import { badge, el, icon as drawIcon } from "./dom.js";
 
-export function field({ name, label, hint, value, ltr, ...props }) {
+export function field({ name, label, hint, value, ltr, icon, type, ...props }) {
   const problem = el("p", { class: "problem", id: `${name}-problem` });
   const described = [hint && `${name}-hint`, `${name}-problem`].filter(Boolean).join(" ");
-  const input = el("input", { class: "input", id: name, name, "aria-describedby": described, dir: ltr && "ltr", ...props });
+  const input = el("input", { class: type === "password" ? "input text-right" : "input", id: name, name, "aria-describedby": described, dir: ltr && "ltr", type, ...props });
   if (value !== undefined && value !== null) input.value = value;
   return el("div", { class: "field" },
-    el("label", { for: name }, label), hint && el("p", { class: "hint", id: `${name}-hint` }, hint), input, problem);
+    el("label", { for: name }, label), hint && el("p", { class: "hint", id: `${name}-hint` }, hint),
+    // לחיצה בכל מקום בתיבה נכנסת לשדה. באימייל האייקון בצד שמאל, כמו הטקסט
+    el("div", { class: "field-box", dir: ltr && type !== "password" && "ltr", onclick: () => input.focus() }, badge(icon), input), problem);
 }
 
 export const numberField = (props) => field({ type: "number", inputmode: "decimal", step: "any", autocomplete: "off", ...props });
 
-// options: [[ערך, טקסט]]. value: ערך אחד, או מערך בבחירה מרובה. שום דבר לא מסומן מראש.
-export function choices({ name, legend, hint, options, value, multiple, className = "choices", hideLegend }) {
+const choiceInput = ({ name, key, chosen, multiple }) => el("input", { type: multiple ? "checkbox" : "radio", name, value: key, checked: chosen });
+
+// תיבת בחירה. lead: אייקון בעיגול או תמונה. סימן ה-✓ מופיע כשנבחרה.
+export const choice = ({ lead, text, ...input }) => el("label", { class: "choice" },
+  choiceInput(input), typeof lead === "string" ? badge(lead) : lead, el("span", { class: "text" }, text), el("span", { class: "mark" }, drawIcon("check", 26)));
+
+// עיגול מוארך: אות או מספר, ומתחתיו שם. קורא מסך שומע את השם המלא.
+const pill = ({ letter, text, ...input }) => el("label", { class: "day" },
+  choiceInput(input), el("span", { class: "pill", "aria-hidden": text ? "true" : undefined }, letter), text && el("span", {}, text));
+
+// options: [[ערך, טקסט, אייקון]]. pills: [[ערך, אות, שם]]. value: ערך אחד, או מערך בבחירה מרובה. שום דבר לא מסומן מראש.
+export function choices({ name, legend, hint, options, value, multiple, pills, hideLegend }) {
   const chosen = [value].flat().map(String);
   return el("fieldset", { class: "field", "aria-describedby": `${hint ? `${name}-hint ` : ""}${name}-problem` },
     el("legend", { class: hideLegend ? "sr-only" : "group-label mb-2" }, legend),
     hint && el("p", { class: "hint mb-1", id: `${name}-hint` }, hint),
-    el("div", { class: className }, options.map(([key, text]) => el("label", { class: "choice" },
-      el("input", { type: multiple ? "checkbox" : "radio", name, value: key, checked: chosen.includes(String(key)) }), el("span", {}, text)))),
+    el("div", { class: pills ? "days" : "choices" }, options.map(([key, second, third]) => {
+      const input = { name, key, multiple, chosen: chosen.includes(String(key)) };
+      return pills ? pill({ letter: second, text: third, ...input }) : choice({ text: second, lead: third, ...input });
+    })),
     el("p", { class: "problem", id: `${name}-problem` }));
 }
 

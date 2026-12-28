@@ -24,7 +24,5 @@ export function svg(tag, props = {}, ...children) {
 export const icon = (name, size = 28) =>
   svg("svg", { viewBox: "0 0 256 256", width: size, height: size, fill: "currentColor", "aria-hidden": "true" }, svg("path", { d: ICONS[name] }));
 
-// הקו הזורם של הכרטיס הראשי, כמו בלוגו
-export const flowLines = () => svg("svg", { viewBox: "0 0 505 300", preserveAspectRatio: "none", fill: "none", stroke: "var(--soft)", "aria-hidden": "true" },
-  svg("path", { opacity: ".7", "stroke-width": "2", d: "M0 262C70 275 116 215 116 160S44 80 44 130 130 268 240 268 420 262 505 225" }),
-  svg("path", { opacity: ".4", "stroke-width": "2", d: "M0 280C90 285 146 215 146 150S36 45 36 130 120 288 240 290 420 284 505 250" }));
+// אייקון בתוך עיגול, בראש כל תיבה
+export const badge = (name) => el("span", { class: "badge" }, icon(name, 26));

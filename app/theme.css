@@ -1,31 +1,35 @@
 /* המקום היחיד לצבעים, גופנים, ריווח ופינות. שינוי כאן מופיע בכל האתר.
    אחרי שינוי צבע: npm run build:ui (אייקונים ו-manifest) ואז npm run test:app (ניגודיות). */
-@font-face { font-family: "Plex Hebrew"; font-weight: 300; font-display: swap; src: url("ui/fonts/ibm-plex-sans-hebrew-hebrew-300-normal.woff2") format("woff2"); unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
-@font-face { font-family: "Plex Hebrew"; font-weight: 400; font-display: swap; src: url("ui/fonts/ibm-plex-sans-hebrew-hebrew-400-normal.woff2") format("woff2"); unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
-@font-face { font-family: "Plex Hebrew"; font-weight: 500; font-display: swap; src: url("ui/fonts/ibm-plex-sans-hebrew-hebrew-500-normal.woff2") format("woff2"); unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
-@font-face { font-family: "Plex Hebrew"; font-weight: 300; font-display: swap; src: url("ui/fonts/ibm-plex-sans-hebrew-latin-300-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+2212; }
-@font-face { font-family: "Plex Hebrew"; font-weight: 400; font-display: swap; src: url("ui/fonts/ibm-plex-sans-hebrew-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+2212; }
-@font-face { font-family: "Plex Hebrew"; font-weight: 500; font-display: swap; src: url("ui/fonts/ibm-plex-sans-hebrew-latin-500-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+2212; }
+@font-face { font-family: "Fredoka"; font-weight: 400; font-display: swap; src: url("ui/fonts/fredoka-hebrew-400-normal.woff2") format("woff2"); unicode-range: U+0307-0308, U+05B0-05BC, U+05BE-05BF, U+05C1-05C2, U+05C7, U+05D0-05EA, U+05F3-05F4, U+20AA, U+FB2A-FB4B; }
+@font-face { font-family: "Fredoka"; font-weight: 500; font-display: swap; src: url("ui/fonts/fredoka-hebrew-500-normal.woff2") format("woff2"); unicode-range: U+0307-0308, U+05B0-05BC, U+05BE-05BF, U+05C1-05C2, U+05C7, U+05D0-05EA, U+05F3-05F4, U+20AA, U+FB2A-FB4B; }
+@font-face { font-family: "Fredoka"; font-weight: 400; font-display: swap; src: url("ui/fonts/fredoka-latin-400-normal.woff2") format("woff2"); unicode-range: U+0020-00FF, U+0131, U+0152-0153, U+2013-2014, U+2018-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122, U+2212; }
+@font-face { font-family: "Fredoka"; font-weight: 500; font-display: swap; src: url("ui/fonts/fredoka-latin-500-normal.woff2") format("woff2"); unicode-range: U+0020-00FF, U+0131, U+0152-0153, U+2013-2014, U+2018-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122, U+2212; }
 
 :root {
   /* משטחים */
-  --bg: #EAD8C6;
-  --surface: #FFFCF9;
-  --soft: #EFCFCB;
+  --bg: #DFC9C3;
+  --surface: #FFF8F4;
+  --soft: #EBC4C5;
   --calm: #D3BADF;
   --deep: #4A2636;
+  /* תיבות: שדות, בחירות וכרטיסים. מעבר צבע, צל, ועיגול לאייקון */
+  --box-from: #FFF8F4;
+  --box-to: #F6DFDA;
+  --badge: #E9C3C4;
   /* טקסט */
   --text: #371E27;
   --text-muted: #644750;
-  --on-dark: #FFFCF9;
+  --on-dark: #FFF8F4;
   /* פעולות */
   --action: #7A4467;
-  --action-hover: #653655;
-  --on-action: #FFFCF9;
+  /* כפתור ראשי ותיבה נבחרת */
+  --fill-from: #8A5077;
+  --fill-to: #5B2F4B;
+  --fill-badge: #7B5470;
+  --on-action: #FFF8F4;
   /* סימון */
   --accent: #A9764F;
   --outline: #8B6573;
-  --hairline: #E2CDBD;
   --error: #8E1F2F;
   /* כרטיס ראשי. טקסט רק על החלק הכהה: בפינה הבהירה הניגודיות נמוכה מ-4.5 */
   --hero-from: #A06A95;
@@ -33,10 +37,11 @@
   --hero-to: #4A2636;
 
   /* גופן */
-  --font: "Plex Hebrew", system-ui, sans-serif;
-  --weight-title: 300;
+  --font: "Fredoka", system-ui, sans-serif;
+  --weight-title: 400;
   --weight-body: 400;
   --weight-strong: 500;
+  --size-tiny: 0.75rem;
   --size-small: 0.875rem;
   --size-body: 1rem;
   --size-lead: 1.125rem;
@@ -48,7 +53,8 @@
 
   /* פינות וצל */
   --round-card: 1.75rem;
-  --round-field: 1.125rem;
+  --round-field: 24px;
   --round-button: 999px;
-  --shadow-card: 0 0.5rem 1.5rem rgb(55 30 39 / 0.1);
+  --shadow-card: 0 0.375rem 1rem rgb(122 68 103 / 0.16);
+  --shadow-nav: 0 -0.25rem 1.25rem rgb(122 68 103 / 0.14);
 }

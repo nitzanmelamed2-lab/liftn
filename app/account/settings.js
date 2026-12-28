@@ -70,6 +70,6 @@ export function deleteAccount({ user, setNotice }) {
     } },
     // מנהל הסיסמאות צריך לדעת לאיזה חשבון שייכת הסיסמה
     el("input", { type: "email", name: "email", autocomplete: "username", value: user.email, readonly: true, hidden: true }),
-    field({ name: "password", label: "הסיסמה שלך, לאישור", type: "password", ltr: true, autocomplete: "current-password" }), alert, status, send),
+    field({ name: "password", icon: "lock-simple", label: "הסיסמה שלך, לאישור", type: "password", ltr: true, autocomplete: "current-password" }), alert, status, send),
     el("a", { class: "btn-text self-start", href: "#/settings" }, "ביטול"), dialog);
 }

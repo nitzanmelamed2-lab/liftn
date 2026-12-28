@@ -16,14 +16,15 @@
   --color-muted: var(--text-muted);
   --color-on-dark: var(--on-dark);
   --color-action: var(--action);
-  --color-action-hover: var(--action-hover);
+  --color-badge: var(--badge);
+  --color-fill-badge: var(--fill-badge);
   --color-on-action: var(--on-action);
   --color-accent: var(--accent);
   --color-outline: var(--outline);
-  --color-hairline: var(--hairline);
   --color-error: var(--error);
   --font-sans: var(--font);
   --text-*: initial;
+  --text-tiny: var(--size-tiny);
   --text-small: var(--size-small);
   --text-body: var(--size-body);
   --text-lead: var(--size-lead);
@@ -40,6 +41,12 @@
   --radius-button: var(--round-button);
   --shadow-*: initial;
   --shadow-card: var(--shadow-card);
+  --shadow-nav: var(--shadow-nav);
+}
+
+@utility box {
+  @apply rounded-field shadow-card;
+  background: linear-gradient(100deg, var(--box-from), var(--box-to));
 }
 
 @layer base {
@@ -57,23 +64,23 @@
 
 @layer components {
   /* מבנה */
-  .page { @apply mx-auto w-full max-w-[34rem] px-5 pt-5 pb-10 flex flex-col gap-5; }
+  .page { @apply mx-auto w-full max-w-[34rem] min-h-dvh px-5 pt-5 pb-8 flex flex-col gap-5; }
   .with-nav { @apply pb-32; }
   .topbar { @apply flex items-center justify-between gap-4; }
-  .card { @apply bg-surface rounded-card shadow-card p-5; }
+  .card { @apply box p-5; }
+  .badge { @apply inline-flex items-center justify-center size-11 shrink-0 rounded-button bg-badge text-action; }
   .stack { @apply flex flex-col gap-4; }
 
   /* לוגו: הצורה מהקובץ, הצבע מ-theme.css */
   .logo { display: block; background: currentColor; -webkit-mask: var(--logo) center / contain no-repeat; mask: var(--logo) center / contain no-repeat; forced-color-adjust: none; }
 
   /* כפתורים */
-  .btn { @apply inline-flex items-center justify-center gap-2 min-h-13 px-7 py-2 rounded-button bg-action text-on-action font-strong text-lead no-underline text-center cursor-pointer; }
-  .btn:hover { @apply bg-action-hover; }
+  .btn { @apply inline-flex items-center justify-center gap-2 min-h-13 px-7 py-2 rounded-button text-on-action shadow-card font-strong text-lead no-underline text-center cursor-pointer; background: linear-gradient(100deg, var(--fill-from), var(--fill-to)); }
+  .btn:hover { background: var(--fill-to); }
   .btn:disabled { opacity: 0.6; cursor: wait; }
-  .btn-light { @apply bg-surface text-action; }
-  .btn-light:hover { @apply bg-soft text-text; }
-  .btn-outline { @apply bg-transparent text-action border border-action; }
-  .btn-outline:hover { @apply bg-surface text-action; }
+  .btn-light, .btn-outline { @apply text-deep; background: var(--surface); }
+  .btn-light:hover, .btn-outline:hover { background: var(--soft); }
+  .btn-outline { @apply border border-action; }
   .btn-text { @apply inline-flex items-center justify-center gap-2 min-h-12 px-3 text-action font-strong no-underline cursor-pointer; }
   .btn-text:hover { @apply underline; }
   .btn-round { @apply inline-flex items-center justify-center size-12 rounded-button text-text cursor-pointer no-underline; }
@@ -81,21 +88,50 @@
 
   /* טפסים */
   .field { @apply flex flex-col gap-1.5; }
-  .field > label, .group-label { @apply font-strong; }
-  .input { @apply w-full min-h-13 px-4 rounded-field bg-surface border border-outline text-text text-body; }
-  .input[aria-invalid="true"] { @apply border-2 border-error; }
+  .field > label:not(.choice), .group-label { @apply font-strong; }
+  /* בלי קו מתאר במצב רגיל. האייקון והתווית מסמנים שזה שדה */
+  .field-box { @apply box flex items-center gap-3 min-h-15.5 px-2.5; }
+  .field-box:focus-within { outline: 3px solid var(--action); outline-offset: 0; }
+  .field-box:has([aria-invalid="true"]) { outline: 2px solid var(--error); outline-offset: 0; }
+  .field-box:has([aria-invalid="true"]):focus-within { outline-width: 4px; }
+  .input { @apply grow min-w-0 min-h-15.5 bg-transparent text-text text-lead outline-none; appearance: textfield; }
+  .input::-webkit-inner-spin-button { appearance: none; }
   .hint { @apply text-small text-muted; }
   .problem { @apply text-small text-error font-strong; }
   .problem:empty, .alert:empty, .notice:empty { display: none; }
-  .alert { @apply rounded-field border border-error bg-surface text-error px-4 py-3; }
+  .alert { @apply rounded-field border-2 border-error bg-surface text-error px-4 py-3; }
   .notice { @apply rounded-field bg-soft text-text px-4 py-3; }
   .choices { @apply flex flex-col gap-2.5; }
-  .choice { @apply flex items-center gap-3 min-h-13 px-4 py-2.5 rounded-field bg-surface border border-outline cursor-pointer; }
-  .choice:has(:checked) { @apply border-2 border-action font-strong; }
+  /* הקלט האמיתי שקוף ומכסה את כל התיבה. כך מקלדת, קורא מסך ולחיצה עובדים כרגיל */
+  .choice { @apply box relative flex items-center gap-3 min-h-15.5 px-2.5 py-2 cursor-pointer; }
+  .choice > input, .day > input { @apply absolute inset-0 size-full cursor-pointer; opacity: 0; }
+  .choice > .text { @apply grow; }
+  .choice > .mark { @apply inline-flex items-center justify-center size-7 me-1 shrink-0; }
+  .choice > .mark > svg { visibility: hidden; }
+  .choice:has([type="checkbox"]:not(:checked)) > .mark { @apply border-2 border-outline rounded-[0.6rem]; }
+  .choice:has(:checked) { @apply text-on-action font-strong; background: linear-gradient(100deg, var(--fill-from), var(--fill-to)); }
+  .choice:has(:checked) > .badge { @apply bg-fill-badge text-on-action; }
+  .choice:has(:checked) > .mark > svg { visibility: visible; }
   .choice:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: 3px; }
-  .choice input { @apply size-5 shrink-0; accent-color: var(--action); outline: none; }
-  .days { @apply grid grid-cols-4 gap-2; }
-  .days .choice { @apply flex-col justify-center gap-1 px-1 text-center; }
+  .choice:has([aria-invalid="true"]) { outline: 2px solid var(--error); }
+
+  /* ימי השבוע ומספרים: שטח הלחיצה הוא כל התא, 44 פיקסלים לפחות. הרווח בין העיגולים נמצא בתוך התא */
+  .days { @apply grid; grid-template-columns: repeat(7, minmax(44px, 1fr)); margin-inline: min(0px, (100vw - 348px) / 2); }
+  .day { @apply relative flex flex-col items-center gap-1 text-tiny text-muted text-center cursor-pointer; }
+  .pill { @apply box flex items-center justify-center h-13.5 rounded-button text-lead font-strong text-text; width: calc(100% - 4px); max-width: 2.75rem; background: linear-gradient(170deg, var(--box-from), var(--box-to)); }
+  .day:has(:checked) { @apply text-text font-strong; }
+  .day:has(:checked) > .pill { @apply text-on-action; background: linear-gradient(170deg, var(--fill-from), var(--fill-to)); }
+  .day:has(:focus-visible) > .pill { outline: 3px solid var(--text); outline-offset: 1px; }
+
+  /* הכפתורים בתחתית המסך, כמו בצילום. במסך גבוה ורחב הם נשארים ליד התוכן */
+  .fill { @apply grow; }
+  .actions { @apply mt-auto pt-4 flex flex-col gap-1; }
+
+  /* ניגודיות גבוהה במערכת ההפעלה מוחקת רקעים. שם יש מסגרת */
+  @media (forced-colors: active) {
+    .box, .btn, .badge { border: 1px solid; }
+    .choice:has(:checked), .day:has(:checked) > .pill { border: 4px solid Highlight; }
+  }
 
   .credits dt { @apply font-strong mt-4; }
   .credits a { @apply wrap-anywhere; }
@@ -106,14 +142,14 @@
 
   /* כרטיס ראשי */
   .hero { @apply relative overflow-hidden rounded-card shadow-card p-6 text-on-dark; background: linear-gradient(135deg, var(--hero-from), var(--hero-mid) 45%, var(--hero-to)); }
-  .hero > svg { @apply absolute inset-0 size-full pointer-events-none; }
-  .hero > div { @apply relative ms-0 me-auto max-w-[78%] flex flex-col items-start gap-2; }
+  .hero > div { @apply relative ms-0 me-auto max-w-[90%] flex flex-col items-start gap-2; }
 
   /* ניווט: למטה בטלפון, בצד במחשב */
-  .nav { @apply fixed bottom-0 inset-x-0 z-10 bg-surface shadow-card grid grid-cols-5 px-1 pt-1.5; padding-bottom: calc(0.5rem + env(safe-area-inset-bottom)); }
-  .nav a { @apply flex flex-col items-center justify-center gap-1 min-h-14 text-small text-muted font-body no-underline rounded-field; }
+  .nav { @apply fixed bottom-0 inset-x-0 z-10 bg-surface shadow-nav rounded-t-[2rem] grid grid-cols-5 px-1 pt-3; padding-bottom: calc(0.5rem + env(safe-area-inset-bottom)); }
+  .nav a { @apply flex flex-col items-center justify-center gap-1 min-h-14 text-tiny min-[380px]:text-small text-muted font-body no-underline rounded-field; }
   .nav a[aria-current] { @apply text-action font-strong; }
-  .nav a[aria-current]::after { content: ""; @apply block h-0.5 w-5 rounded-button bg-action; }
+  .nav a > .tab { @apply inline-flex items-center justify-center w-13 h-8 rounded-button; }
+  .nav a[aria-current] > .tab { @apply bg-soft; }
 
   /* תמונות המאמנות. נוצרו ב-AI */
   .duo { @apply relative overflow-hidden h-[46dvh] min-h-64; }
@@ -128,12 +164,13 @@
   @media (min-width: 60rem) {
     .with-nav { @apply pb-10 pt-8 max-w-[62rem] px-10; }
     .shell:has(.nav) { padding-inline-start: 14rem; }
-    .nav { @apply inset-y-0 start-0 end-auto w-56 flex flex-col gap-1 px-4 pt-28; }
+    .actions { @apply mt-0; }
+    .nav { @apply rounded-none rounded-e-[2rem] inset-y-0 start-0 end-auto w-56 flex flex-col gap-1 px-4 pt-28; }
     .nav a { @apply flex-row justify-start gap-3 px-4 min-h-12 text-body; }
-    .nav a[aria-current]::after { @apply h-6 w-0.5 ms-auto; }
     .wide-2 { @apply grid grid-cols-2 gap-5 items-stretch; }
     .duo { @apply h-dvh; }
     .duo::after { @apply h-1/4; }
     .welcome { @apply grid grid-cols-[1.1fr_1fr] items-center; }
+    .welcome > .page { @apply justify-center; }
   }
 }
