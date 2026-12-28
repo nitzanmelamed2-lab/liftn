@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { MeshoptDecoder } from "../app/vendor/three.js";
 import { stepBody } from "../app/onboarding/body-steps.js";
-import { MIN_BMI, MIN_GOAL_FAT, MUSCLE_PART, bmi, minWeight, bmiAt, checkGoal, checkToday, contradicts, estimateMuscle, maxLean, shapeFor } from "../app/avatar/body.js";
+import { MIN_BMI, MIN_GOAL_FAT, MUSCLE_PART, bmi, minWeight, bmiAt, checkGoal, checkToday, contradicts, estimateMuscle, maxLean, minFat, shapeFor } from "../app/avatar/body.js";
 
 const file = gunzipSync(readFileSync(new URL("../app/avatar/model/body.glbz", import.meta.url)));
 const grid = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12))).scenes[0].extras.bmi;
@@ -16,14 +16,26 @@ test("AVA-05: היום לא נחסם בגלל משקל או שומן", () => {
   assert.equal(checkToday(person(22, { fat: 9 })), null);
 });
 
-test("AVA-05: המטרה נחסמת מתחת ל-BMI 17.5, גם בגלל הגובה", () => {
-  assert.deepEqual([MIN_BMI, MIN_GOAL_FAT], [17.5, 16]);
-  assert.equal(checkGoal(person(17.4)), "low-bmi");
-  assert.equal(checkGoal(person(17.5001)), null);
+test("AVA-05: המטרה נחסמת מתחת ל-BMI 18, גם בגלל הגובה", () => {
+  assert.deepEqual([MIN_BMI, MIN_GOAL_FAT], [18, 18]);
+  assert.equal(checkGoal(person(17.9)), "low-bmi");
+  assert.equal(checkGoal(person(18.0001)), null);
   // המשקל שכתוב בהסבר הוא באמת הנמוך ביותר שמתקבל
   for (let height = 140; height <= 200; height++) for (const [less, expected] of [[0, null], [.1, "low-bmi"]]) assert.equal(checkGoal({ height, weight: Math.round(10 * (minWeight(height) - less)) / 10, fat: 25, muscle: null }), expected, `${height}`);
   assert.equal(checkGoal({ height: 160, weight: 50, fat: 25, muscle: null }), null);
   assert.equal(checkGoal({ height: 170, weight: 50, fat: 25, muscle: null }), "low-bmi");
+});
+
+test("AVA-05: מי שכבר מתחת לגבול יכולה לשמור או לעלות, ורק ירידה נוספת נחסמת", () => {
+  const today = { height: 172, weight: 50, fat: 15 }, goal = (o) => checkGoal({ ...today, muscle: null, ...o }, today);   // BMI 16.9
+  for (const o of [{}, { weight: 50.1 }, { fat: 15.1 }, { weight: 52, fat: 17 }, { weight: 56, fat: 20 }]) assert.equal(goal(o), null, JSON.stringify(o));
+  assert.equal(goal({ weight: 49.9 }), "low-bmi"); assert.equal(goal({ fat: 14.9 }), "low-fat");
+  assert.deepEqual([minWeight(172, today), minFat(today)], [50, 15]);
+  // מעל הגבולות, או כשלא ידוע מה היום: הגבולות הרגילים
+  for (const known of [undefined, {}, { weight: 60, fat: 25 }]) {
+    assert.deepEqual([minWeight(172, known), minFat(known)], [53.3, 18]);
+    assert.equal(checkGoal({ ...today, fat: 25, muscle: null }, known), "low-bmi"); assert.equal(checkGoal({ ...today, weight: 56, muscle: null }, known), "low-fat");
+  }
 });
 
 test("AVA-05: אחוז שומן נמוך נחסם רק במטרה, גם כשה-BMI תקין", () => {

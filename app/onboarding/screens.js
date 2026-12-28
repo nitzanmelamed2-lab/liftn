@@ -5,10 +5,10 @@ import { COACHES, coachPhoto } from "../coaches.js";
 import { tooYoung } from "../account/screens.js";
 import { LOOK, createViewer, describe, disclaimer, issueText } from "../avatar/viewer.js";
 import {
-  LIMITS, STEPS, WEIGHT_GOALS, avatarBodies, canTargetFat, canUseSteps, compositionProblem, estimates, goalOptions, goalsWithoutTargets, inRange, keepRange, nearestSteps, speak, stepIssue, stepProblem, stepsFor, targetProblem,
+  LIMITS, STEPS, WEIGHT_GOALS, avatarBodies, canTargetFat, canUseSteps, compositionProblem, estimates, goalOptions, goalsWithoutTargets, inRange, keepRange, measured, nearestSteps, speak, stepIssue, stepProblem, stepsFor, targetProblem,
 } from "./flow.js";
 import { AXES, nameOf, tenth } from "./body-steps.js";
-import { MIN_GOAL_FAT, estimateMuscle } from "../avatar/body.js";
+import { estimateMuscle, minFat } from "../avatar/body.js";
 
 const DAYS = [["א", "ראשון"], ["ב", "שני"], ["ג", "שלישי"], ["ד", "רביעי"], ["ה", "חמישי"], ["ו", "שישי"], ["ש", "שבת"]];
 const TYPES = [["machines", "פילאטיס מכשירים בסטודיו", "person-simple-tai-chi"], ["home-pilates", "פילאטיס בבית", "house-line"], ["yoga", "יוגה", "flower-lotus"], ["gym", "חדר כושר", "barbell"]];
@@ -54,7 +54,7 @@ function targetIssue(d) {
   if (issue === "steps") return { [d.muscleStep ? "muscleStep" : "toneStep"]: "הבחירה הזאת לא מתאימה למשקל היעד. אפשר לבחור פחות, או משקל יעד אחר." };
   if (CONFLICTS[issue]) return { targetWeightKg: CONFLICTS[issue](d) };
   const name = PROBLEM_FIELD[issue];
-  return { [name === "targetMuscleKg" && d.targetMuscleKg === undefined ? "targetFatPercent" : name]: issueText(issue, d.heightCm, canUseSteps(d)) };
+  return { [name === "targetMuscleKg" && d.targetMuscleKg === undefined ? "targetFatPercent" : name]: issueText(issue, measured(d), canUseSteps(d)) };
 }
 
 // ONB-06: שני המחוונים. בלי data-on קובעים המספרים שהוזנו, ואם אין כאלה, ההערכה הרגילה
@@ -71,9 +71,9 @@ function readTarget(form) {
   return { values: { ...values, ...steps }, problems };
 }
 const WHY = {
-  fat: `האפליקציה לא קובעת יעד מתחת ל-${MIN_GOAL_FAT}% שומן.`,
-  lean: "זה הגבול שלנו לתוספת שריר במשקל כזה.",
-  loss: "בירידה כזאת במשקל קשה לשמור על השריר ולבנות עוד.",
+  fat: (d) => `האפליקציה לא קובעת יעד מתחת ל-${minFat(measured(d))}% שומן.`,
+  lean: () => "זה הגבול שלנו לתוספת שריר במשקל כזה.",
+  loss: () => "בירידה כזאת במשקל קשה לשמור על השריר ולבנות עוד.",
 };
 const atWeight = (d) => d.targetWeightKg === undefined ? "במשקל של היום" : `במשקל יעד ${d.targetWeightKg} ק״ג`;
 const FAR_KG = 3;                                                 // מעל המרחק הזה מציעים קודם לבחור פחות, ורק אחר כך משקל אחר
@@ -127,7 +127,7 @@ function wireSteps(form, d, changed) {
     result.textContent = fat === undefined ? "" : own
       ? `לפי המספרים שלך: ${[next.targetFatPercent !== undefined && `${next.targetFatPercent}% שומן`, next.targetMuscleKg !== undefined && `${next.targetMuscleKg} ק״ג שריר`].filter(Boolean).join(", ")}.`
       : `משוער: כ-${Math.round(fat)}% שומן, כ-${Math.round(muscleKg)} ק״ג שריר${goal.guess.includes("weight") ? ", במשקל של היום" : ""}.`;
-    if (health) return say(muscle, next.targetWeightKg === undefined ? issueText(health, d.heightCm) : "");   // כשיש משקל יעד, ההסבר ליד השדה שלו
+    if (health) return say(muscle, next.targetWeightKg === undefined ? issueText(health, measured(d)) : "");   // כשיש משקל יעד, ההסבר ליד השדה שלו
     const wish = refused ?? (problem && { ...next, input: next.muscleStep ? muscle : tone });
     if (wish) {
       const issue = stepIssue(wish), far = !issue.weight || Math.abs(issue.weight - (wish.targetWeightKg ?? d.weightKg)) > FAR_KG;
@@ -139,7 +139,7 @@ function wireSteps(form, d, changed) {
       // בגרירה המחוון כבר נעצר בקצה, ולכן אין מה להציע חוץ ממשקל אחר
       const less = !refused && ["לבחור את הקרוב ביותר שמתאים", () => choose(nearestSteps(wish), "נבחר הקרוב ביותר שמתאים. משקל היעד לא השתנה.")];
       const other = issue.weight && [`לשנות את משקל היעד ל-${issue.weight} ק״ג`, () => { form.elements.targetWeightKg.value = issue.weight; choose(wish, `משקל היעד עכשיו ${issue.weight} ק״ג.`); }];
-      const text = `${refused ? `זה הקצה ${atWeight(wish)}` : `הבחירה הזאת לא מתאימה ${atWeight(wish)}`}. ${WHY[issue.problem]}`;
+      const text = `${refused ? `זה הקצה ${atWeight(wish)}` : `הבחירה הזאת לא מתאימה ${atWeight(wish)}`}. ${WHY[issue.problem](d)}`;
       return say(wish.input, text, ...(far ? [less, other] : [other, less]).filter(Boolean));
     }
     if (on && typed()) return say(tone, "עכשיו קובעים המחוונים, ולא המספרים שהזנת.", ["לחזור למספרים שלי", () => { back(); muscle.focus(); changed(); }]);

@@ -97,7 +97,7 @@ test("הדמויות: מתי הן מופיעות, ומה מוערך (ONB-06, SAF
   assert.deepEqual(goal.guess, ["fat", "muscle"]);
   assert.deepEqual(avatarBodies({ ...d, targetWeightKg: 60, targetFatPercent: 24, targetMuscleKg: 23 }).goal, { height: 165, weight: 60, fat: 24, muscle: 23, guess: [] });
   // הערכה אף פעם לא יורדת מתחת לגבול של AVA-05
-  assert.equal(avatarBodies({ ...d, fatPercent: 18, targetWeightKg: 50 }).goal.fat, 16);
+  assert.equal(avatarBodies({ ...d, fatPercent: 20, targetWeightKg: 50 }).goal.fat, 18);
   assert.equal(avatarBodies({ ...d, targetWeightKg: 47 }).issue, "low-bmi");
   assert.equal(avatarBodies({ ...d, targetWeightKg: 60, targetFatPercent: 15 }).issue, "low-fat");
   // מי ששרירית היום נשארת שרירית באותה מידה
@@ -154,12 +154,29 @@ test("גובה 172 ומשקל 56: אפשר לבחור גם חיטוב וגם ש�
       ends[name] = free.at(-1);
       assert.equal(free.length, free.at(-1) * 10 + 1);             // רצף אחד, בלי חורים באמצע
       const { goal } = toRecords(at(free.at(-1)));
-      assert.ok(goal.weightKg === 56 && goal.fatPercent >= 16 && goal.muscleKg > 0);
+      assert.ok(goal.weightKg === 56 && goal.fatPercent >= 18 && goal.muscleKg > 0);
     }
-    // יש לאן לזוז: לפחות חצי מהציר, בכל גיל מ-25
-    if (age >= 25) assert.ok(ends.muscleStep >= 7 && ends.toneStep >= 4, `${age} ${JSON.stringify(ends)}`);
-    assert.equal(targetProblem({ ...d, muscleStep: 3, toneStep: 2 }), null, `יחד ${age}`);
+    // יש לאן לזוז: לפחות שליש מציר השריר וחצי מציר החיטוב, בכל גיל מ-25
+    if (age >= 25) assert.ok(ends.muscleStep >= 5 && ends.toneStep >= 4, `${age} ${JSON.stringify(ends)}`);
+    assert.equal(targetProblem({ ...d, muscleStep: 2, toneStep: 1 }), null, `יחד ${age}`);
   }
+});
+
+test("מי שכבר מתחת לגבול: שומרת או עולה בלי חסימה, וירידה נוספת נחסמת (AVA-05)", () => {
+  const low = { ...DRAFT, heightCm: 172, weightKg: 50, fatPercent: 15, muscleKg: undefined };          // BMI 16.9
+  for (const goals of [[], ["loss"], ["keep"]]) assert.equal(targetProblem({ ...low, goals, targetWeightKg: 50, targetFatPercent: 15 }), null, String(goals));
+  for (const goals of [[], ["loss"], ["gain"]]) assert.equal(targetProblem({ ...low, goals, targetWeightKg: 52 }), null, String(goals));
+  assert.equal(targetProblem({ ...low, goals: [], targetWeightKg: 49.9 }), "low-bmi");
+  assert.equal(targetProblem({ ...low, goals: [], targetWeightKg: 50, targetFatPercent: 14.9 }), "low-fat");
+  for (const sex of ["m", undefined]) for (const [targetWeightKg, expected] of [[50, null], [49.9, "low-bmi"]]) assert.equal(targetProblem({ ...low, goals: [], sex, targetWeightKg }), expected);
+  // בלי משקל של היום אין ממה להסיק, והגבול הרגיל חל
+  assert.equal(targetProblem({ ...low, weightKg: undefined, targetWeightKg: 50 }), "low-bmi");
+  // המחוונים ב"כמו היום": הדמות נשארת כמו היום, ואין הסבר
+  const bodies = avatarBodies({ ...low, goals: [], targetWeightKg: 50, muscleStep: 0, toneStep: 0 });
+  assert.deepEqual([bodies.issue, bodies.goal.fat], [null, 15]);
+  assert.equal(stepProblem({ ...low, goals: [], targetWeightKg: 50, muscleStep: 0, toneStep: 1 }), "fat");
+  // רק המשקל מתחת לגבול: חיטוב ושריר זמינים באותו משקל
+  for (const steps of [{ muscleStep: 3, toneStep: 0 }, { muscleStep: 0, toneStep: 2 }]) assert.equal(targetProblem({ ...low, goals: [], fatPercent: 24, targetWeightKg: 50, ...steps }), null);
 });
 
 test("צעד זמין אף פעם לא יוצא מהגבולות של AVA-05, ונשמר רק כשהוא זמין", () => {
@@ -170,7 +187,7 @@ test("צעד זמין אף פעם לא יוצא מהגבולות של AVA-05, ו
     const { goal } = toRecords(d), issue = targetProblem(d);
     if (issue === "steps") { blocked++; assert.equal(stepProblem({ ...d, ...nearestSteps(d) }), null); assert.ok(goal.fatPercent === undefined && goal.muscleKg === undefined); continue; }
     if (issue || goal.fatPercent === undefined) continue;          // משקל לא בריא, או שאין הערכת שומן
-    ok++; assert.equal(checkGoal({ height: heightCm, weight: goal.weightKg, fat: goal.fatPercent, muscle: goal.muscleKg }), null, JSON.stringify(goal));
+    ok++; assert.equal(checkGoal({ height: heightCm, weight: goal.weightKg, fat: goal.fatPercent, muscle: goal.muscleKg }, { weight: kg }), null, JSON.stringify(goal));
   }
   assert.ok(ok > 200 && blocked > 200, `${ok} ${blocked}`);
 });

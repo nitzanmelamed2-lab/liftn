@@ -204,7 +204,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await finish(page);
     await page.goto(`${app.url}#/start/target`); await at(page, "start/target");
     await page.fill("#targetWeightKg", "45"); await press(page, "המשך");
-    assert.match(await page.locator("#targetWeightKg-problem").textContent(), /האפליקציה לא קובעת יעד מתחת ל-47\.7 ק״ג\. אפשר לבחור חיטוב או שריר במשקל הזה\./);
+    assert.match(await page.locator("#targetWeightKg-problem").textContent(), /האפליקציה לא קובעת יעד מתחת ל-49\.1 ק״ג\. אפשר לבחור חיטוב או שריר במשקל הזה\./);
     await page.goto(`${app.url}#/start/safety`); await at(page, "start/safety");
     await answer(page, "safety", () => page.check("[name=safety][value=yes]"));
     for (const step of ["body", "goal", "schedule", "types", "gym", "pain", "coach"]) await answer(page, step);
@@ -343,10 +343,10 @@ describe("האפליקציה", { concurrency: 4 }, () => {
 
   // ---- הדמויות בשלב היעד ----
   const heavy = (page) => { const seen = []; page.on("request", (r) => { if (/vendor\/three|avatar\/(avatar\.js|model\/)/.test(r.url())) seen.push(r.url().split("/").pop()); }); return seen; };
-  async function toTarget(page, { sex = "f", height = 165, weight = 72 } = {}) {
+  async function toTarget(page, { sex = "f", height = 165, weight = 72, fat } = {}) {
     await answer(page, "name"); await answer(page, "safety", () => page.check("[name=safety][value=no]"));
     await answer(page, "body", async () => { await page.fill("#heightCm", String(height)); await page.fill("#weightKg", String(weight)); if (sex) await page.check(`[name=sex][value=${sex}]`); });
-    await answer(page, "composition"); await answer(page, "goal"); await at(page, "start/target"); await page.locator("#targetWeightKg").waitFor();
+    await answer(page, "composition", async () => { if (fat) await page.fill("#fatPercent", String(fat)); }); await answer(page, "goal"); await at(page, "start/target"); await page.locator("#targetWeightKg").waitFor();
   }
   const drawn = (page) => page.locator(".stage canvas:not([hidden])").waitFor({ timeout: 30000 });
 
@@ -366,7 +366,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const before = await shot();
     // יעד לא בריא: הסבר, והדמות נשארת
     await page.fill("#targetWeightKg", "45"); await page.waitForTimeout(400);
-    assert.match(await page.locator("#targetWeightKg-problem").textContent(), /האפליקציה לא קובעת יעד מתחת ל-47\.7 ק״ג\. אפשר לבחור חיטוב או שריר במשקל הזה\./);
+    assert.match(await page.locator("#targetWeightKg-problem").textContent(), /האפליקציה לא קובעת יעד מתחת ל-49\.1 ק״ג\. אפשר לבחור חיטוב או שריר במשקל הזה\./);
     assert.equal(await page.locator(".held").textContent(), "המטרה לא עודכנה");
     assert.match(await text(), /משקל 60/);
     await page.fill("#targetWeightKg", "62"); await page.waitForTimeout(400);
@@ -514,9 +514,34 @@ describe("האפליקציה", { concurrency: 4 }, () => {
       await page.goto(`${app.url}#/start/target`); await page.locator(id).waitFor();
     }
     // יעד נמוך מדי: ניסוח עדין, עם המשקל לפי הגובה. על היום אין הערה
-    await page.fill("#targetWeightKg", "51.7");
-    assert.equal(await page.locator("#targetWeightKg-problem").textContent(), "האפליקציה לא קובעת יעד מתחת ל-51.8 ק״ג. אפשר לבחור חיטוב או שריר במשקל הזה.");
-    await page.fill("#targetWeightKg", "51.8"); assert.equal(await page.locator("#targetWeightKg-problem").textContent(), "");
+    await page.fill("#targetWeightKg", "53.2");
+    assert.equal(await page.locator("#targetWeightKg-problem").textContent(), "האפליקציה לא קובעת יעד מתחת ל-53.3 ק״ג. אפשר לבחור חיטוב או שריר במשקל הזה.");
+    await page.fill("#targetWeightKg", "53.3"); assert.equal(await page.locator("#targetWeightKg-problem").textContent(), "");
+  });
+
+  test("מי שכבר מתחת לגבולות: שומרת בלי הערה, לא יורדת, והיעד נשמר (AVA-05)", async () => {
+    const page = await app.open(), email = newEmail(), problem = (id) => page.locator(`${id}-problem`).textContent();
+    await fillSignup(page, { email }); await toTarget(page, { height: 172, weight: 50, fat: 15 });
+    const quiet = async () => assert.deepEqual([await problem("#targetWeightKg"), await problem("#targetFatPercent"), await page.locator(".steps-note.notice").count()], ["", "", 0]);
+    await quiet();                                                 // עוד לפני משקל יעד אין הערה
+    for (const kg of ["50", "52"]) { await page.fill("#targetWeightKg", kg); await quiet(); }
+    await page.fill("#targetWeightKg", "49.9");
+    assert.equal(await problem("#targetWeightKg"), "האפליקציה לא קובעת יעד מתחת ל-50 ק״ג. אפשר לבחור חיטוב או שריר במשקל הזה.");
+    await press(page, "המשך"); assert.equal(await page.evaluate(() => location.hash), "#/start/target");
+    await page.fill("#targetWeightKg", "50");
+    await page.locator("#own-numbers > summary").click(); await page.fill("#targetFatPercent", "14");
+    assert.equal(await problem("#targetFatPercent"), "האפליקציה לא קובעת יעד מתחת ל-15% שומן.");
+    await page.fill("#targetFatPercent", "15"); await quiet();
+    await press(page, "המשך"); await at(page, "start/schedule");
+    for (const step of ["schedule", "types"]) await answer(page, step);
+    await answer(page, "pain", () => page.check("[name=pain][value=no]")); await answer(page, "coach"); await at(page, "today");
+    // גם בעדכון, כשהשקילה כבר קיימת
+    await page.goto(`${app.url}#/start/target`); await page.locator("#targetWeightKg").waitFor(); await quiet();
+    await page.fill("#targetWeightKg", "51"); await press(page, "המשך");
+    for (const step of ["schedule", "types", "pain", "coach"]) await answer(page, step);
+    await at(page, "today");
+    const saved = Object.entries(await documentsOf(email)).filter(([path]) => path.startsWith("goals/")).map(([, d]) => d);
+    assert.equal(saved.length, 2, JSON.stringify(saved));
   });
 
   test("מספרים שכבר נשמרו נשארים, גם אחרי ניסיון במחוונים (ONB-06)", async () => {
@@ -548,7 +573,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await drawn(page); await checkPage(page, "avatar");
     const move = (id, x) => page.locator(id).evaluate((input, value) => { input.value = value; input.dispatchEvent(new Event("input", { bubbles: true })); }, x);
     await move("#goal-weight", 45);
-    assert.match(await page.locator("#goal-issue").textContent(), /המטרה לא עודכנה.*לא קובעת יעד מתחת ל-47\.7 ק״ג/);
+    assert.match(await page.locator("#goal-issue").textContent(), /המטרה לא עודכנה.*לא קובעת יעד מתחת ל-49\.1 ק״ג/);
     assert.match(await page.locator("#figures-description").textContent(), /המטרה: גובה 165 ס״מ, משקל 62/);
     await move("#goal-weight", 58);
     assert.equal(await page.locator("#goal-issue").textContent(), "");

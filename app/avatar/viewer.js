@@ -2,15 +2,15 @@
 // הקבצים הכבדים נטענים רק כשהרכיב מופיע במסך, והכול משתחרר כשהוא יורד ממנו.
 import { el } from "../ui/dom.js";
 import { selectField } from "../ui/form.js";
-import { MIN_GOAL_FAT, estimateMuscle, minWeight, shapeFor } from "./body.js";
+import { estimateMuscle, minFat, minWeight, shapeFor } from "./body.js";
 
-// הסבר ליעד שלא נקבע. מדבר על מה שהאפליקציה עושה, ולא על הגוף. shape: יש מחוונים של חיטוב ושריר
+// הסבר ליעד שלא נקבע. מדבר על מה שהאפליקציה עושה, ולא על הגוף. today: { height, weight, fat }. shape: יש מחוונים של חיטוב ושריר
 const ISSUES = {
   contradiction: () => "המספרים האלה לא מסתדרים יחד, כדאי לבדוק אותם.",
-  "low-bmi": (height, shape) => `האפליקציה לא קובעת יעד מתחת ל-${minWeight(height)} ק״ג.${shape ? " אפשר לבחור חיטוב או שריר במשקל הזה." : ""}`,
-  "low-fat": () => `האפליקציה לא קובעת יעד מתחת ל-${MIN_GOAL_FAT}% שומן.`,
+  "low-bmi": (today, shape) => `האפליקציה לא קובעת יעד מתחת ל-${minWeight(today.height, today)} ק״ג.${shape ? " אפשר לבחור חיטוב או שריר במשקל הזה." : ""}`,
+  "low-fat": (today) => `האפליקציה לא קובעת יעד מתחת ל-${minFat(today)}% שומן.`,
 };
-export const issueText = (issue, height, shape = true) => ISSUES[issue](height, shape);
+export const issueText = (issue, today, shape = true) => ISSUES[issue](today, shape);
 export const LOOK = { hair: "ponytail", skin: "light" };          // ברירת המחדל
 const LOOKS = { hair: [["ponytail", "קוקו"], ["braid", "צמה"]], skin: [["light", "בהיר"], ["dark", "כהה"]] };
 const nameOf = (kind, key) => LOOKS[kind].find(([k]) => k === key)[1];

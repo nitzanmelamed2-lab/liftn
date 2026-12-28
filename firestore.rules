@@ -71,15 +71,21 @@ service cloud.firestore {
 
     // יעדים, כל אחד עם תאריך (ONB-06, AVA-04). אי אפשר לשנות יעד קודם, רק להוסיף חדש.
     match /users/{uid}/goals/{goalId} {
+      // מי שכבר מתחת לגבול ה-BMI: היעד לא נמוך מהשקילה שהוא מפנה אליה, מהיומן שלה
+      function notBelowWeighing(g) {
+        return g.get('weightId', '') is string && g.get('weightId', '').matches('[A-Za-z0-9]+')
+          && g.weightKg >= getAfter(/databases/$(database)/documents/users/$(uid)/weights/$(g.weightId)).data.weightKg;
+      }
       function validGoal(g, p) {
-        return g.keys().hasOnly(['weightKg', 'fatPercent', 'muscleKg', 'createdAt'])
+        return g.keys().hasOnly(['weightKg', 'fatPercent', 'muscleKg', 'weightId', 'createdAt'])
           && g.createdAt == request.time
           && p.noTargets == false
           && between(g.weightKg, 30, 300)
           // SAF-01, AVA-05: אותם גבולות כמו ב-app/avatar/body.js
-          && g.weightKg / ((p.heightCm / 100.0) * (p.heightCm / 100.0)) >= 17.5
+          && (g.weightKg / ((p.heightCm / 100.0) * (p.heightCm / 100.0)) >= 18 || notBelowWeighing(g))
           && (!g.keys().hasAny(['fatPercent', 'muscleKg']) || p.sex == 'f')
-          && between(g.get('fatPercent', 30), 16, 70)
+          && between(g.get('fatPercent', 30), 3, 70)
+          && (g.get('fatPercent', 30) >= 18 || g.fatPercent >= p.get('fatPercent', 18))
           && between(g.get('muscleKg', 20), 5, 150)
           && g.weightKg * g.get('fatPercent', 0) / 100.0 + g.get('muscleKg', 0) <= g.weightKg;
       }

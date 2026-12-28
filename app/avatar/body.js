@@ -1,15 +1,19 @@
 // AVA-02, AVA-05: מהמספרים למבנה הגוף, והבדיקות. בלי תצוגה ובלי שמירה.
 // הגבולות של היעד בלבד, החלטה של ליה וניצן מ-28.12 [לאימות]. אותם ערכים גם ב-firestore.rules. הסיבות ב-PROCESS.md
-export const MIN_BMI = 17.5;
-export const MIN_GOAL_FAT = 16;
+export const MIN_BMI = 18;
+export const MIN_GOAL_FAT = 18;
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const bmi = ({ height, weight }) => weight / (height / 100) ** 2;
-// משקל היעד הנמוך ביותר לגובה הזה, בעשיריות. נבדק מול bmi עצמו, כדי שהמספר שכתוב בהסבר תמיד יתקבל
-export function minWeight(height) {
+// מי שכבר היום מתחת לגבול יכולה להישאר איפה שהיא או לעלות. רק ירידה נוספת נחסמת.
+// today: { weight, fat }, מה שהוזן על היום. מה שלא ידוע לא מוריד את הגבול
+export const minFat = (today = {}) => Math.min(MIN_GOAL_FAT, today.fat ?? MIN_GOAL_FAT);
+export const weightAllowed = (v, today = {}) => bmi(v) >= MIN_BMI || v.weight >= today.weight;
+// משקל היעד הנמוך ביותר, בעשיריות. נבדק מול bmi עצמו, כדי שהמספר שכתוב בהסבר תמיד יתקבל
+export function minWeight(height, today = {}) {
   let tenths = Math.floor(MIN_BMI * (height / 100) ** 2 * 10);
   while (bmi({ height, weight: tenths / 10 }) < MIN_BMI) tenths++;
-  return tenths / 10;
+  return Math.min(tenths / 10, today.weight ?? Infinity);
 }
 
 // מסת שריר השלד בק"ג, כשהיא לא ידועה: בערך חצי ממה שאינו שומן [לאימות]
@@ -32,9 +36,9 @@ export function contradicts(v) {
 
 // "היום" לא נחסם בגלל משקל או שומן. רק "המטרה" נחסמת.
 export const checkToday = (v) => (contradicts(v) ? "contradiction" : null);
-export function checkGoal(v) {
-  if (bmi(v) < MIN_BMI) return "low-bmi";
-  if (v.fat < MIN_GOAL_FAT) return "low-fat";
+export function checkGoal(v, today) {
+  if (!weightAllowed(v, today)) return "low-bmi";
+  if (v.fat < minFat(today)) return "low-fat";
   return checkToday(v);
 }
 

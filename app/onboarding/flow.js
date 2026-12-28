@@ -1,5 +1,5 @@
 // ההיגיון של השאלון, בלי מסך ובלי רשת: אילו צעדים, מה תקין ומה נשמר (ONB-01 עד ONB-11).
-import { MIN_BMI, bmi, checkGoal, checkToday, estimateMuscle } from "../avatar/body.js";
+import { MIN_BMI, bmi, checkGoal, checkToday, estimateMuscle, weightAllowed } from "../avatar/body.js";
 import { AXES, asToday, looksTyped, stepBody, suggestWeight, tenth } from "./body-steps.js";
 
 export const LIMITS = { age: [18, 120], heightCm: [120, 230], weightKg: [30, 300], fatPercent: [3, 70], muscleKg: [5, 150] };
@@ -67,13 +67,15 @@ export function targetProblem(d) {
   if (weight === undefined) return null;
   return healthProblem(draft, weight) ?? goalConflict(draft) ?? (stepProblem(d) && "steps");
 }
+// מה שהוזן על היום. לפיו נקבע הגבול של מי שכבר מתחתיו
+export const measured = (d) => ({ height: d.heightCm, weight: d.weightKg, fat: d.fatPercent });
 function healthProblem(draft, weight) {
-  if (!canTargetFat(draft)) return bmi({ height: draft.heightCm, weight }) < MIN_BMI ? "low-bmi" : null;
-  return checkGoal({ height: draft.heightCm, weight, fat: draft.targetFatPercent, muscle: draft.targetMuscleKg });
+  if (!canTargetFat(draft)) return weightAllowed({ height: draft.heightCm, weight }, measured(draft)) ? null : "low-bmi";
+  return checkGoal({ height: draft.heightCm, weight, fat: draft.targetFatPercent, muscle: draft.targetMuscleKg }, measured(draft));
 }
 
 // ONB-06: בחירה לפי מראה. muscleStep ו-toneStep קיימים = המחוונים קובעים, ולא המספרים שהוזנו.
-const todayOf = (d) => ({ height: d.heightCm, weight: d.weightKg, fat: estimates(d).fat, muscle: d.muscleKg });
+const todayOf = (d) => ({ height: d.heightCm, weight: d.weightKg, fat: estimates(d).fat, measuredFat: d.fatPercent, muscle: d.muscleKg });
 export const canUseSteps = (d) => !d.noTargets && canTargetFat(d) && Boolean(d.heightCm && d.weightKg) && estimates(d).fat !== undefined;
 const bySteps = (d) => d.muscleStep !== undefined && canUseSteps(d);
 // בלי משקל יעד מחשבים לפי המשקל של היום, כדי שהדמות תשתנה מיד
@@ -83,7 +85,7 @@ export const stepProblem = (d) => (bySteps(d) ? bodyOf(d).problem : null);
 // הסיבה, ומשקל יעד שבו הבחירה כן אפשרית
 export function stepIssue(d) {
   const problem = stepProblem(d);
-  const fits = (targetWeightKg) => bmi({ height: d.heightCm, weight: targetWeightKg }) >= MIN_BMI && !goalConflict({ ...d, targetWeightKg });
+  const fits = (targetWeightKg) => weightAllowed({ height: d.heightCm, weight: targetWeightKg }, measured(d)) && !goalConflict({ ...d, targetWeightKg });
   return problem && { problem, weight: suggestWeight(todayOf(d), d.targetWeightKg ?? d.weightKg, d.muscleStep, d.toneStep, fits) };
 }
 // הבחירה הזמינה הקרובה: שני המחוונים יורדים יחד, באותו יחס
@@ -138,10 +140,12 @@ export function avatarBodies(draft) {
 // שמירה: עד 3% לכל כיוון, מעוגל פנימה לעשירית [לאימות]
 export const keepRange = (weight) => [Math.ceil(weight * 9.7 - 1e-6) / 10, Math.floor(weight * 10.3 + 1e-6) / 10];
 // משקל היעד צריך להתאים למטרת המשקל. בלי משקל נוכחי אין מול מה לבדוק.
-export function goalConflict({ goals = [], weightKg, targetWeightKg }) {
+export function goalConflict({ goals = [], heightCm, weightKg, targetWeightKg }) {
   if (weightKg === undefined || targetWeightKg === undefined) return null;
   const [low, high] = keepRange(weightKg);
-  if (goals.includes("loss") && targetWeightKg >= weightKg) return "not-loss";
+  // מתחת לגבול ירידה נוספת חסומה, ולכן גם מי שבחרה "ירידה" יכולה לשמור או לעלות
+  const stay = bmi({ height: heightCm, weight: weightKg }) < MIN_BMI;
+  if (goals.includes("loss") && !stay && targetWeightKg >= weightKg) return "not-loss";
   if (goals.includes("gain") && targetWeightKg <= weightKg) return "not-gain";
   if (goals.includes("keep") && (targetWeightKg < low || targetWeightKg > high)) return "not-keep";
   return null;

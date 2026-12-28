@@ -1,5 +1,5 @@
 // ONB-06: משמות של צעדים עם שמות לאחוז שומן ומסת שריר משוערים. בלי מסך ובלי שמירה.
-import { MIN_GOAL_FAT, bmi, contradicts, estimateMuscle } from "../avatar/body.js";
+import { bmi, contradicts, estimateMuscle, minFat } from "../avatar/body.js";
 
 // שני צירים רציפים. muscleStep: אחוז המסה הרזה שנוסף, באותו משקל גוף. toneStep: כמה נקודות אחוז שומן פחות.
 // הקצה של השרירים: לשחקניות נבחרת היו 14% יותר מאשר לנשים לא מאומנות, 50.4 מול 44.3 ק"ג, באותו משקל גוף.
@@ -23,11 +23,11 @@ export const looksTyped = (fat) => Number.isInteger(tenth(fat) * 2);
 const leanOf = (weight, fat) => weight * (1 - fat / 100);
 
 // "כמו היום" במשקל אחר: השומן משתנה לפי Deurenberg 1991 [לאימות], והשריר נשאר אותו חלק מהמסה הרזה.
-// today: { height, weight, fat, muscle }. muscle חסר = לא ידוע
+// today: { height, weight, fat, muscle, measuredFat }. muscle חסר = לא ידוע. measuredFat: אחוז השומן שהוזן, ולא הוערך
 // fat: אחוז שומן שכבר ידוע ביעד
 export function asToday(today, weight, goalFat) {
   const drift = 1.2 * (bmi({ height: today.height, weight }) - bmi(today));
-  const fat = goalFat ?? Math.round(Math.min(60, Math.max(MIN_GOAL_FAT, today.fat + drift)));
+  const fat = goalFat ?? Math.max(minFat(today), Math.round(Math.min(60, today.fat + drift)));
   return { fat, muscle: today.muscle === undefined ? undefined : (today.muscle / estimateMuscle(today)) * estimateMuscle({ weight, fat }) };
 }
 
@@ -42,7 +42,7 @@ export function stepBody(today, weight, muscleStep = 0, toneStep = 0) {
     muscle: Math.round(10 * (share * estimateMuscle({ weight, fat }) + lean * muscleStep / 100)) / 10,
   };
   const problem = !muscleStep && !toneStep ? null
-    : body.fat < MIN_GOAL_FAT ? "fat"
+    : body.fat < minFat({ fat: today.measuredFat }) ? "fat"
     : leanOf(weight, body.fat) > MOST_LEAN * leanOf(weight, base.fat) || contradicts(body) ? "lean"
     : weight < today.weight && leanOf(weight, body.fat) > (1 + roomToGrow(1 - weight / today.weight)) * leanOf(today.weight, today.fat) ? "loss" : null;
   // מספר שלם או חצי נראה כמו מספר שהוזן. עשירית יותר, כדי שאחרי שמירה נדע שזה בא מהמחוונים
