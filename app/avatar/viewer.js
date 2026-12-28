@@ -12,6 +12,7 @@ export const ISSUES = {
 export const LOOK = { hair: "ponytail", skin: "light" };          // ברירת המחדל
 const LOOKS = { hair: [["ponytail", "קוקו"], ["braid", "צמה"]], skin: [["light", "בהיר"], ["dark", "כהה"]] };
 const nameOf = (kind, key) => LOOKS[kind].find(([k]) => k === key)[1];
+const START = 25 * Math.PI / 180;                                  // קצת מהצד: משם רואים את ההבדל טוב יותר (ONB-06)
 const WHO = { today: "היום", goal: "המטרה" };
 
 // AVA-04, AVA-08: מופיע תמיד, גם כשאין דמות
@@ -89,7 +90,7 @@ async function build(files, look, canvas, onLost) {
 // מחזירה חלקים, שכל מסך ממקם אצלו: root (הדמויות), turning (כפתורי הסיבוב), lookFields (מראה) ו-description (תיאור בטקסט).
 // show({ today, goal, issue }): goal חסר = אין עדיין מטרה. issue = המטרה נחסמה, והדמות שלה נשארת כמו שהייתה (AVA-05).
 export function createViewer({ look: chosen = {} } = {}) {
-  let look = { ...LOOK, ...chosen }, shown = {}, view = null, files, angle = 0, gone = false, started = false;
+  let look = { ...LOOK, ...chosen }, shown = {}, view = null, files, angle = START, gone = false, started = false;
 
   const description = el("div", { class: "stack", id: "figures-description" });
   const newCanvas = () => {
@@ -120,7 +121,7 @@ export function createViewer({ look: chosen = {} } = {}) {
     canvas.setAttribute("aria-label", both ? "שתי דמויות תלת-ממדיות: היום מימין, המטרה משמאל" : "דמות תלת-ממדית: היום");
     empty.hidden = both || canvas.hidden;
     description.replaceChildren(
-      el("p", {}, `${both ? "שתי הדמויות הן אותה אישה" : "הדמות היא אישה"}, בעמידה ישרה ורגועה, עם חיוך קל. שיער חום ב${nameOf("hair", look.hair)}, סרט ראש שחור, גוון עור ${nameOf("skin", look.skin)}, גופיית ספורט וטייץ קצר בכחול כהה ונעלי ספורט בהירות.`),
+      el("p", {}, `${both ? "שתי הדמויות הן אותה אישה" : "הדמות היא אישה"}, בעמידה ישרה ורגועה, קצת מהצד, עם חיוך קל. שיער חום ב${nameOf("hair", look.hair)}, סרט ראש שחור, גוון עור ${nameOf("skin", look.skin)}, גופיית ספורט וטייץ קצר בכחול כהה ונעלי ספורט בהירות.`),
       describe("today", shown.today), ...(both ? [describe("goal", shown.goal)] : []));
   }
 

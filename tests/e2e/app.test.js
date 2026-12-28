@@ -446,6 +446,9 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.fill("#targetWeightKg", "72"); await muscle.focus();
     // כל צעד משנה את הדמות
     const seen = [await shot()];
+    // מתחילים קצת מהצד, ו"מלפנים" מסובב
+    await page.getByRole("button", { name: "מלפנים" }).click(); await page.waitForTimeout(300); assert.ok(!seen[0].equals(await shot()));
+    await muscle.focus();
     for (const name of ["יותר", "הרבה יותר"]) { await page.keyboard.press("ArrowLeft"); await page.waitForTimeout(300); assert.equal(await says(muscle), name); seen.push(await shot()); }
     assert.ok(!seen[0].equals(seen[1]) && !seen[1].equals(seen[2]));
     const place = await page.evaluate(() => [document.querySelector(".stage"), document.querySelector("#muscleStep")].map((x) => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
@@ -454,17 +457,25 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     // משקל נמוך בהרבה: הצעד לא זמין, הדמות נשארת, ומשקל היעד לא משתנה לבד
     await page.fill("#targetWeightKg", "60"); await page.waitForTimeout(300);
     const note = page.locator(".steps-note [role=status]").first();
-    assert.match(await note.textContent(), /שרירים "הרבה יותר": לא זמין במשקל יעד 60 ק״ג.*או משקל יעד של [\d.]+ ק״ג/);
+    assert.match(await note.textContent(), /שרירים "הרבה יותר": לא זמין במשקל יעד 60 ק״ג.*הצעד הקרוב שמתאים: שרירים "יותר"\. אפשר גם לבחור משקל יעד של [\d.]+ ק״ג/);
     assert.equal(await page.locator(".held").textContent(), "המטרה לא עודכנה");
     await press(page, "המשך"); assert.equal(await page.evaluate(() => document.activeElement.id + location.hash), "muscleStep#/start/target");
     assert.equal(await page.inputValue("#targetWeightKg"), "60");
     await checkPage(page, "target עם צעד חסום");
+    // המשקל המוצע רחוק: קודם צעד קטן יותר, ורק אחריו שינוי משקל
+    const offers = page.locator(".steps-note button:visible");
+    assert.deepEqual((await offers.allTextContents()).map((x) => x.replace(/[\d.]+ ק״ג/, "X")), ['לבחור שרירים "יותר"', "לשנות את משקל היעד ל-X"]);
+    await offers.first().click();
+    assert.deepEqual([await says(muscle), await page.inputValue("#targetWeightKg"), await page.locator(".held").textContent()], ["יותר", "60", ""]);
     // ניסיון לבחור צעד חסום חוזר לצעד הזמין הקרוב
-    await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
     assert.equal(await says(muscle), "יותר"); assert.match(await note.textContent(), /לא זמין/);
     await page.getByRole("button", { name: /לשנות את משקל היעד ל-/ }).click();
     assert.equal(await says(muscle), "הרבה יותר"); assert.ok(Number(await page.inputValue("#targetWeightKg")) > 60);
     assert.equal(await page.evaluate(() => document.activeElement.id), "muscleStep");
+    // המשקל המוצע קרוב: מספיק להציע משקל
+    await page.fill("#targetWeightKg", String(Number(await page.inputValue("#targetWeightKg")) - 1)); await page.waitForTimeout(300);
+    assert.deepEqual((await offers.allTextContents()).map((x) => x.replace(/[\d.]+ ק״ג/, "X")), ["לשנות את משקל היעד ל-X"]);
     await page.fill("#targetWeightKg", "72"); await muscle.focus(); await page.keyboard.press("ArrowRight");
     await press(page, "המשך"); await at(page, "start/schedule");
     for (const step of ["schedule", "types"]) await answer(page, step);

@@ -30,9 +30,11 @@ export class Files {
     this.onProgress(Math.min(1, sum((n) => this.got[n]) / sum((n) => SIZES[n])));
   }
 
+  async unzip(name) { return new Response((await this.bytes(name)).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); }
+
   model(name) {
     return this.once(name, async () => {
-      const data = await new Response((await this.bytes(name)).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+      const data = await this.unzip(name);
       return (await new THREE.GLTFLoader().setMeshoptDecoder(THREE.MeshoptDecoder).parseAsync(data, "")).scene;
     });
   }
@@ -47,6 +49,14 @@ export class Files {
     });
   }
 
+  // הגוף עם הצורות הנוספות
+  body() {
+    return this.once("body", async () => {
+      const [scene, looks] = await Promise.all([this.model("body.glbz"), this.once("looks.binz", () => this.unzip("looks.binz"))]);
+      return addLooks(scene, looks);
+    });
+  }
+
   hair(kind) { return this.model(`hair_${kind}.glbz`); }
 
   async skin(kind) {
@@ -57,11 +67,28 @@ export class Files {
   // כמה דמויות מאותה הורדה. לכל אחת שלד וחומרים משלה.
   async avatars(count, { skin, hair }) {
     const names = ["face_h", "eye_brown", "brow", "lash", "shoes", "shoes_n"];
-    const [scene, tail, look, ...maps] = await Promise.all([this.model("body.glbz"), this.hair(hair), this.skin(skin),
+    const [scene, tail, look, ...maps] = await Promise.all([this.body(), this.hair(hair), this.skin(skin),
       ...names.map((n) => this.texture(n + ".webp", !["shoes_n", "face_h"].includes(n)))]);
     const map = Object.fromEntries(names.map((n, i) => [n, maps[i]]));
     return Array.from({ length: count }, () => { const a = new Avatar(scene, map); a.setSkin(look); a.setHair(hair, tail); return a; });
   }
+}
+
+// ONB-06: הצורות strong ו-trim מ-tools/avatar/looks.py, בהמשך הצורות שכבר בקובץ הגוף
+function addLooks(scene, data) {
+  const from = 4 + new DataView(data).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, from - 4))), info = scene.userData;
+  scene.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    const { index, morphAttributes: m } = o.geometry, Attribute = index.constructor, { count, looks } = head.meshes[o.name] ?? { count: o.geometry.attributes.position.count };
+    if (count !== o.geometry.attributes.position.count) throw new Error(`looks: ${o.name}`);
+    head.names.forEach((_, i) => {
+      m.position.push(new Attribute(looks ? new Int16Array(data, from + looks[i].position, count * 3) : new Int16Array(count * 3), 3, true));
+      m.normal.push(new Attribute(looks ? new Int8Array(data, from + looks[i].normal, count * 3) : new Int8Array(count * 3), 3, true));
+      o.morphTargetInfluences.push(0);
+    });
+  });
+  scene.userData = { ...info, targets: [...info.targets, ...head.names], joints: [...info.joints, ...head.joints], height: [...info.height, ...head.names.map(() => info.height[0])] };
+  return scene;
 }
 
 // כמה תוספות לאותו חומר
@@ -272,7 +299,7 @@ export class Avatar {
     if (!this.mesh[name]) {
       let m; scene.traverse((o) => { if (o.isSkinnedMesh) m = o; });
       m = this.mesh[name] = m.clone(); this.root.add(m); this.attach(m);
-      m.morphTargetInfluences = this.mesh.body.morphTargetInfluences.slice();
+      m.morphTargetInfluences = this.mesh.body.morphTargetInfluences.slice(0, m.geometry.morphAttributes.position.length);
       this.layers(m, this.hairMaterial(false));
     }
     for (const [n, m] of Object.entries(this.mesh)) if (n.startsWith("hair_")) m.visible = m.userData.soft.visible = n === name;
@@ -280,7 +307,7 @@ export class Avatar {
 
   // muscle ו-fat מתוך shapeFor: 0 עד 1 הוא הטווח של MakeHuman. מתחת ל-0.15 הגוף נעשה רך יותר, ומעל 1 ממשיכים באותו כיוון.
   // tone: הגדרת בטן, 0 עד 1. height במטרים.
-  setShape({ muscle, fat, tone = 0 }, height = 1.65) {
+  setShape({ muscle, fat, tone = 0, strong: firm = 0, trim = 0 }, height = 1.65) {
     const cell = (x) => { const w = [0, 0, 0], i = x < .5 ? 0 : 1, f = x * 2 - i; w[i] = 1 - f; w[i + 1] = f; return w; };
     // גוף גדול, מעל own: גוף רך ממשיך בשינוי שבין m0w1 ל-m0w2, וגוף שרירי הולך לכיוון big. אותו חישוב כמו ב-build.py
     const strong = Math.min(1, Math.max(0, (muscle - .15) / .7)), own = Math.min(fat, 1 - .3 * strong), more = fat - own;
@@ -289,9 +316,10 @@ export class Avatar {
     w.m0w2 += more * (1 - strong); w.m0w1 -= more * (1 - strong);
     w.mild = mild; w.m0w1 -= mild;      // יותר שומן באותו משקל
     w.big = more * strong; w.m2w1 -= .6 * more * strong; w.m2w2 -= .4 * more * strong;
+    w.strong = firm; w.trim = trim;
     const { targets, joints, height: H } = this.info;
     const infl = targets.map((t) => w[t] || 0);
-    for (const o of Object.values(this.mesh)) infl.forEach((x, i) => { o.morphTargetInfluences[i] = x; });
+    for (const o of Object.values(this.mesh)) o.morphTargetInfluences.forEach((_, i, all) => { all[i] = infl[i]; });
     // מפרקים לפי מבנה הגוף
     const pos = this.rest.map((p) => p.clone());
     infl.forEach((x, i) => { if (x) pos.forEach((p, k) => { p.x += x * joints[i][k * 3]; p.y += x * joints[i][k * 3 + 1]; p.z += x * joints[i][k * 3 + 2]; }); });

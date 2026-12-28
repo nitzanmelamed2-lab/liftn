@@ -74,8 +74,17 @@ const WHY = {
   lean: "זה יותר שריר ממה שסביר במשקל הזה.",
   loss: "בירידה כזאת במשקל קשה לשמור על השריר ולבנות עוד.",
 };
+const atWeight = (d) => d.targetWeightKg === undefined ? "במשקל של היום" : `במשקל יעד ${d.targetWeightKg} ק״ג`;
 const stepNames = ({ muscleStep, toneStep }) => [muscleStep && `שרירים "${MUSCLE_STEPS[muscleStep]}"`, toneStep && `חיטוב "${TONE_STEPS[toneStep]}"`].filter(Boolean).join(" עם ");
-const whyBlocked = (d, { problem, weight }) => `${stepNames(d)}: לא זמין ${d.targetWeightKg === undefined ? "במשקל של היום" : `במשקל יעד ${d.targetWeightKg} ק״ג`}. ${WHY[problem]} אפשר לבחור צעד קטן יותר${weight ? `, או משקל יעד של ${weight} ק״ג` : ""}.`;
+// הצעד הזמין הקרוב, שקטן מזה שלא זמין. קודם באותו מחוון, ואם אין בו, במחוון השני
+function smallerStep(d, name) {
+  for (const key of [name, name === "muscleStep" ? "toneStep" : "muscleStep"])
+    for (let i = d[key] - 1; i >= 0; i--) if (!stepIssue({ ...d, [key]: i })) return { ...d, [key]: i };
+}
+const FAR_KG = 3;                                                 // מעל המרחק הזה מציעים קודם צעד קטן יותר, ורק אחר כך משקל אחר
+const whyBlocked = (d, { problem, weight }, step) => step
+  ? `${stepNames(d)}: לא זמין ${atWeight(d)}. ${WHY[problem]} הצעד הקרוב שמתאים: ${stepNames(step) || `"${MUSCLE_STEPS[0]}"`}.${weight ? ` אפשר גם לבחור משקל יעד של ${weight} ק״ג.` : ""}`
+  :  `${stepNames(d)}: לא זמין ${atWeight(d)}. ${WHY[problem]} אפשר לבחור צעד קטן יותר${weight ? `, או משקל יעד של ${weight} ק״ג` : ""}.`;
 
 // מחברת את המחוונים לטופס. changed נקראת אחרי כל שינוי. מחזירה פונקציה שמציירת את המצב
 function wireSteps(form, d, changed) {
@@ -83,20 +92,20 @@ function wireSteps(form, d, changed) {
   const result = form.querySelector("#steps-result");
   // לכל מחוון הסבר משלו, מיד מתחתיו, כדי שיראו אותו גם בטלפון
   const notes = new Map(both.map((input) => {
-    const text = el("p", { role: "status" }), action = el("button", { class: "btn-text -ms-3", type: "button", hidden: true });
-    const box = el("div", { class: "steps-note" }, text, action);
+    const text = el("p", { role: "status" }), actions = [0, 1].map(() => el("button", { class: "btn-text -ms-3 block", type: "button", hidden: true }));
+    const box = el("div", { class: "steps-note" }, text, ...actions);
     input.closest(".slider").append(box);
-    return [input, { box, text, action }];
+    return [input, { box, text, actions }];
   }));
   let refused;                                                     // צעד שניסו ולא זמין
   const weight = () => { const { values, problems } = numbers(form, TARGET_FIELDS.slice(0, 1)); return problems.targetWeightKg ? undefined : values.targetWeightKg; };
   const at = (m, t) => ({ ...d, targetWeightKg: weight(), muscleStep: m, toneStep: t });
   const typed = () => ["targetFatPercent", "targetMuscleKg"].some((name) => form.elements[name].value !== "");
-  const say = (where, message, label, onclick) => notes.forEach(({ box, text, action }, input) => {
+  const say = (where, message, ...buttons) => notes.forEach(({ box, text, actions }, input) => {   // buttons: [כיתוב, פעולה]
     const mine = input === where, words = mine ? message : "";
     if (text.textContent !== words) text.textContent = words;      // רק שינוי מוקרא
     box.classList.toggle("notice", Boolean(words));
-    action.hidden = !mine || !label; action.textContent = label ?? ""; action.onclick = onclick;
+    actions.forEach((action, i) => { const [label, onclick] = (mine && buttons[i]) || []; action.hidden = !label; action.textContent = label ?? ""; action.onclick = onclick ?? null; });
   });
   for (const input of both) input.addEventListener("input", () => {
     const issue = (x) => stepIssue(input === muscle ? at(x, Number(tone.value)) : at(Number(muscle.value), x));
@@ -128,14 +137,18 @@ function wireSteps(form, d, changed) {
       : `משוער: כ-${Math.round(goal.fat)}% שומן, כ-${Math.round(goal.muscle ?? estimateMuscle(goal))} ק״ג שריר${goal.guess.includes("weight") ? ", במשקל של היום" : ""}.`;
     const wish = refused ?? (now && { ...next, input: m ? muscle : tone }), issue = wish && stepIssue(wish);
     if (health) return say(muscle, next.targetWeightKg === undefined ? ISSUES[health] : "");   // כשיש משקל יעד, ההסבר ליד השדה שלו
-    if (issue) return say(wish.input, whyBlocked(wish, issue), issue.weight && `לשנות את משקל היעד ל-${issue.weight} ק״ג`, () => {
-      form.elements.targetWeightKg.value = issue.weight;
-      muscle.value = wish.muscleStep; tone.value = wish.toneStep;
-      for (const x of both) last.set(x, Number(x.value));
-      refused = undefined; wish.input.focus(); changed();
-      say(wish.input, `משקל היעד עכשיו ${issue.weight} ק״ג.`);
-    });
-    if (on && typed()) return say(tone, "עכשיו קובעים המחוונים, ולא המספרים שהזנת.", "לחזור למספרים שלי", () => { back(); muscle.focus(); changed(); });
+    if (issue) {
+      const far = !issue.weight || Math.abs(issue.weight - (wish.targetWeightKg ?? d.weightKg)) > FAR_KG, step = far ? smallerStep(wish, wish.input.name) : undefined;
+      const choose = (steps, message) => {
+        muscle.value = steps.muscleStep; tone.value = steps.toneStep;
+        for (const x of both) last.set(x, Number(x.value));
+        refused = undefined; wish.input.focus(); changed(); say(wish.input, message);
+      };
+      const lighter = step && [`לבחור ${stepNames(step) || `"${MUSCLE_STEPS[0]}"`}`, () => choose(step, `נבחר ${stepNames(step) || `"${MUSCLE_STEPS[0]}"`}. משקל היעד לא השתנה.`)];
+      const other = issue.weight && [`לשנות את משקל היעד ל-${issue.weight} ק״ג`, () => { form.elements.targetWeightKg.value = issue.weight; choose(wish, `משקל היעד עכשיו ${issue.weight} ק״ג.`); }];
+      return say(wish.input, whyBlocked(wish, issue, step), ...[lighter, other].filter(Boolean));
+    }
+    if (on && typed()) return say(tone, "עכשיו קובעים המחוונים, ולא המספרים שהזנת.", ["לחזור למספרים שלי", () => { back(); muscle.focus(); changed(); }]);
     say(muscle, "");
   };
 }

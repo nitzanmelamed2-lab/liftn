@@ -44,14 +44,19 @@ const step = (x, a, b) => { const t = clamp((x - a) / (b - a)); return t * t * (
 
 // מהמספרים לצורת הדמות. קודם ההרכב, ורק אחריו הנפח: כך שומן ושריר נראים בכל משקל.
 export function shapeFor(v, table) {
-  // כמה הגוף שרירי ביחס לצפוי, בנקודות אחוז שומן. העקומה מתקרבת לקצה ולא נחתכת, ולכן כל שינוי נראה.
-  // המספרים כוילו לפי מבני הגוף שליה וניצן אישרו [לאימות]
-  const usual = estimateMuscle(v), lean = usualFat(v) - v.fat + 28 * ((v.muscle ?? usual) / usual - 1);
+  // extra: כמה שריר יש מעבר לחצי מהמסה הרזה. dry: כמה פחות שומן מהצפוי, אחרי מה שהשריר עצמו מסביר.
+  // כך תוספת שריר ממלאת כתפיים, זרועות וירכיים (strong), וירידה בשומן מצרה מותן ובטן (trim), בלי להגדיל את הזרועות (ONB-06).
+  // שתי העקומות מתקרבות לקצה ולא נחתכות, ולכן כל שינוי נראה, בכל גיל ובכל נקודת התחלה. הגדלים כוילו לפי מראה [לאימות]
+  const usual = estimateMuscle(v), extra = (v.muscle ?? usual) / usual - 1, x = extra / .123, y = (usualFat(v) - v.fat - 72 * extra) / 8;
+  const strong = x > 0 ? 1.25 * (1 - Math.exp(-1.61 * x)) : .6 * Math.tanh(1.8 * x);
+  const trim = (y > 0 ? 1.3 * Math.tanh(.92 * y) : .6 * Math.tanh(y / .6)) * (1 - .35 * clamp(strong));
+  // כמה הגוף שרירי ביחס לצפוי, בנקודות אחוז שומן. המספרים כוילו לפי מבני הגוף שליה וניצן אישרו [לאימות]
+  const lean = usualFat(v) - v.fat + 19 * extra - 5 * clamp(y);
   let muscle = .15 + (lean > 0 ? .6 * Math.tanh(lean / (6 + .8 * Math.max(0, bmi(v) - 22))) + .02 * lean : .75 * Math.tanh(lean / 30));
   if (muscle > 1) muscle = 1 + .25 * Math.tanh((muscle - 1) / .25);      // תקרה רכה: מספרים לא אפשריים לא מעוותים את הדמות
   // שומן קל משריר (Siri 1961), ולכן באותו משקל הוא תופס יותר נפח. כשיש יותר שומן מהצפוי מוסיפים עד 5%, כדי שיראו שהגוף מלא יותר
   const target = bmi(v) * 1.03 * (v.fat / 100 + 4.5) / 4.95 * (1 + .05 * Math.tanh(Math.max(0, -lean) / 12));
   let [lo, hi] = table.fat;
   for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (bmiAt(table, muscle, mid) < target) lo = mid; else hi = mid; }
-  return { muscle, fat: (lo + hi) / 2, tone: step(muscle, .55, .88) * (1 - step(v.fat, 16, 28)) };
+  return { muscle, fat: (lo + hi) / 2, tone: Math.max(step(muscle, .55, .88) * (1 - step(v.fat, 16, 28)), .8 * step(usualFat(v) - v.fat, 0, 10)), strong, trim };
 }
