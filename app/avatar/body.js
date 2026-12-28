@@ -50,8 +50,9 @@ export function shapeFor(v, table) {
   const usual = estimateMuscle(v), extra = (v.muscle ?? usual) / usual - 1, x = extra / .123, y = (usualFat(v) - v.fat - 72 * extra) / 8;
   const strong = x > 0 ? 1.25 * (1 - Math.exp(-1.61 * x)) : .6 * Math.tanh(1.8 * x);
   const trim = (y > 0 ? 1.3 * Math.tanh(.92 * y) : .6 * Math.tanh(y / .6)) * (1 - .35 * clamp(strong));
+  // בלי תוספת שריר, מעט שומן לא מגדיל זרועות. ככל שיש יותר שריר ההפחתה הזאת נעלמת.
   // כמה הגוף שרירי ביחס לצפוי, בנקודות אחוז שומן. המספרים כוילו לפי מבני הגוף שליה וניצן אישרו [לאימות]
-  const lean = usualFat(v) - v.fat + 19 * extra - 5 * clamp(y);
+  const lean = usualFat(v) - v.fat + 21 * extra - 5 * clamp((usualFat(v) - v.fat) / 8) * (1 - clamp(x / 1.8));
   let muscle = .15 + (lean > 0 ? .6 * Math.tanh(lean / (6 + .8 * Math.max(0, bmi(v) - 22))) + .02 * lean : .75 * Math.tanh(lean / 30));
   if (muscle > 1) muscle = 1 + .25 * Math.tanh((muscle - 1) / .25);      // תקרה רכה: מספרים לא אפשריים לא מעוותים את הדמות
   // שומן קל משריר (Siri 1961), ולכן באותו משקל הוא תופס יותר נפח. כשיש יותר שומן מהצפוי מוסיפים עד 5%, כדי שיראו שהגוף מלא יותר
