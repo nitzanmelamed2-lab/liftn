@@ -8,7 +8,7 @@ import * as account from "./account/screens.js";
 import { deleteAccount, settings } from "./account/settings.js";
 import * as tabs from "./screens/tabs.js";
 import { step } from "./onboarding/screens.js";
-import { allowedStep, forStorage, targetProblem, toDraft, toRecords } from "./onboarding/flow.js";
+import { allowedStep, forStorage, targetProblem, toDraft, toRecords, withGoals } from "./onboarding/flow.js";
 
 const DRAFT = "liftn-draft";
 const TAB_NAMES = ["today", "workouts", "nutrition", "progress", "coaches"];
@@ -31,7 +31,7 @@ async function openDraft() {
     draft = toDraft(profile, goal ?? null, weightKg);
     editing = true;
   } else {
-    draft = { ...readDraft(), ...(profile && { age: profile.age, acceptedDemo: true, ageFromSignup: true }) };
+    draft = { ...withGoals(readDraft() ?? {}), ...(profile && { age: profile.age, acceptedDemo: true, ageFromSignup: true }) };
   }
 }
 

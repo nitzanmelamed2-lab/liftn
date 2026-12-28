@@ -5,7 +5,7 @@ import { COACHES, coachPhoto } from "../coaches.js";
 import { tooYoung } from "../account/screens.js";
 import { ISSUES, LOOK, createViewer, describe, disclaimer } from "../avatar/viewer.js";
 import {
-  LIMITS, STEPS, avatarBodies, canTargetFat, compositionProblem, estimates, goalOptions, inRange, speak, stepsFor, targetProblem,
+  LIMITS, STEPS, WEIGHT_GOALS, avatarBodies, canTargetFat, compositionProblem, estimates, goalOptions, goalsWithoutTargets, inRange, keepRange, speak, stepsFor, targetProblem,
 } from "./flow.js";
 
 const DAYS = [["א", "ראשון"], ["ב", "שני"], ["ג", "שלישי"], ["ד", "רביעי"], ["ה", "חמישי"], ["ו", "שישי"], ["ש", "שבת"]];
@@ -14,6 +14,13 @@ const SEXES = [["f", "נקבה", "gender-female"], ["m", "זכר", "gender-male"
 const YES_NO = [["yes", "כן", "check-circle"], ["no", "לא", "x-circle"]];
 const PROFESSIONAL = "כדאי להתייעץ עם רופאה או עם איש או אשת מקצוע לפני שמתחילים.";
 const PROBLEM_FIELD = { "low-bmi": "targetWeightKg", "low-fat": "targetFatPercent", contradiction: "targetMuscleKg" };
+const CHANGE = "אפשר לשנות את משקל היעד, או לחזור ולשנות את המטרה.";
+// משקל יעד שלא מתאים למטרת המשקל שנבחרה (ONB-05, ONB-06)
+const CONFLICTS = {
+  "not-loss": (d) => `נבחרה ירידה במשקל, אבל משקל היעד לא נמוך מהמשקל היום (${d.weightKg} ק״ג). ${CHANGE}`,
+  "not-gain": (d) => `נבחרה עלייה במשקל, אבל משקל היעד לא גבוה מהמשקל היום (${d.weightKg} ק״ג). ${CHANGE}`,
+  "not-keep": (d) => `נבחרה שמירה על המשקל, אבל משקל היעד רחוק מהמשקל היום (${d.weightKg} ק״ג). לשמירה מתאים יעד בין ${keepRange(d.weightKg).join(" ל-")} ק״ג. ${CHANGE}`,
+};
 
 // למה אין דמות. בכל מקרה אפשר לקבוע יעד במספרים ולהמשיך
 const NO_FIGURE = {
@@ -42,6 +49,7 @@ const TARGET_FIELDS = [["targetWeightKg", "weightKg"], ["targetFatPercent", "fat
 function targetIssue(d) {
   const issue = targetProblem(d);
   if (!issue) return {};
+  if (CONFLICTS[issue]) return { targetWeightKg: CONFLICTS[issue](d) };
   const name = PROBLEM_FIELD[issue];
   return { [name === "targetMuscleKg" && d.targetMuscleKg === undefined ? "targetFatPercent" : name]: ISSUES[issue] };
 }
@@ -83,11 +91,11 @@ const VIEWS = {
       el("p", { class: "hint" }, "לא שואלים איזה מהם, ולא שומרים את הסיבה. בתשובה \"כן\" האפליקציה עובדת בלי יעדי משקל וקלוריות."),
       el("p", { class: "notice", "data-when": "safety" }, PROFESSIONAL),
     ],
-    read: (form) => {
+    read: (form, d) => {
       const noTargets = yesNo[picked(form, "safety")];
       // בלי יעדים: מה שהוזן קודם על משקל והרכב גוף נמחק גם מהטיוטה
-      const cleared = noTargets && Object.fromEntries(["weightKg", "sex", "fatPercent", "muscleKg", "goal", "targetWeightKg", "targetFatPercent", "targetMuscleKg"].map((key) => [key, undefined]));
-      return { values: { noTargets, ...cleared }, problems: noTargets === undefined ? { safety: "כדי להמשיך צריך לבחור תשובה." } : {} };
+      const cleared = noTargets && Object.fromEntries(["weightKg", "sex", "fatPercent", "muscleKg", "targetWeightKg", "targetFatPercent", "targetMuscleKg"].map((key) => [key, undefined]));
+      return { values: { noTargets, ...cleared, ...(noTargets && { goals: goalsWithoutTargets(d.goals) }) }, problems: noTargets === undefined ? { safety: "כדי להמשיך צריך לבחור תשובה." } : {} };
     },
   },
   body: {
@@ -121,9 +129,12 @@ const VIEWS = {
     },
   },
   goal: {
-    title: () => "מה המטרה?",
-    body: (d) => [choices({ name: "goal", legend: "המטרה שלי", hideLegend: true, options: goalOptions(d), value: d.goal })],
-    read: (form) => ({ values: { goal: picked(form, "goal") } }),
+    title: () => "מה המטרות?",
+    body: (d) => [choices({
+      name: "goals", legend: "המטרות שלי", hideLegend: true, options: goalOptions(d), value: d.goals ?? [], multiple: true, onlyOne: WEIGHT_GOALS,
+      hint: d.noTargets ? "אפשר לבחור כמה." : "אפשר לבחור כמה. מבין שלוש מטרות המשקל, בוחרים אחת.",
+    })],
+    read: (form) => ({ values: { goals: pickedAll(form, "goals") } }),
   },
   target: {
     title: () => "לאן רוצים להגיע?",

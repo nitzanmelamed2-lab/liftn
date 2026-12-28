@@ -63,7 +63,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await finish(page);
     assert.match(await heading(page), /נועה/);
     const saved = await documentsOf(email), profile = saved["profile/main"];
-    assert.deepEqual(Object.keys(profile).sort(), ["acceptedDemo", "age", "coach", "days", "goal", "gymDays", "heightCm", "nickname", "noTargets", "onboarded", "pauseLoadChanges", "sex", "updatedAt", "workoutTypes"]);
+    assert.deepEqual(Object.keys(profile).sort(), ["acceptedDemo", "age", "coach", "days", "goals", "gymDays", "heightCm", "nickname", "noTargets", "onboarded", "pauseLoadChanges", "sex", "updatedAt", "workoutTypes"]);
     assert.equal(Object.keys(saved).filter((path) => path.startsWith("goals/")).length, 1);
     assert.equal(Object.keys(saved).filter((path) => path.startsWith("weights/")).length, 1);
     await page.reload();
@@ -143,6 +143,60 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     assert.deepEqual(Object.keys(saved), ["profile/main"]);
     assert.equal(saved["profile/main"].noTargets.booleanValue, true);
     assert.ok(!/היריון|הריון|הנקה|אכילה|רפואי/.test(JSON.stringify(saved)));
+  });
+
+  test("כמה מטרות: מטרת משקל אחת, מקלדת וקורא מסך (ONB-05)", async () => {
+    const { page, email } = await signedUp();
+    await answer(page, "name"); await answer(page, "safety", () => page.check("[name=safety][value=no]"));
+    await answer(page, "body", async () => { await page.fill("#heightCm", "165"); await page.fill("#weightKg", "65"); await page.check("[name=sex][value=f]"); });
+    await answer(page, "composition"); await at(page, "start/goal"); await page.locator("[name=goals]").first().waitFor();
+    const chosen = () => page.locator("[name=goals]:checked").evaluateAll((all) => all.map((x) => x.value));
+    const box = (name) => page.getByRole("checkbox", { name, exact: true }), status = page.locator("fieldset [role=status]");
+    assert.deepEqual(await chosen(), []);
+    assert.match(await page.locator("fieldset").getAttribute("aria-describedby"), /goals-hint/);
+    assert.equal(await page.locator("#goals-hint").textContent(), "אפשר לבחור כמה. מבין שלוש מטרות המשקל, בוחרים אחת.");
+    // מקלדת בלבד: Tab עובר בין כל חמש האפשרויות, ורווח מסמן ומבטל
+    const key = (...keys) => keys.reduce((before, k) => before.then(() => page.keyboard.press(k)), Promise.resolve());
+    await page.locator("h1").focus();
+    await key("Tab", "Space"); assert.deepEqual(await chosen(), ["loss"]); assert.equal(await status.textContent(), "");
+    await key("Tab", "Tab", "Tab", "Space"); assert.deepEqual(await chosen(), ["loss", "strength"]);
+    await key("Shift+Tab", "Space"); assert.deepEqual(await chosen(), ["gain", "strength"]);
+    assert.equal(await status.textContent(), "נבחרה עלייה במשקל. הסימון של ירידה במשקל בוטל.");
+    assert.equal(await page.evaluate(() => document.activeElement.value), "gain"); // המיקוד לא זז
+    assert.deepEqual([await box("ירידה במשקל").isChecked(), await box("עלייה במשקל").isChecked()], [false, true]);
+    await key("Space"); assert.deepEqual(await chosen(), ["strength"]); assert.equal(await status.textContent(), "");
+    await box("התמדה").check(); await box("ירידה במשקל").check(); await checkPage(page, "כמה מטרות");
+    await press(page, "המשך"); await at(page, "start/target");
+    // משקל יעד שסותר את המטרה
+    await page.fill("#targetWeightKg", "70"); await press(page, "המשך");
+    assert.match(await page.locator("#targetWeightKg-problem").textContent(), /נבחרה ירידה במשקל, אבל משקל היעד לא נמוך מהמשקל היום \(65 ק״ג\)/);
+    assert.equal(await page.evaluate(() => location.hash), "#/start/target");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "targetWeightKg");
+    await page.fill("#targetWeightKg", "60"); await press(page, "המשך");
+    for (const step of ["schedule", "types"]) await answer(page, step);
+    await answer(page, "pain", () => page.check("[name=pain][value=no]")); await answer(page, "coach"); await at(page, "today");
+    const profile = (await documentsOf(email))["profile/main"];
+    assert.deepEqual(profile.goals.arrayValue.values.map((x) => x.stringValue), ["loss", "strength", "habit"]);
+  });
+
+  test("חשבון ישן עם goal אחד: נטען כרשימה, ונשמר בלי לאבד נתונים (ONB-05)", async () => {
+    const { page, email } = await signedUp();
+    await finish(page);
+    const uid = await uidOf(email), { goals, ...old } = (await documentsOf(email))["profile/main"];
+    await put(`users/${uid}/profile/main`, { ...old, goal: { stringValue: "strength" } });
+    assert.ok(!("goals" in (await documentsOf(email))["profile/main"]));
+    await page.reload(); await page.waitForSelector(".hero");
+    await page.goto(`${app.url}#/coaches`); await press(page, "לבחור בניצן"); // עדכון חלקי של חשבון ישן
+    await page.waitForFunction(() => document.activeElement.id === "my-coach");
+    await page.goto(`${app.url}#/start/goal`); await at(page, "start/goal"); await page.locator("[name=goals]").first().waitFor();
+    assert.ok(await page.isChecked("[value=strength]"));
+    await answer(page, "goal", () => page.check("[value=habit]"));
+    for (const step of ["target", "schedule", "types", "gym", "pain", "coach"]) await answer(page, step);
+    await at(page, "today");
+    const saved = (await documentsOf(email))["profile/main"], { updatedAt, coach, ...same } = old;
+    assert.ok(!("goal" in saved));
+    assert.deepEqual(saved.goals.arrayValue.values.map((x) => x.stringValue), ["strength", "habit"]);
+    for (const name in same) assert.deepEqual(saved[name], same[name], name);
   });
 
   test("יעד לא בריא נחסם, ומעבר ל״ללא יעדים״ מוחק יעד קיים", async () => {

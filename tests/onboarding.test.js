@@ -1,12 +1,12 @@
 // ההיגיון של השאלון (ONB-01 עד ONB-11), בלי מסך.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowedStep, canTargetFat, compositionProblem, estimates, forStorage, goalOptions, stepsFor, targetProblem, toDraft, toRecords, avatarBodies } from "../app/onboarding/flow.js";
+import { allowedStep, canTargetFat, compositionProblem, estimates, forStorage, goalConflict, goalOptions, keepRange, stepsFor, targetProblem, toDraft, toRecords, avatarBodies } from "../app/onboarding/flow.js";
 import { loginError, resetError, signupError } from "../app/account/errors.js";
 
 const DRAFT = {
   age: 30, acceptedDemo: true, ageFromSignup: true, nickname: "נועה", address: "f", noTargets: false, heightCm: 165, weightKg: 65, sex: "f",
-  goal: "loss", targetWeightKg: 60, days: [0, 2], workoutTypes: ["gym"], gymDays: 2, gymFocus: "both", pauseLoadChanges: false, coach: "lia",
+  goals: ["loss"], targetWeightKg: 60, days: [0, 2], workoutTypes: ["gym"], gymDays: 2, gymFocus: "both", pauseLoadChanges: false, coach: "lia",
 };
 
 test("הצעדים לפי התשובות", () => {
@@ -31,8 +31,8 @@ test("ללא יעדים: רק כוח והתמדה, ולא נשמר שום נתו
   const saved = toRecords({ ...DRAFT, noTargets: true, fatPercent: 30, muscleKg: 20, targetFatPercent: 25 });
   assert.equal(saved.goal, null);
   assert.equal(saved.weightKg, undefined);
-  for (const key of ["goal", "sex", "fatPercent", "muscleKg", "weightKg"]) assert.ok(!(key in saved.profile), key);
-  assert.equal(toRecords({ ...DRAFT, noTargets: true, goal: "strength" }).profile.goal, "strength");
+  for (const key of ["goal", "goals", "sex", "fatPercent", "muscleKg", "weightKg"]) assert.ok(!(key in saved.profile), key);
+  assert.deepEqual(toRecords({ ...DRAFT, noTargets: true, goals: ["loss", "strength", "habit"] }).profile.goals, ["strength", "habit"]);
 });
 
 test("מה נשמר: בלי שדות ריקים ובלי שאריות מחדר הכושר", () => {
@@ -101,4 +101,28 @@ test("הדמויות: מתי הן מופיעות, ומה מוערך (ONB-06, SAF
   // מי ששרירית היום נשארת שרירית באותה מידה
   const strong = avatarBodies({ ...d, fatPercent: 25, muscleKg: 30, targetWeightKg: 68 });
   assert.ok(Math.abs(strong.goal.muscle - 30) < .01);
+});
+
+test("חשבון ישן עם goal אחד נטען כרשימה, בלי לאבד נתונים (ONB-05)", () => {
+  const { goals, ...rest } = toRecords(DRAFT).profile;
+  const draft = toDraft({ ...rest, goal: "loss" }, { weightKg: 60 }, 65);
+  assert.deepEqual(draft.goals, ["loss"]);
+  assert.ok(!("goal" in draft));
+  assert.deepEqual(toRecords(draft), toRecords(DRAFT)); // כל השאר נשאר, ונשמר בשדה החדש
+  assert.ok(!("goals" in toDraft(rest, null, 65)));     // לא נבחרה מטרה
+});
+
+test("משקל היעד לא סותר את מטרת המשקל (ONB-05, ONB-06)", () => {
+  const check = (goals, targetWeightKg, weightKg = 65) => goalConflict({ goals, weightKg, targetWeightKg });
+  for (const [goals, target, expected] of [
+    [["loss"], 64.9, null], [["loss"], 65, "not-loss"], [["loss", "strength"], 70, "not-loss"],
+    [["gain"], 65.1, null], [["gain"], 65, "not-gain"], [["habit", "gain"], 60, "not-gain"],
+    [["keep"], 65, null], [["keep"], 63.1, null], [["keep"], 66.9, null], [["keep"], 63, "not-keep"], [["keep"], 67, "not-keep"],
+    [["strength", "habit"], 80, null], [undefined, 80, null], [["loss"], undefined, null],
+  ]) assert.equal(check(goals, target), expected, `${goals} ${target}`);
+  assert.equal(goalConflict({ goals: ["loss"], targetWeightKg: 80 }), null); // בלי משקל נוכחי
+  assert.deepEqual([keepRange(65), keepRange(100)], [[63.1, 66.9], [97, 103]]);
+  // קודם הבריאות: יעד נמוך מדי נחסם כ-low-bmi
+  assert.equal(targetProblem({ ...DRAFT, goals: ["gain"], targetWeightKg: 45 }), "low-bmi");
+  assert.equal(targetProblem({ ...DRAFT, targetWeightKg: 70 }), "not-loss");
 });
