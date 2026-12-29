@@ -7,7 +7,7 @@
   },
   "scripts": {
     "build:ui": "node tools/ui/build.mjs",
-    "test:app": "node --test tests/bidi.test.js tests/body.test.js tests/onboarding.test.js tests/theme.test.js tests/workouts.test.js tests/store.test.js tests/chat.test.js",
+    "test:app": "node --test tests/bidi.test.js tests/body.test.js tests/onboarding.test.js tests/theme.test.js tests/workouts.test.js tests/store.test.js tests/chat.test.js tests/videos.test.js",
     "test:e2e": "firebase emulators:exec --only auth,firestore --project demo-liftn \"node --test tests/e2e/app.test.js\"",
     "test:rules": "firebase emulators:exec --only firestore --project demo-liftn \"node --test tests/firestore.rules.test.js\"",
     "test:agent": "firebase emulators:exec --only firestore --project demo-liftn \"node --test agent/test/*.test.js\""

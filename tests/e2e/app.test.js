@@ -359,8 +359,87 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await answer(page, "schedule", async () => { await page.check('[name=days][value="1"]'); await page.check('[name=days][value="4"]'); });
     for (const step of ["types", "pain", "coach"]) await answer(page, step);
     await at(page, "today"); await page.goto(`${app.url}#/workouts`); await press(page, "בניית התוכנית");
-    await page.getByText("יום שני, הסרטונים עוד לא חוברו").waitFor(); await page.getByText("יום חמישי, אימון בסטודיו").waitFor();
+    await page.getByText("יום שני, לבחירת סרטון").waitFor(); await page.getByText("יום חמישי, אימון בסטודיו").waitFor();
     await checkPage(page, "בלי חדר כושר");
+  });
+
+  // סרטונים (WRK-06). כל פנייה ל-YouTube נרשמת
+  const youtube = (page) => { const seen = []; page.on("request", (r) => { if (/youtube|ytimg/.test(new URL(r.url()).host)) seen.push(r); }); return seen; };
+  const agree = (page) => press(page, "מסכימים, לסרטונים");
+  const shown = (page) => page.locator(".video").evaluateAll((all) => all.map((x) => x.dataset.id));
+  const openFilter = (page) => page.locator("summary").filter({ hasText: "סינון" }).click();
+  const videosOpen = async (page, path = "workouts/videos") => { await page.goto(`${app.url}#/${path}`); await at(page, "workouts/videos"); await page.getByRole("heading", { name: "סרטונים", exact: true }).waitFor(); };
+
+  test("סרטונים: הסכמה, סינון, ניקוי, אין תוצאות וחזרה לאותו מקום (WRK-06)", async () => {
+    const { page } = await signedUp(), seen = youtube(page); await finish(page);
+    await page.goto(`${app.url}#/workouts`); await page.getByRole("link", { name: /סרטונים/ }).click(); await at(page, "workouts/videos");
+    await page.getByRole("heading", { name: "לפני שממשיכים" }).waitFor(); await checkPage(page, "הסכמה");
+    await page.goto(`${app.url}#/workouts/videos/u1zhPBMSMjk`); await page.getByRole("heading", { name: "לפני שממשיכים" }).waitFor();
+    assert.equal(seen.length, 0); // לפני ההסכמה שום דבר לא נטען
+    await videosOpen(page); await agree(page); await page.getByText("94 סרטונים", { exact: true }).waitFor();
+    assert.equal((await shown(page)).length, 94);
+    await page.waitForTimeout(300);
+    assert.ok(seen.length > 0 && seen.length < 60, `${seen.length} תמונות`); assert.ok(seen.every((r) => r.url().startsWith("https://i.ytimg.com/vi/")));
+    const first = page.locator(".video").first();
+    assert.match(await first.innerText(), /הסרטון של Move With Nicole/);
+    assert.match(await first.locator(".yt").getAttribute("href"), /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/); assert.equal(await first.locator(".yt").getAttribute("rel"), "noopener");
+    assert.match(await page.locator('[data-id="2mkR5LPhOC4"], .video').first().innerText(), /דקות · /);
+    assert.equal(await page.locator(".video").filter({ hasText: "הרמה: הערכה שלנו" }).count(), 36);
+    await checkPage(page, "סרטונים");
+    await page.evaluate(() => scrollTo(0, 0)); await openFilter(page);
+    await page.getByLabel("כוח עם משקולות").check(); await page.getByText("12 סרטונים", { exact: true }).waitFor();
+    await page.getByLabel("עברית", { exact: true }).focus(); await page.keyboard.press("Space"); // גם במקלדת
+    await page.getByText("אין סרטון שמתאים לכל הסינון").waitFor(); await checkPage(page, "אין תוצאות");
+    await press(page, "בלי סינון לפי סוג (20)"); await page.getByText("20 סרטונים", { exact: true }).waitFor();
+    // חזרה מסרטון: אותו סינון, והמיקוד על אותו כרטיס
+    const id = (await shown(page))[5]; await page.locator(`[data-key="${id}"]`).click(); await at(page, `workouts/videos/${id}`);
+    await page.getByRole("button", { name: "חזרה לסרטונים" }).click(); await at(page, "workouts/videos"); await page.getByText("20 סרטונים", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.key), id);
+    await press(page, "ניקוי הסינון"); assert.equal((await shown(page)).length, 94); assert.equal(await page.getByRole("button", { name: "ניקוי הסינון" }).isVisible(), false);
+    // יציאה מוחקת את ההסכמה
+    await logout(page); assert.equal(await page.evaluate(() => localStorage.getItem("liftn-videos")), null);
+  });
+
+  test("סרטון: הנגן נטען רק אחרי לחיצה, עם referrer, ברוחב מלא ובלי כיסוי. תקלה ומזהה זר (WRK-06)", async () => {
+    const { page } = await signedUp(), seen = youtube(page); await finish(page); await videosOpen(page); await agree(page);
+    const players = () => seen.filter((r) => r.url().includes("nocookie"));
+    await page.goto(`${app.url}#/workouts/videos/u1zhPBMSMjk`); await page.getByText("בלחיצה הסרטון נטען מ-YouTube, ו-Google מקבלת מידע על הצפייה.").waitFor();
+    await checkPage(page, "סרטון"); assert.equal(players().length, 0); assert.equal(await page.locator("iframe").count(), 0);
+    await press(page, "הפעלת הסרטון"); await page.frameLocator("iframe").getByText("נגן מדומה").waitFor();
+    assert.match(players()[0].url(), /^https:\/\/www\.youtube-nocookie\.com\/embed\/u1zhPBMSMjk\?/); assert.equal((await players()[0].allHeaders()).referer, app.url);
+    await checkPage(page, "נגן");
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 740 }); await page.locator("iframe").scrollIntoViewIfNeeded();
+      const box = await page.locator("iframe").boundingBox(); assert.ok(box.width >= 200 && box.height >= 200 && box.width <= width, JSON.stringify(box));
+      assert.deepEqual(await page.evaluate(() => { const r = document.querySelector("iframe").getBoundingClientRect(); return [[0.02, 0.05], [0.98, 0.05], [0.5, 0.5], [0.02, 0.95], [0.98, 0.95]].map(([x, y]) => document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)?.tagName); }), Array(5).fill("IFRAME"));
+    }
+    assert.ok(seen.every((r) => ["i.ytimg.com", "www.youtube-nocookie.com"].includes(new URL(r.url()).host))); // בלי סקריפט ועוגיות של youtube.com
+    // בלי אינטרנט
+    await page.goto(`${app.url}#/workouts/videos/W9YcvvRops0`); await page.getByRole("button", { name: "הפעלת הסרטון" }).waitFor(); await app.disconnect(page);
+    await press(page, "הפעלת הסרטון"); await page.getByText("הסרטון לא נטען, כי אין חיבור לאינטרנט.").waitFor();
+    assert.equal(await page.getByRole("link", { name: /^לפתיחה ב-YouTube/ }).getAttribute("href"), "https://www.youtube.com/watch?v=W9YcvvRops0"); await checkPage(page, "סרטון בלי חיבור");
+    await app.disconnect(page, false); await press(page, "ניסיון נוסף"); await page.frameLocator("iframe").getByText("נגן מדומה").waitFor();
+    // נגן שלא עונה
+    await page.context().route("https://www.youtube-nocookie.com/**", () => {});
+    await page.goto(`${app.url}#/workouts/videos/nafCdLpb6_E`); await press(page, "הפעלת הסרטון"); await page.getByText(/הסרטון עוד לא נטען/).waitFor({ timeout: 20000 });
+    const before = seen.length; await page.goto(`${app.url}#/workouts/videos/aaaaaaaaaaa`); await at(page, "workouts/videos"); assert.ok(seen.slice(before).every((r) => !r.url().includes("aaaaaaaaaaa")));
+  });
+
+  test("סרטונים: כניסה מהתוכנית, כאב ותוכנית קלה (WRK-06, SAF)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email);
+    const text = (x) => ({ stringValue: x }), pain = { arrayValue: { values: [{ mapValue: { fields: { area: text("knee") } } }] } };
+    const checked = () => page.locator("form.inside input:checked").evaluateAll((all) => all.map((x) => x.value));
+    await videosOpen(page, "workouts/videos/type/home-pilates"); await agree(page); await page.getByText("24 סרטונים", { exact: true }).waitFor(); assert.deepEqual(await checked(), ["פילאטיס"]);
+    await videosOpen(page, "workouts/videos/type/yoga"); await page.getByText("39 סרטונים", { exact: true }).waitFor(); assert.equal(await page.locator(".notice").count(), 0);
+    await put(`users/${uid}/workouts/p1`, { date: text(todayInIsrael()), sessionId: text("full-a"), name: text("כל הגוף"), status: text("done"), startedAt: { integerValue: Date.now() }, exercises: { arrayValue: {} }, pain });
+    await page.reload(); await page.locator(".notice").getByText(/דיווחת על כאב \(ברך\)/).waitFor();
+    assert.deepEqual(await checked(), ["מתחילות", "כל הרמות"]); await page.getByText("53 סרטונים", { exact: true }).waitFor();
+    const order = await page.locator(".video").evaluateAll((all) => all.map((x) => x.textContent.includes("הערכה שלנו"))); assert.deepEqual(order, [...order].sort((a, b) => a - b));
+    await openFilter(page); await page.getByRole("checkbox", { name: "כל הרמות" }).uncheck(); await page.getByText("25 סרטונים", { exact: true }).waitFor(); await checkPage(page, "סרטונים עם כאב");
+    await page.locator(".video .main").first().click(); await page.locator(".notice").getByText(/דיווחת על כאב/).waitFor();
+    // תוכנית קלה, לפי השאלון
+    const other = await signedUp(); await finish(other.page, { safety: "yes" }); await videosOpen(other.page); await agree(other.page);
+    await other.page.locator(".notice").getByText(/זו גרסה קלה/).waitFor(); await other.page.getByText("53 סרטונים", { exact: true }).waitFor();
   });
 
   test("אימון מלא: רישום, תיקון, מחיקה, ״ביטול״, סיום ו״בפעם הקודמת״ (WRK-03, WRK-04, UX-01)", async () => {
@@ -592,7 +671,8 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await saveSet(page, "goblet-squat", 102.25, 10);
     for (const width of [360, 390]) {
       await page.setViewportSize({ width, height: 780 });
-      for (const path of ["today", "workouts", "workouts/session/full-a", log, base, `${base}/pain`, "nutrition", "progress", "coaches", "coaches/chat", "profile", "settings", "start/schedule", "start/coach"]) {
+      for (const path of ["today", "workouts", "workouts/session/full-a", log, base, `${base}/pain`, "nutrition", "progress", "coaches", "coaches/chat", "profile", "settings", "start/schedule", "start/coach", "workouts/videos", "workouts/videos/lmC_rTb7Ax4"]) {
+        await page.evaluate(() => localStorage.setItem("liftn-videos", "1"));
         await page.goto(`${app.url}#/${path}`); await at(page, path); await page.locator("h1").waitFor();
         // בגודל רגיל אף מילה בכותרת לא נשברת באמצע
         assert.deepEqual(await page.evaluate(() => { const text = document.querySelector("h1").firstChild, range = document.createRange(); return [...text.data.matchAll(/\S+/g)].filter((m) => { range.setStart(text, m.index); range.setEnd(text, m.index + m[0].length); return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1; }).map((m) => m[0]); }), [], `${width}: ${path}, כותרת`);
@@ -609,7 +689,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const { page } = await started(), log = await page.evaluate(() => location.hash.slice(2)), base = log.split("/exercise")[0];
     for (const width of [360, 390, 1280]) {
       await page.setViewportSize({ width, height: 780 });
-      for (const path of ["today", "workouts", "nutrition", "progress", "coaches", "workouts/session/full-a", log, base, `${base}/swap/goblet-squat`, `${base}/pain`, "coaches/chat", "settings", "settings/delete"]) {
+      for (const path of ["today", "workouts", "nutrition", "progress", "coaches", "workouts/session/full-a", log, base, `${base}/swap/goblet-squat`, `${base}/pain`, "coaches/chat", "settings", "settings/delete", "workouts/videos", "workouts/videos/u1zhPBMSMjk"]) {
         await page.goto(`${app.url}#/${path}`); await at(page, path);
         const link = page.getByRole("link", { name: "הפרופיל שלי", exact: true }), box = await link.boundingBox(), main = await page.locator("main").boundingBox();
         assert.equal(await link.count(), 1, path);

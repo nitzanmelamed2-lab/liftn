@@ -47,6 +47,7 @@ const targetText = (e) => `${count(e.sets, "סט אחד", "סטים")} × ${amou
 const restText = (e) => `מנוחה ${e.restSec} שניות`;
 const areaNames = (areas) => areas.map((area) => PAIN_AREAS[area]?.[0] ?? "אזור אחר").join(", ");
 export const painText = (areas, say) => `דיווחת על כאב (${areaNames(areas)}). ${say("כדאי לעצור ולא לאמץ את האזור, ולפנות לאיש או אשת מקצוע לפני שאת ממשיכה.", "כדאי לעצור ולא לאמץ את האזור, ולפנות לאיש או אשת מקצוע לפני שאתה ממשיך.", "כדאי לעצור ולא לאמץ את האזור, ולפנות לאיש או אשת מקצוע לפני שממשיכים.")}`;
+export const lightText = (say) => say("זו גרסה קלה, לפי התשובות שלך בשאלון. כדאי להתייעץ עם איש או אשת מקצוע לפני שאת מתחילה.", "זו גרסה קלה, לפי התשובות שלך בשאלון. כדאי להתייעץ עם איש או אשת מקצוע לפני שאתה מתחיל.", "זו גרסה קלה, לפי התשובות שלך בשאלון. כדאי להתייעץ עם איש או אשת מקצוע לפני שמתחילים.");
 
 const page = (title, back, ...content) => el("main", { class: "page with-nav" }, el("div", { class: "topbar" }, back, me()), el("h1", { tabindex: "-1" }, title), ...content);
 
@@ -104,13 +105,17 @@ function experienceForm({ say, value, button, submit }) {
 // שורה של אימון או פעילות מהתוכנית. גם ב"היום". לפעילות אין משך ידוע, ולכן גם אין טבעת
 export function planRow(item, i) {
   const day = `יום ${DAYS[item.weekday]}`, activity = item.type && ACTIVITIES[item.type];
-  if (activity) return el("div", { class: "row" }, thumb([], i), words(activity[0], `${day}, ${item.type === "machines" ? "אימון בסטודיו" : "הסרטונים עוד לא חוברו"}`));
+  if (activity && item.type === "machines") return el("div", { class: "row" }, thumb([], i), words(activity[0], `${day}, אימון בסטודיו`));
+  if (activity) return el("a", { class: "row", href: `#/workouts/videos/type/${item.type}` }, thumb([], i), words(activity[0], `${day}, לבחירת סרטון`), goIcon());
   const [title, sub] = splitName(item.name);
   return el("a", { class: "row", href: `#/workouts/session/${item.sessionId}` }, thumb(item.exercises, i), words(title, [day, sub].filter(Boolean).join(", ")), minutesRing(item.minutes));
 }
 
+// הכניסה לסרטונים (WRK-06), גם כשעוד אין תוכנית
+const videosRow = () => el("a", { class: "row plain", href: "#/workouts/videos" }, el("span", { class: "text-action" }, icon("monitor-play", 24)), words("סרטונים", "יוגה, פילאטיס וכוח בבית"), goIcon());
+
 export function week({ profile, store, draw }) {
-  const say = speak(profile.address), plan = store.plan(), today = TODAY(), screen = (...content) => el("main", { class: "page with-nav" }, headline("אימונים"), ...content);
+  const say = speak(profile.address), plan = store.plan(), today = TODAY(), screen = (...content) => el("main", { class: "page with-nav" }, headline("אימונים"), ...content, videosRow());
   if (!store.loaded() && !plan) return screen(el("p", { role: "status" }, "טוענים את התוכנית…"));
 
   const missing = profile.partial ? [] : missingAnswers(profile);
@@ -144,7 +149,7 @@ export function week({ profile, store, draw }) {
   const days = [...plan.sessions, ...(plan.activities ?? [])].sort((a, b) => a.weekday - b.weekday), past = workouts.filter((w) => w.status !== "in_progress").slice(0, 10);
   return screen(
     pain.areas.length > 0 && el("p", { class: "notice" }, painText(pain.areas, say)),
-    known && plan.basis.light && el("p", { class: "notice" }, say("זו גרסה קלה, לפי התשובות שלך בשאלון. כדאי להתייעץ עם איש או אשת מקצוע לפני שאת מתחילה.", "זו גרסה קלה, לפי התשובות שלך בשאלון. כדאי להתייעץ עם איש או אשת מקצוע לפני שאתה מתחיל.", "זו גרסה קלה, לפי התשובות שלך בשאלון. כדאי להתייעץ עם איש או אשת מקצוע לפני שמתחילים.")),
+    known && plan.basis.light && el("p", { class: "notice" }, lightText(say)),
     open && el("a", { class: "btn", href: `#/workouts/log/${open.id}` }, `להמשיך את האימון: ${open.name}`),
     changed && (missing.length ? askAnswers() : el("div", { class: "card stack" }, el("p", {}, plan.basis ? "התשובות בשאלון השתנו מאז שהתוכנית נבנתה. אפשר לעדכן אותה, והמשקלים שנרשמו יישארו." : "התוכנית הזאת לא נבנתה מהשאלון. אפשר להחליף אותה בתוכנית לפי התשובות שלך."),
       canRenew ? renew("עדכון התוכנית", experience) : experienceForm({ say, button: "עדכון התוכנית", submit: (answer) => build(answer, plan) }))),

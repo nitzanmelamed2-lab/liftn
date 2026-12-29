@@ -30,7 +30,7 @@ function nextUp(store, today) {
   if (!next) return { small: "התוכנית שלך", name: "אין אימונים השבוע", lines: ["אפשר לעדכן את הימים בשאלון."], button: link("#/start/schedule", "עדכון הימים") };
   const done = workouts.some((w) => w.date === today && w.status === "done");
   const small = `האימון הבא: ${next.in === 0 ? "היום" : next.in === 1 ? "מחר" : `יום ${DAYS[next.weekday]}`}`, when = next.in === 0 ? "today" : done ? "done" : "rest";
-  if (next.type) return { small, name: ACTIVITIES[next.type][0], lines: [next.type === "machines" ? "אימון בסטודיו." : "הסרטונים עוד לא חוברו."], button: link("#/workouts", "לתוכנית השבועית"), when };
+  if (next.type) return { small, name: ACTIVITIES[next.type][0], lines: [next.type === "machines" ? "אימון בסטודיו." : "אפשר לבחור סרטון."], button: next.type === "machines" ? link("#/workouts", "לתוכנית השבועית") : link(`#/workouts/videos/type/${next.type}`, "לסרטונים"), when };
   return { small, name: next.name, lines: [`בערך ${next.minutes} דקות`, next.exercises.length === 1 ? "תרגיל אחד" : `${next.exercises.length} תרגילים`], button: link(`#/workouts/session/${next.sessionId}`, next.in === 0 ? "להתחיל" : "לאימון"), when };
 }
 

@@ -9,6 +9,7 @@ import * as account from "./account/screens.js";
 import { deleteAccount, settings } from "./account/settings.js";
 import * as tabs from "./screens/tabs.js";
 import { profileScreen } from "./screens/profile.js";
+import { forgetVideos, startWith, videoList, videoPage } from "./screens/videos.js";
 import { createStore } from "./workouts/store.js";
 import { clearRest } from "./workouts/rest.js";
 import * as training from "./workouts/screens.js";
@@ -141,6 +142,15 @@ async function render({ quiet } = {}) {
   if (first !== "settings") keepFrom(path());
   if (first === "settings") return show(second === "delete" ? deleteAccount(context) : settings(context), null);
   if (!TAB_NAMES.includes(first)) return redirect("today");
+  if (first === "workouts" && second === "videos") {
+    // בלי האימונים לא יודעים אם יש דיווח כאב
+    if (!store.loaded() && !profile.partial) return show(waiting(), first);
+    const [id, activity] = rest;
+    if (id === "type") { startWith(context, activity); return redirect("workouts/videos"); }
+    if (!id) return show(videoList(context), first, { quiet, focus });
+    const screen = rest.length === 1 && videoPage(context, id);
+    return screen ? show(screen) : redirect("workouts/videos");
+  }
   if (first === "workouts" && second) {
     const [id, action, exerciseId] = rest;
     const screen = second === "session" ? training.session(context, id)
@@ -172,7 +182,7 @@ async function refresh() {
   if (mine !== store || state !== "ready") return;
   if (failedNow && ["today", "workouts"].includes(path().split("/")[0])) return show(failed());
   const waitingFor = root.querySelector("h1") === null;
-  if (waitingFor || (["today", "workouts"].includes(path()) && snapshot(mine) !== before)) render({ quiet: !waitingFor });
+  if (waitingFor || (["today", "workouts", "workouts/videos"].includes(path()) && snapshot(mine) !== before)) render({ quiet: !waitingFor });
 }
 // סיכום חדש שנוצר בזמן שהאפליקציה הייתה פתוחה ברקע
 async function renewSummary() {
@@ -190,6 +200,7 @@ async function reconnect() {
 }
 
 function remember() {
+  if (path().startsWith("workouts/videos/type/")) return; // כתובת מעבר בלבד
   if (visited.at(-2) === path()) visited.pop();
   else if (visited.at(-1) !== path()) visited.push(path());
 }
@@ -250,7 +261,7 @@ onAuthStateChanged(auth, (next) => {
   if (user) { dropDraft(); visited.length = 0; history.replaceState(null, "", "#/welcome"); }
   store?.clear(); clearRest(); // יציאה: שום דבר לא נשאר בטלפון
   if (chat) chat.close(); else forgetChat(sessionStorage);
-  training.hideToast(); training.forgetTyped(); keepFrom(null);
+  training.hideToast(); training.forgetTyped(); forgetVideos(); keepFrom(null);
   user = profile = store = chat = null;
   state = "guest";
   render();
