@@ -29,8 +29,8 @@ export async function start() {
     url, browser, problems,
     async disconnect(page, off = true) { if (off) offline.add(page.context()); await page.context().setOffline(off); },
     // בלי webgl: כמו מכשיר בלי תלת-ממד. כך רוב הבדיקות מהירות, והשאלון נבדק גם בלי דמויות
-    async open({ width = 360, height = 740, scale = 1, path = "", webgl = false, worker = false } = {}) {
-      const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, locale: "he-IL", timezoneId: "Asia/Jerusalem", serviceWorkers: worker ? "allow" : "block" });
+    async open({ width = 360, height = 740, scale = 1, path = "", webgl = false, worker = false, motion = false } = {}) {
+      const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: motion ? "no-preference" : "reduce", locale: "he-IL", timezoneId: "Asia/Jerusalem", serviceWorkers: worker ? "allow" : "block" });
       // אותם קבצים ש-gstatic מגיש, מתוך חבילת firebase באותה גרסה
       await context.route("https://www.gstatic.com/firebasejs/**", async (route) => {
         const file = new URL(route.request().url()).pathname.split("/").pop();
