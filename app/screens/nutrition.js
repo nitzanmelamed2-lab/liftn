@@ -23,11 +23,11 @@ const careful = (profile) => Boolean(profile.partial || profile.noTargets !== fa
 const top = (...content) => el("div", { class: "topbar" }, ...content, me());
 const thumb = (name, tone = 0) => el("span", { class: "thumb", "data-tone": tone % 3 }, icon(name, 30));
 const out = (href, ...content) => el("a", { href, target: "_blank", rel: "noopener" }, ...content, el("span", { class: "sr-only" }, " (נפתח בלשונית חדשה)"));
-// תמונה אם יש, ואייקון אם אין או אם היא לא נטענה
+// תמונה אם יש, ואייקון אם אין או אם היא לא נטענה. loading לפני src, אחרת חלק מהדפדפנים טוענים את כולן מיד
 function dishThumb(recipe, tone) {
   const box = thumb(ICONS[recipe.meal], tone), src = pictureOf(recipe.id, "small");
   if (src) {
-    const drawn = box.firstChild, image = el("img", { src, alt: "", width: 62, height: 62, loading: "lazy", decoding: "async" });
+    const drawn = box.firstChild, image = el("img", { loading: "lazy", decoding: "async", src, alt: "", width: 62, height: 62 });
     image.addEventListener("error", () => image.replaceWith(drawn));
     drawn.replaceWith(image);
   }
@@ -36,7 +36,7 @@ function dishThumb(recipe, tone) {
 function dishPicture(recipe) {
   const src = pictureOf(recipe.id);
   if (!src) return null;
-  const figure = el("figure", { class: "stack !gap-1.5" }, el("img", { class: "block w-full aspect-[4/3] object-cover rounded-card shadow-card", src, alt: "", width: 800, height: 600 }), el("figcaption", { class: "hint" }, "תמונת המחשה שנוצרה ב-AI"));
+  const figure = el("figure", { class: "stack !gap-1.5" }, el("img", { class: "block w-full max-w-[501px] aspect-[4/3] object-cover rounded-card shadow-card", src, alt: "", width: 800, height: 600 }), el("figcaption", { class: "hint" }, "תמונת המחשה שנוצרה ב-AI"));
   figure.firstChild.addEventListener("error", () => figure.replaceWith(thumb(ICONS[recipe.meal])));
   return figure;
 }

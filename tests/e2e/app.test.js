@@ -727,16 +727,22 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await logout(page); assert.ok(!JSON.stringify(await page.evaluate(() => [localStorage, sessionStorage])).includes("חלב"));
   });
 
-  test("תמונות מנות: קטנה ברשימה, גדולה עם כיתוב, ואייקון כשאין או כשלא נטענה (REC-11)", async () => {
-    const { page } = await signedUp(); await finish(page);
-    // רשימה ותמונה מדומות: בינתיים אין תמונות במאגר
-    await page.route("**/nutrition/pictures.js", async (route) => route.fulfill({ contentType: "text/javascript", body: (await (await route.fetch()).text()).replace(/PICTURES = \[.*?\]/s, 'PICTURES = ["own-01", "own-02"]') }));
-    await page.route("**/nutrition/pictures/*.webp", (route) => (route.request().url().includes("own-01") ? route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="#777"/></svg>' }) : route.fulfill({ contentType: "image/webp", body: "x" })));
-    await nutrition(page, "nutrition/recipes"); await page.reload(); await page.locator('[data-key="own-01"] img').waitFor();
-    await page.locator('[data-key="own-02"] svg').first().waitFor(); assert.equal(await page.locator('[data-key="own-02"] img').count(), 0); assert.equal(await page.locator('[data-key="own-03"] .thumb svg').count(), 1);
+  test("תמונות מנות: נטענות בגלילה, גדולה עם כיתוב, ואייקון כשתמונה לא נטענה (REC-11)", async () => {
+    const { page } = await signedUp(); await finish(page); const asked = new Set();
+    page.on("request", (request) => { if (request.url().includes("/nutrition/pictures/")) asked.add(request.url().split("/").pop()); });
+    await page.route("**/nutrition/pictures/own-02*.webp", (route) => route.fulfill({ contentType: "image/webp", body: "x" }));
+    const shown = (id) => page.waitForFunction((x) => document.querySelector(`[data-key="${x}"] img`)?.naturalWidth === 192, id);
+    await nutrition(page, "nutrition/recipes"); await shown("own-01");
+    await page.locator('[data-key="own-02"] svg').first().waitFor(); assert.equal(await page.locator('[data-key="own-02"] img').count(), 0);
     assert.equal(await page.locator('[data-key="own-01"] img').evaluate((x) => x.getBoundingClientRect().width), 62);
-    await page.locator('[data-key="own-01"]').click(); await page.getByText("תמונת המחשה שנוצרה ב-AI").waitFor(); assert.ok(await page.locator("figure img").evaluate((x) => x.getBoundingClientRect().width > 300)); await checkPage(page, "מתכון עם תמונה");
-    for (const id of ["own-02", "own-03"]) { await nutrition(page, `nutrition/recipes/${id}`); await page.getByRole("heading", { name: recipeOf(id).name }).waitFor(); await page.locator("main > .thumb").waitFor(); assert.equal(await page.getByText("תמונת המחשה שנוצרה ב-AI").count(), 0, id); }
+    assert.ok(asked.size > 0 && asked.size < 60, `נטענו מראש ${asked.size}`); assert.ok([...asked].every((name) => name.endsWith("-small.webp"))); assert.ok(!asked.has("nhlbi-76-small.webp"));
+    await page.locator('[data-key="nhlbi-76"]').scrollIntoViewIfNeeded(); await shown("nhlbi-76");
+    for (const id of ["own-01", "nhlbi-76"]) {
+      await nutrition(page, `nutrition/recipes/${id}`); await page.getByRole("heading", { name: recipeOf(id).name }).waitFor(); await page.getByText("תמונת המחשה שנוצרה ב-AI").waitFor();
+      await page.waitForFunction(() => document.querySelector("figure img")?.naturalWidth > 192); assert.ok(await page.locator("figure img").evaluate((x) => x.getBoundingClientRect().width > 300));
+    }
+    await checkPage(page, "מתכון עם תמונה");
+    await nutrition(page, "nutrition/recipes/own-02"); await page.locator("main > .thumb svg").waitFor(); assert.equal(await page.getByText("תמונת המחשה שנוצרה ב-AI").count(), 0);
   });
 
   test("תזונה ב״ללא יעדים״: הערכים סגורים, ואין יעד או קלוריות במסך (SAF-02)", async () => {
@@ -752,9 +758,13 @@ describe("האפליקציה", { concurrency: 4 }, () => {
   test("תזונה בלי אינטרנט: מתכונים תמיד, ומאכלים אחרי פעם אחת עם חיבור (UX-05)", async () => {
     const { page } = await planned({ worker: true });
     await page.evaluate(async () => { await navigator.serviceWorker.ready; }); await page.reload(); await page.waitForTimeout(1500);
-    await nutrition(page, "nutrition/foods"); await page.fill("#food", "בננות"); await page.getByText(/^\d+ מאכלים$/).waitFor(); await page.waitForTimeout(500);
+    await nutrition(page, "nutrition/foods"); await page.fill("#food", "בננות"); await page.getByText(/^\d+ מאכלים$/).waitFor();
+    await nutrition(page, "nutrition/recipes"); await page.waitForFunction(() => document.querySelector('[data-key="own-01"] img')?.naturalWidth === 192); await nutrition(page, "nutrition/foods"); await page.waitForTimeout(500);
     await app.disconnect(page); await page.reload(); await page.fill("#food", "תפוחים"); await page.getByText(/^\d+ מאכלים$/).waitFor();
     await nutrition(page, "nutrition/recipes/own-01"); await page.getByRole("heading", { name: "שקשוקה" }).waitFor();
+    // מה שהוצג נשמר, ובמקום השאר אייקון (REC-11)
+    await page.locator("main > .thumb svg").waitFor(); await nutrition(page, "nutrition/recipes"); await page.waitForFunction(() => document.querySelector('[data-key="own-01"] img')?.naturalWidth === 192);
+    await page.locator('[data-key="nhlbi-76"]').scrollIntoViewIfNeeded(); await page.locator('[data-key="nhlbi-76"] .thumb svg').waitFor();
   });
 
   // ---- הפרופיל (UX-14) ----

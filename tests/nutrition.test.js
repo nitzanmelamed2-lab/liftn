@@ -136,9 +136,9 @@ test("חיפוש: עם קליפה, עצם או גרעינים אחרי אותו 
   assert.equal(names("בננה עם קליפה")[0], "בננה, עם קליפה");
 });
 
-test("תמונות מנות: כל מזהה ברשימה הוא מתכון, ולכל אחד שני קבצים (REC-11)", async () => {
-  const files = await readdir(new URL("../app/nutrition/pictures/", import.meta.url)).catch(() => []);
-  assert.ok(PICTURES.every((id) => recipeOf(id)));
-  assert.deepEqual(files.sort(), PICTURES.flatMap((id) => [`${id}.webp`, `${id}-small.webp`]).sort());
-  if (!PICTURES.includes("own-01")) assert.equal(pictureOf("own-01"), null);
+test("תמונות מנות: לכל מתכון שני קבצים, ואין קובץ בלי מתכון (REC-11)", async () => {
+  const files = await readdir(new URL("../app/nutrition/pictures/", import.meta.url));
+  assert.deepEqual([...PICTURES].sort(), RECIPES.map((r) => r.id).sort());
+  assert.deepEqual(files.sort(), RECIPES.flatMap((r) => [`${r.id}.webp`, `${r.id}-small.webp`]).sort());
+  assert.match(pictureOf("own-01"), /\/nutrition\/pictures\/own-01\.webp$/); assert.match(pictureOf("own-01", "small"), /own-01-small\.webp$/); assert.equal(pictureOf("nothing"), null);
 });
