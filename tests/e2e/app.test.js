@@ -592,7 +592,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await saveSet(page, "goblet-squat", 102.25, 10);
     for (const width of [360, 390]) {
       await page.setViewportSize({ width, height: 780 });
-      for (const path of ["today", "workouts", "workouts/session/full-a", log, base, `${base}/pain`, "nutrition", "progress", "coaches", "settings", "start/schedule", "start/coach"]) {
+      for (const path of ["today", "workouts", "workouts/session/full-a", log, base, `${base}/pain`, "nutrition", "progress", "coaches", "coaches/chat", "profile", "settings", "start/schedule", "start/coach"]) {
         await page.goto(`${app.url}#/${path}`); await at(page, path); await page.locator("h1").waitFor();
         // בגודל רגיל אף מילה בכותרת לא נשברת באמצע
         assert.deepEqual(await page.evaluate(() => { const text = document.querySelector("h1").firstChild, range = document.createRange(); return [...text.data.matchAll(/\S+/g)].filter((m) => { range.setStart(text, m.index); range.setEnd(text, m.index + m[0].length); return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1; }).map((m) => m[0]); }), [], `${width}: ${path}, כותרת`);
@@ -602,6 +602,93 @@ describe("האפליקציה", { concurrency: 4 }, () => {
         await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
       }
     }
+  });
+
+  // ---- הפרופיל (UX-14) ----
+  test("כפתור הפרופיל: בכל מסך אחרי הכניסה, למעלה משמאל, ולא בשאלון (UX-14)", async () => {
+    const { page } = await started(), log = await page.evaluate(() => location.hash.slice(2)), base = log.split("/exercise")[0];
+    for (const width of [360, 390, 1280]) {
+      await page.setViewportSize({ width, height: 780 });
+      for (const path of ["today", "workouts", "nutrition", "progress", "coaches", "workouts/session/full-a", log, base, `${base}/swap/goblet-squat`, `${base}/pain`, "coaches/chat", "settings", "settings/delete"]) {
+        await page.goto(`${app.url}#/${path}`); await at(page, path);
+        const link = page.getByRole("link", { name: "הפרופיל שלי", exact: true }), box = await link.boundingBox(), main = await page.locator("main").boundingBox();
+        assert.equal(await link.count(), 1, path);
+        assert.ok(box.width >= 44 && box.width === box.height && box.x - main.x <= 60 && box.y <= 60, `${width} ${path}: ${JSON.stringify(box)}`);
+      }
+    }
+    await page.goto(`${app.url}#/start/name`); await page.locator(".steps").waitFor(); assert.equal(await page.locator(".me").count(), 0);
+    assert.equal(await page.getByRole("link", { name: "הגדרות" }).count(), 0);
+  });
+
+  test("הפרופיל באמצע אימון: סטים, הקלדה וטיימר נשארים, ו״חזרה״ מחזירה לאותו תרגיל (UX-14)", async () => {
+    const { page } = await started(), rest = page.locator("section[aria-label=מנוחה]"), me = page.getByRole("link", { name: "הפרופיל שלי", exact: true });
+    await open(page, "dead-bug"); const here = await page.evaluate(() => location.hash);
+    await saveSet(page, "dead-bug", null, 8); await rest.waitFor(); const kept = await restKept(page);
+    await page.fill("#dead-bug-reps", "7");
+    const check = async (name) => {
+      await page.waitForFunction((x) => location.hash === x, here);
+      await page.getByRole("button", { name: /סט 1.*בוצע\. תיקון/ }).waitFor(); await rest.waitFor();
+      assert.equal((await restKept(page)).endsAt, kept.endsAt, name);
+    };
+    await me.click(); await at(page, "profile"); await press(page, "חזרה"); await check("חזרה"); assert.equal(await page.inputValue("#dead-bug-reps"), "7");
+    await me.click(); await at(page, "profile"); await page.evaluate(() => history.back()); await check("חזרה של הטלפון");
+    await me.click(); await page.getByRole("link", { name: /^הגדרות/ }).click(); await at(page, "settings"); await press(page, "חזרה לפרופיל"); await at(page, "profile"); await press(page, "חזרה"); await check("דרך ההגדרות");
+    await me.click(); await page.getByRole("link", { name: "עריכת התשובות" }).click(); await at(page, "start/name"); await press(page, "חזרה לפרופיל"); await at(page, "profile"); await press(page, "חזרה"); await check("דרך השאלון");
+    await me.click(); await at(page, "profile"); await page.reload(); await page.getByRole("heading", { name: "הפרופיל שלי" }).waitFor(); await press(page, "חזרה"); await check("אחרי רענון");
+    await synced(page); await logout(page); assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+  });
+
+  test("הפרופיל: כינוי, מספרים, מטרות, ימים ומאמנת. ״ללא יעדים״: בלי דמות ובלי מספרים (UX-14, SAF-02)", async () => {
+    const { page } = await signedUp(); await finish(page); await page.goto(`${app.url}#/profile`);
+    const main = page.locator("main"); await main.getByText("62 ק״ג", { exact: true }).waitFor();
+    const text = await main.innerText(); for (const word of ["נועה", "65 ק״ג", "משקל היעד", "כוח", "ראשון, רביעי", "ליה", "עריכת התשובות", "הגדרות", "המחשה בלבד, לא תחזית"]) assert.ok(text.includes(word), word);
+    await checkPage(page, "פרופיל");
+    // נטען רק כשנכנסים, ותקלה לא מפילה את שאר המסך
+    await page.goto(`${app.url}#/today`); await page.route(/firestore|127\.0\.0\.1:8080/, (route) => route.abort()); await page.goto(`${app.url}#/profile`);
+    await main.getByText("הדמויות לא נטענו").waitFor({ timeout: 30000 }); assert.ok((await main.innerText()).includes("ראשון, רביעי"));
+    await page.unroute(/firestore|127\.0\.0\.1:8080/); await press(page, "ניסיון נוסף"); await main.getByText("62 ק״ג", { exact: true }).waitFor();
+
+    const other = (await signedUp()).page; await finish(other, { safety: "yes" }); let asked = 0; other.on("request", (r) => { if (/runQuery/.test(r.url()) && /goals|weights/.test(r.postData() ?? "")) asked++; });
+    await other.goto(`${app.url}#/profile`); await other.getByText("בלי יעדי משקל וקלוריות").waitFor(); await other.waitForTimeout(300);
+    const none = await other.locator("main").innerText();
+    assert.ok(!/ק״ג|יעד:|המטרה|שומן|ס״מ/.test(none), none); assert.equal(await other.locator(".figures, .fact").count(), 0); assert.equal(asked, 0);
+    await checkPage(other, "פרופיל בלי יעדים");
+  });
+
+  test("הפרופיל מציג את שתי הדמויות (UX-14, AVA-01)", async () => {
+    const { page } = await signedUp({ webgl: true }); await finish(page); await page.goto(`${app.url}#/profile`);
+    await page.locator("canvas[aria-label*='שתי דמויות']:not([hidden])").waitFor({ timeout: 60000 });
+    await page.waitForFunction(() => performance.getEntriesByName("drawn").length > 0, null, { timeout: 60000 });
+    await page.goto(`${app.url}#/today`);
+  });
+
+  test("״סט נשמר״ והרקע של הכפתור הקבוע: לא מכסים כותרת, כפתור או שדה (UX-01, UX-10)", async () => {
+    const { page } = await started();
+    const covered = () => page.evaluate(() => {
+      const t = document.querySelector(".toast").getBoundingClientRect(), hit = (r) => r.width && r.bottom > t.top + 1 && r.top < t.bottom - 1;
+      const names = [...document.querySelectorAll("h1, .set-now, .rest, .kg, .dock > *, .me, .hero .btn-square")].filter((x) => hit(x.getBoundingClientRect())).map((x) => x.className || x.tagName);
+      
+      return { names, shown: t.height > 0 && t.top >= 0 && t.bottom <= innerHeight };
+    });
+    for (const [width, height] of [[360, 740], [360, 640], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      for (const exercise of ["goblet-squat", "dead-bug"]) {
+        await open(page, exercise); await saveSet(page, exercise, exercise === "dead-bug" ? null : 10, 8); await page.getByText(/^סט \d נשמר/).waitFor();
+        const found = await covered(); assert.deepEqual([found.names, found.shown], [[], true], `${width}×${height} ${exercise}`);
+      }
+    }
+    await open(page, "seated-row"); await saveSet(page, "seated-row", 20, 8); await page.locator(".rest").waitFor();
+    // הטיימר מעל רשימת הסטים, וגלוי כולו בלי גלילה (WRK-12)
+    await page.evaluate(() => document.querySelector(".toast").replaceChildren());
+    for (const [width, height] of [[360, 640], [360, 740], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      for (const exercise of ["goblet-squat", "seated-row"]) {
+        await open(page, exercise); await page.locator(".rest").waitFor(); await page.waitForTimeout(100);
+        const [scrolled, rest, sets, dock] = await page.evaluate(() => [scrollY, ...[".rest", ".sets", ".dock > .btn"].map((x) => document.querySelector(x).getBoundingClientRect().toJSON())]);
+        assert.ok(scrolled === 0 && rest.top >= 0 && rest.bottom <= dock.top && rest.bottom <= sets.top, `${width}×${height} ${exercise}: ${JSON.stringify([scrolled, rest, sets, dock])}`);
+      }
+    }
+    await checkPage(page, "הודעה למטה");
   });
 
   // ---- סיכום השבוע (AUT-01, AUT-02, AUT-04) ----
@@ -667,11 +754,11 @@ describe("האפליקציה", { concurrency: 4 }, () => {
         await answer(page, step, async () => { if (step === "name") await page.fill("#nickname", "א".repeat(20)); if (step === "body") { await page.fill("#heightCm", "170"); await page.fill("#weightKg", "68"); await page.check("[name=sex][value=f]"); } if (choice) await page.check(choice); });
       }
       await at(page, "today");
-      for (const path of ["today", "workouts", "nutrition", "progress", "coaches", "settings", "settings/delete"]) { await page.goto(`${app.url}#/${path}`); await at(page, path); await checkPage(page, path); }
+      for (const path of ["today", "workouts", "nutrition", "progress", "coaches", "coaches/chat", "profile", "settings", "settings/delete"]) { await page.goto(`${app.url}#/${path}`); await at(page, path); await checkPage(page, path); }
       await page.goto(`${app.url}credits.html`); await checkPage(page, "credits");
       // הגדלה ל-200%: חצי מהרוחב, ולפחות 320 (WCAG 1.4.10)
       await page.setViewportSize({ width: Math.max(320, width / 2), height: height / 2 });
-      for (const path of ["today", "coaches", "settings", "start/schedule"]) { await page.goto(`${app.url}#/${path}`); await at(page, path); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `200%: ${path}`); }
+      for (const path of ["today", "coaches", "profile", "settings", "start/schedule"]) { await page.goto(`${app.url}#/${path}`); await at(page, path); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `200%: ${path}`); }
     });
   }
 
@@ -1055,7 +1142,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const { page } = await chatPage(answered, { width: 1280, height: 800 });
     await page.goto(`${app.url}#/coaches/chat`); await at(page, "coaches/chat");
     const key = async (...keys) => { for (const k of keys) await page.keyboard.press(k); };
-    await page.locator("h1").focus(); await key("Tab", "Enter");
+    await page.locator("h1").focus(); await key("Tab", "Tab", "Enter"); // הפרופיל, ואז "הבנתי"
     await page.keyboard.type("איך עושים פלאנק?"); await key("Tab", "Enter"); await page.getByText("תשובה 1 של lia").waitFor();
     await checkPage(page, "שיחה במחשב");
     await page.setViewportSize({ width: 320, height: 640 });

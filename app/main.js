@@ -8,6 +8,7 @@ import { enter as animateIn, placesIn } from "./ui/motion.js";
 import * as account from "./account/screens.js";
 import { deleteAccount, settings } from "./account/settings.js";
 import * as tabs from "./screens/tabs.js";
+import { profileScreen } from "./screens/profile.js";
 import { createStore } from "./workouts/store.js";
 import { clearRest } from "./workouts/rest.js";
 import * as training from "./workouts/screens.js";
@@ -17,7 +18,7 @@ import { chatScreen } from "./chat/screen.js";
 import { step } from "./onboarding/screens.js";
 import { allowedStep, forStorage, targetProblem, toDraft, toRecords, withGoals } from "./onboarding/flow.js";
 
-const DRAFT = "liftn-draft";
+const DRAFT = "liftn-draft", FROM = "liftn-from";
 const TAB_NAMES = ["today", "workouts", "nutrition", "progress", "coaches"];
 const root = document.getElementById("app");
 
@@ -42,6 +43,11 @@ async function openDraft() {
     draft = { ...withGoals(readDraft() ?? {}), ...(profile && { age: profile.age, acceptedDemo: true, ageFromSignup: true }) };
   }
 }
+
+// ---- מאיפה נכנסו לפרופיל. נשמר בלשונית, כדי ש"חזרה" תעבוד גם אחרי רענון באמצע אימון ----
+let from = null;
+function keepFrom(to) { from = to; try { if (to) sessionStorage.setItem(FROM, to); else sessionStorage.removeItem(FROM); } catch { /* הדפדפן חוסם שמירה. ממשיכים בזיכרון */ } }
+function cameFrom() { try { return from ?? sessionStorage.getItem(FROM) ?? "today"; } catch { return from ?? "today"; } }
 
 // ---- כתובות ----
 const path = () => location.hash.replace(/^#\/?/, "");
@@ -110,7 +116,7 @@ async function render({ quiet } = {}) {
       name, draft, editing, show,
       go: (to) => go(`start/${to}`), back: (to) => back(`start/${to}`),
       update: (values) => { draft = { ...draft, ...values }; keepDraft(); return draft; },
-      leave: () => { const wasEditing = editing; dropDraft(); return wasEditing ? redirect("settings") : signOut(auth); },
+      leave: () => { const wasEditing = editing; dropDraft(); return wasEditing ? back("profile") : signOut(auth); },
       finish: async () => {
         const skipped = allowedStep(draft, "coach");
         if (skipped !== "coach") return go(`start/${skipped}`);
@@ -131,6 +137,8 @@ async function render({ quiet } = {}) {
     user, profile, store, go, chooseCoach, setNotice: (text) => { notice = text; }, draw: () => render(),
     back: (to, key) => { nextFocus = key; if (path() === to) render(); else back(to); },
   };
+  if (first === "profile") return second ? redirect("profile") : show(profileScreen({ ...context, leave: () => back(cameFrom()) }), null);
+  if (first !== "settings") keepFrom(path());
   if (first === "settings") return show(second === "delete" ? deleteAccount(context) : settings(context), null);
   if (!TAB_NAMES.includes(first)) return redirect("today");
   if (first === "workouts" && second) {
@@ -177,6 +185,7 @@ async function reconnect() {
   if (state !== "ready" || !store) return;
   if (!profile?.partial) { store.sync(); return renewSummary(); }
   try { const full = await loadProfile(user.uid); if (full) { profile = full; store.keepProfile(full); } } catch { return; }
+  if (path() === "profile") render();
   refresh();
 }
 
@@ -241,7 +250,7 @@ onAuthStateChanged(auth, (next) => {
   if (user) { dropDraft(); visited.length = 0; history.replaceState(null, "", "#/welcome"); }
   store?.clear(); clearRest(); // יציאה: שום דבר לא נשאר בטלפון
   if (chat) chat.close(); else forgetChat(sessionStorage);
-  training.hideToast();
+  training.hideToast(); training.forgetTyped(); keepFrom(null);
   user = profile = store = chat = null;
   state = "guest";
   render();

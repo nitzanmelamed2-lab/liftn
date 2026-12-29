@@ -4,8 +4,10 @@ import { el, icon, svg } from "./dom.js";
 import { logo } from "./logo.js";
 
 export const coachOf = (profile) => (COACHES[profile?.coach] ? profile.coach : USUAL);
-export const gear = () => el("a", { class: "btn-round gear", href: "#/settings", "aria-label": "הגדרות" }, icon("gear", 24));
+// הכניסה לפרופיל, בפינה השמאלית העליונה של כל מסך אחרי הכניסה
+export const me = () => el("a", { class: "me", href: "#/profile", "aria-label": "הפרופיל שלי" }, icon("user", 24));
 export const backTo = (href, text) => el("a", { class: "btn-square", href, "aria-label": text }, icon("arrow-right", 24));
+export const backButton = (text, onclick) => el("button", { class: "btn-square", type: "button", "aria-label": text, onclick }, icon("arrow-right", 24));
 
 // kind: today, details, exercise. המאמנת היא קישוט, ולכן בלי טקסט חלופי
 export const hero = (kind, coach, ...content) => el("div", { class: `hero hero-${kind}`, "data-coach": coach },
@@ -13,7 +15,7 @@ export const hero = (kind, coach, ...content) => el("div", { class: `hero hero-$
 export const screen = ({ head, nav }, ...content) => el("main", { class: `screen${nav ? " with-nav" : ""}` }, head, el("div", { class: "sheet" }, ...content));
 
 // ראש של לשונית בלי מאמנת גדולה
-export const headline = (title) => el("div", { class: "headline" }, el("h1", { tabindex: "-1", class: title.length > 10 && "long" }, title), logo("small", 5), gear());
+export const headline = (title) => el("div", { class: "headline" }, el("h1", { tabindex: "-1", class: title.length > 10 && "long" }, title), logo("small", 5), me());
 
 // "פלג גוף תחתון, דגש על סקוואט": הכותרת, והשורה שמתחתיה. רק בתצוגה
 export function splitName(name) {
