@@ -1,62 +1,102 @@
 /* המקום היחיד לצבעים, גופנים, ריווח ופינות. שינוי כאן מופיע בכל האתר.
    אחרי שינוי צבע: npm run build:ui (אייקונים ו-manifest) ואז npm run test:app (ניגודיות). */
-@font-face { font-family: "Fredoka"; font-weight: 400; font-display: swap; src: url("ui/fonts/fredoka-hebrew-400-normal.woff2") format("woff2"); unicode-range: U+0307-0308, U+05B0-05BC, U+05BE-05BF, U+05C1-05C2, U+05C7, U+05D0-05EA, U+05F3-05F4, U+20AA, U+FB2A-FB4B; }
-@font-face { font-family: "Fredoka"; font-weight: 500; font-display: swap; src: url("ui/fonts/fredoka-hebrew-500-normal.woff2") format("woff2"); unicode-range: U+0307-0308, U+05B0-05BC, U+05BE-05BF, U+05C1-05C2, U+05C7, U+05D0-05EA, U+05F3-05F4, U+20AA, U+FB2A-FB4B; }
-@font-face { font-family: "Fredoka"; font-weight: 400; font-display: swap; src: url("ui/fonts/fredoka-latin-400-normal.woff2") format("woff2"); unicode-range: U+0020-00FF, U+0131, U+0152-0153, U+2013-2014, U+2018-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122, U+2212; }
-@font-face { font-family: "Fredoka"; font-weight: 500; font-display: swap; src: url("ui/fonts/fredoka-latin-500-normal.woff2") format("woff2"); unicode-range: U+0020-00FF, U+0131, U+0152-0153, U+2013-2014, U+2018-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122, U+2212; }
+@font-face { font-family: "Google Sans"; font-weight: 400 700; font-display: swap; src: url("ui/fonts/google-sans-400-700.woff2") format("woff2"); }
+@font-face { font-family: "Gveret Levin"; font-weight: 400; font-display: swap; src: url("ui/fonts/gveret-levin-400.woff2") format("woff2"); }
 
 :root {
   /* משטחים */
-  --bg: #DFC9C3;
+  --bg: #F3E6E1;
   --surface: #FFF8F4;
-  --soft: #EBC4C5;
-  --calm: #D3BADF;
-  --deep: #4A2636;
-  /* תיבות: שדות, בחירות וכרטיסים. מעבר צבע, צל, ועיגול לאייקון */
-  --box-from: #FFF8F4;
-  --box-to: #F6DFDA;
-  --badge: #E9C3C4;
+  --field: #FFFFFF;
+  /* תיבות: מעבר צבע, מהקצה השמאלי אל הימני */
+  --pink-from: #F6DFDA;
+  --pink-to: #FFF8F4;
+  --lilac-from: #E6D3E6;
+  --lilac-to: #F8F0F7;
+  --week-from: #EAD9EA;
+  --week-to: #FBF3F8;
+  /* המשקל במסך התרגיל, ותיבת "עוד לא נבנה" */
+  --rose-from: #F8E2DC;
+  --rose-to: #E6B9B9;
+  /* הודעות */
+  --note: #FAE6D8;
+  /* סט שבוצע */
+  --done: #ECC9C8;
   /* מאחורי הדמויות, כמו הרקע שלהן ב-avatar.js */
   --studio: #DCD4CB;
   /* טקסט */
-  --text: #371E27;
-  --text-muted: #644750;
+  --text: #2A0F19;
+  --text-muted: #5C3743;
   --on-dark: #FFF8F4;
-  /* פעולות */
-  --action: #7A4467;
-  /* כפתור ראשי ותיבה נבחרת */
-  --fill-from: #8A5077;
-  --fill-to: #5B2F4B;
-  --fill-badge: #7B5470;
-  --on-action: #FFF8F4;
-  /* סימון */
-  --accent: #A9764F;
+  /* כפתור ראשי, יום נבחר, לשונית פעילה, סימון */
+  --fill-from: #4A0F26;
+  --fill-to: #74203F;
+  --fill-soft: #854560;
+  /* כפתור בהיר, על רקע בורדו */
+  --light-from: #F6D5CF;
+  --light-to: #FFF8F4;
+  --on-light: #4A0F26;
+  /* קישורים, אייקונים, טבעות ופסים */
+  --action: #74203F;
+  --ring-track: #ECD3CF;
+  --ring-dark: #E6BFBD;
+  --ring-dark-track: #7F3D56;
   --outline: #8B6573;
   --error: #8E1F2F;
-  /* כרטיס ראשי. טקסט רק על החלק הכהה: בפינה הבהירה הניגודיות נמוכה מ-4.5 */
-  --hero-from: #A06A95;
-  --hero-mid: #7A4467;
-  --hero-to: #4A2636;
 
-  /* גופן */
-  --font: "Fredoka", system-ui, sans-serif;
-  --weight-title: 400;
+  /* הרקע מאחורי המאמנת: מרכז, אמצע וקצה */
+  --lia-1: #8D3553;
+  --lia-2: #5A1531;
+  --lia-3: #3D0B20;
+  --nitzan-1: #8A4A72;
+  --nitzan-2: #5A2549;
+  --nitzan-3: #351229;
+  --details-1: #FDEEE9;
+  --details-2: #F3D3CF;
+  --details-3: #E6B9BB;
+  --exercise-1: #F8EDF5;
+  --exercise-2: #E3CBE0;
+  --exercise-3: #CBA9C9;
+  /* כרטיסי הבחירה במאמנת */
+  --lia-card-1: #F6DFD9;
+  --lia-card-2: #E6BDBB;
+  --nitzan-card-1: #F1DFEA;
+  --nitzan-card-2: #D2AFC8;
+  /* תמונות קטנות */
+  --thumb-pink-1: #F7DCD6;
+  --thumb-pink-2: #DBA6A8;
+  --thumb-lilac-1: #ECD5E2;
+  --thumb-lilac-2: #BD8DAC;
+  --thumb-peach-1: #FAE6D8;
+  --thumb-peach-2: #E2B697;
+
+  /* גופן. כתב היד רק למשפטים קצרים של המאמנת */
+  --font: "Google Sans", system-ui, sans-serif;
+  --font-hand: "Gveret Levin", "Google Sans", cursive;
+  --weight-title: 700;
   --weight-body: 400;
-  --weight-strong: 500;
-  --size-tiny: 0.75rem;
-  --size-small: 0.875rem;
-  --size-body: 1rem;
-  --size-lead: 1.125rem;
-  --size-heading: 1.375rem;
-  --size-title: 1.875rem;
+  --weight-medium: 500;
+  --weight-strong: 700;
+  --size-small: 0.8125rem;
+  --size-body: 0.9375rem;
+  --size-lead: 1rem;
+  --size-heading: 1.1875rem;
+  --size-hand: 1.5625rem;
+  --size-title: 1.9375rem;
+  --size-hero: 2.5rem;
+  --size-weight: 3.375rem;
 
   /* ריווח: כל המרווחים הם כפולות של היחידה הזאת */
   --space: 0.25rem;
 
   /* פינות וצל */
-  --round-card: 1.75rem;
-  --round-field: 24px;
-  --round-button: 999px;
-  --shadow-card: 0 0.375rem 1rem rgb(122 68 103 / 0.16);
-  --shadow-nav: 0 -0.25rem 1.25rem rgb(122 68 103 / 0.14);
+  --round-sheet: 30px;
+  --round-hero: 26px;
+  --round-card: 20px;
+  --round-button: 17px;
+  --round-thumb: 15px;
+  --round-full: 999px;
+  --shadow-card: 0 4px 14px rgb(74 15 38 / 0.08);
+  --shadow-button: 0 6px 16px rgb(74 15 38 / 0.25);
+  --shadow-nav: 0 8px 28px rgb(42 15 25 / 0.14);
 }
