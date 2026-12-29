@@ -209,8 +209,8 @@ test("יעד: רק בטווח בריא, ורק חדש (SAF-01, AVA-05)", async (
   await save(db, "main", FULL);
   await assertSucceeds(goal({ weightKg: 60, fatPercent: 25, muscleKg: 23 }));
   await assertFails(goal({ weightKg: 58 })); // שינוי של יעד קיים
-  await assertSucceeds(goal({ weightKg: 50.4 }, "g2")); // BMI 18.51
-  for (const bad of [{ weightKg: 50.3 }, { weightKg: 60, fatPercent: 20 }, { weightKg: 60, fatPercent: 60, muscleKg: 30 }, { weightKg: 60, note: "x" }, { fatPercent: 25 }, { weightKg: "60" }, { weightKg: 60, createdAt: Timestamp.fromMillis(0) }]) {
+  await assertSucceeds(goal({ weightKg: 49.1, fatPercent: 18 }, "g2")); // BMI 18.03
+  for (const bad of [{ weightKg: 49 }, { weightKg: 60, fatPercent: 17.9 }, { weightKg: 60, fatPercent: 60, muscleKg: 30 }, { weightKg: 60, note: "x" }, { fatPercent: 25 }, { weightKg: "60" }, { weightKg: 60, createdAt: Timestamp.fromMillis(0) }]) {
     await assertFails(goal(bad, "bad"));
   }
   await save(db, "main", change({ sex: "m" }));
@@ -222,6 +222,26 @@ test("יעד: רק בטווח בריא, ורק חדש (SAF-01, AVA-05)", async (
     await assertFails(getDocs(collection(other, "users/dana/goals")));
     await assertFails(deleteDoc(doc(other, "users/dana/goals/g1")));
   }
+});
+
+test("מי שכבר מתחת לגבול: היעד יכול להישאר או לעלות, ולא לרדת (AVA-05)", async () => {
+  const db = as("dana"); let n = 0;
+  const goal = (data) => setDoc(doc(db, `users/dana/goals/low${++n}`), { createdAt: serverTimestamp(), ...data });
+  await save(db, "main", change({ fatPercent: 15, muscleKg: undefined }));
+  await setDoc(doc(db, "users/dana/weights/w1"), { weightKg: 47, createdAt: serverTimestamp() }); // BMI 17.3
+  await seed("users/noa/weights/w9", { weightKg: 40 });
+  for (const good of [{ weightKg: 47 }, { weightKg: 48, fatPercent: 15 }, { weightKg: 47, fatPercent: 16 }]) await assertSucceeds(goal({ ...good, weightId: "w1" }));
+  await assertSucceeds(goal({ weightKg: 60, fatPercent: 15 }));   // מעל גבול המשקל לא צריך שקילה
+  for (const bad of [{ weightKg: 46.9, weightId: "w1" }, { weightKg: 47, fatPercent: 14.9, weightId: "w1" }, { weightKg: 47 },
+    { weightKg: 47, weightId: "none" }, { weightKg: 47, weightId: 1 }, { weightKg: 47, weightId: "" }, { weightKg: 47, weightId: "../../noa/weights/w9" }]) await assertFails(goal(bad));
+  // בלי אחוז שומן של היום חל הגבול הרגיל
+  await save(db, "main", change({ fatPercent: undefined, muscleKg: undefined }));
+  await assertFails(goal({ weightKg: 60, fatPercent: 17 }));
+  // שקילה ויעד באותה שמירה
+  const batch = writeBatch(db);
+  batch.set(doc(db, "users/dana/weights/w2"), { weightKg: 46, createdAt: serverTimestamp() });
+  batch.set(doc(db, "users/dana/goals/both"), { weightKg: 46, weightId: "w2", createdAt: serverTimestamp() });
+  await assertSucceeds(batch.commit());
 });
 
 test("הפרופיל, היעד והשקילה נשמרים יחד", async () => {

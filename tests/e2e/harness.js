@@ -38,7 +38,7 @@ export async function start() {
       });
       if (!webgl) await context.addInitScript(() => { const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return kind.startsWith("webgl") ? null : real.call(this, kind, ...rest); }; });
       const page = await context.newPage();
-      page.setDefaultTimeout(8000);
+      page.setDefaultTimeout(webgl ? 20000 : 8000); // הציור בלי כרטיס מסך איטי, וכמה דפים מצוירים במקביל
       page.on("pageerror", (error) => problems.push(String(error)));
       page.on("requestfailed", (r) => { if (r.url().startsWith(url)) if (!offline.has(context)) problems.push(`${r.url()} ${r.failure().errorText}`); });
       page.on("response", (r) => { if (r.url().startsWith(url) && r.status() >= 400) problems.push(`${r.status()} ${r.url()}`); });
