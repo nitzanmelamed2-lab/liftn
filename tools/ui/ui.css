@@ -266,6 +266,35 @@
   .day:has(:checked) > .pill { @apply burgundy; }
   .day:has(:focus-visible) > .pill { outline: 3px solid var(--text); outline-offset: 1px; }
 
+  /* סינון: סימון ב-✓ ולא רק בצבע */
+  .chips { @apply flex flex-wrap gap-2; }
+  .chip { @apply relative inline-flex items-center gap-1 min-h-11 px-3.5 rounded-button bg-surface font-medium cursor-pointer wrap-anywhere; border: 1.5px solid var(--outline); }
+  .chip > input { @apply absolute inset-0 size-full cursor-pointer; opacity: 0; }
+  .chip > svg { @apply shrink-0; display: none; }
+  .chip:has(:checked) { @apply burgundy font-strong; border-color: transparent; }
+  .chip:has(:checked) > svg { display: block; }
+  .chip:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: 3px; }
+
+  /* כרטיס סרטון. התמונה שלמה, בלי חיתוך ובלי כיתוב עליה (כללי YouTube). מחוץ למסך הדפדפן לא מצייר */
+  .video { @apply box flex flex-col gap-1.5 p-2 pb-1; content-visibility: auto; contain-intrinsic-size: auto 11rem; }
+  .video:nth-child(even) { background: linear-gradient(100deg, var(--lilac-from), var(--lilac-to)); }
+  .video > .main { @apply flex flex-wrap items-start gap-x-3 gap-y-2 text-text no-underline font-body; border-radius: var(--round-thumb); }
+  .video > .main:hover .name { @apply underline underline-offset-4; }
+  .video .words { @apply grow basis-[9rem] min-w-0 wrap-anywhere; }
+  .video .words > span { @apply block text-small font-medium text-muted; }
+  .video .name { @apply block font-strong text-lead leading-snug; }
+  .shot { @apply flex items-center justify-center shrink-0 bg-surface text-action; width: 128px; aspect-ratio: 16 / 9; }
+  .shot > img { @apply block size-full object-contain; }
+  .stack > .shot { @apply w-full; }
+  .original { @apply px-1 text-small text-muted wrap-anywhere; }
+  .credit { @apply px-1 flex flex-wrap items-center justify-between gap-x-3 text-small font-medium; }
+  .video > .credit { @apply mt-auto; }
+  .credit > span { @apply min-w-0 wrap-anywhere; }
+  .yt { @apply inline-flex items-center gap-2.5 min-h-11 px-2 shrink-0; }
+  .yt > img { @apply shrink-0; width: 29px; height: 20px; }
+  /* לפחות 200 פיקסלים לכל צד, ולכן ברוחב מלא (כללי YouTube) */
+  .player { @apply block -mx-[18px]; background: var(--studio); width: calc(100% + 36px); aspect-ratio: 16 / 9; min-height: 200px; border: 0; }
+
   .fill { @apply grow; }
   .actions { @apply mt-auto pt-4 flex flex-col gap-1; }
 

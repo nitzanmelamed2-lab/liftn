@@ -36,6 +36,9 @@ export async function start() {
         const file = new URL(route.request().url()).pathname.split("/").pop();
         await route.fulfill({ contentType: "text/javascript", body: await readFile(join(ROOT, "node_modules/firebase", file)) });
       });
+      // YouTube מדומה: תמונה ודף נגן. אף בדיקה לא פונה ל-YouTube האמיתי
+      await context.route("https://i.ytimg.com/**", (route) => route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" width="320" height="180"><rect width="320" height="180" fill="#777"/></svg>' }));
+      await context.route("https://www.youtube-nocookie.com/**", (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: '<!doctype html><html lang="he"><title>נגן מדומה</title><body>נגן מדומה' }));
       if (!webgl) await context.addInitScript(() => { const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return kind.startsWith("webgl") ? null : real.call(this, kind, ...rest); }; });
       const page = await context.newPage();
       page.setDefaultTimeout(webgl ? 20000 : 8000); // הציור בלי כרטיס מסך איטי, וכמה דפים מצוירים במקביל
