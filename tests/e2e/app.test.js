@@ -594,6 +594,8 @@ describe("האפליקציה", { concurrency: 4 }, () => {
       await page.setViewportSize({ width, height: 780 });
       for (const path of ["today", "workouts", "workouts/session/full-a", log, base, `${base}/pain`, "nutrition", "progress", "coaches", "settings", "start/schedule", "start/coach"]) {
         await page.goto(`${app.url}#/${path}`); await at(page, path); await page.locator("h1").waitFor();
+        // בגודל רגיל אף מילה בכותרת לא נשברת באמצע
+        assert.deepEqual(await page.evaluate(() => { const text = document.querySelector("h1").firstChild, range = document.createRange(); return [...text.data.matchAll(/\S+/g)].filter((m) => { range.setStart(text, m.index); range.setEnd(text, m.index + m[0].length); return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1; }).map((m) => m[0]); }), [], `${width}: ${path}, כותרת`);
         await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; }); await page.waitForTimeout(60);
         const bad = await page.evaluate(() => [document.documentElement.scrollWidth > innerWidth && "גלילה לרוחב", ...[...document.querySelectorAll("main *, .nav *")].filter((x) => x.childNodes.length && [...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && x.checkVisibility() && !x.closest(".sr-only, .label")).filter((x) => { const r = x.getBoundingClientRect(); return r.width > 2 && (r.left < -1 || r.right > innerWidth + 1); }).map((x) => x.outerHTML.slice(0, 120))].filter(Boolean));
         assert.deepEqual(bad, [], `${width}: ${path}`);

@@ -107,7 +107,7 @@
   .hero-today .words { @apply relative mt-auto w-[56%] flex flex-col items-start; }
   .hero-today h1 { font-size: var(--size-hero); line-height: 1.05; }
   .hero-today h1.long { font-size: var(--size-title); }
-  .hero-today .words > p { @apply font-medium; }
+  .hero-today .words > p { @apply font-medium; max-width: 44cqi; }
   .hero-today h1 + p { @apply mt-1.5; }
   .hero-today .words > .btn { @apply mt-3.5 min-h-12.5; }
   .hero-today .gear { @apply text-on-dark; }
@@ -117,6 +117,7 @@
     .hero-today > .in { @apply gap-3; }
     .hero.hero-today .cut { @apply static order-2 self-center object-cover object-top; width: 9rem; height: 11rem; }
     .hero-today .words { @apply order-3 w-full mt-0; }
+    .hero-today .words > p { max-width: none; }
   }
 
   /* שורה של אימון או תרגיל */
