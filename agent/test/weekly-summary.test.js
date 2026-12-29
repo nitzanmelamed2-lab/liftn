@@ -64,6 +64,25 @@ test("תוכנית שהשתנתה: באמצע השבוע מסומן, ואחרי�
   assert.equal(of([], { plan: since("2027-01-03"), previous: { planned: 2 } }).planned, 2);
 });
 
+test("בלי weekPlans הכרטיס זהה למה שנוצר לפני השינוי. עם שבוע שבוצע נספר מה שאושר (AUT-01)", async () => {
+  const root = db.doc("users/weekUser"), ref = root.collection("weeklySummaries").doc(WEEK.from);
+  const plan = { ...PLAN, sessions: ["a", "b", "c"].map((sessionId) => ({ sessionId, exercises: [{ exerciseId: "squat", name: "סקוואט" }] })) };
+  await root.collection("trainingPlan").doc("current").set(plan);
+  await root.collection("workouts").doc("1").set(workout("2026-12-29", { squat: [40, 42.5] }, { sessionId: "a" }));
+  const card = async () => { await saveSummary({ db, uid: "weekUser", week: WEEK, trigger: "schedule" }); return (({ updatedAt, ...rest }) => rest)((await ref.get()).data()); };
+  // הכרטיס המלא, כמו שהקוד הקודם שמר אותו על אותם נתונים
+  const usual = { weekFrom: WEEK.from, weekTo: WEEK.to, planned: 3, planChanged: false, otherActivities: false, done: 1, open: 0, sets: 2,
+    increases: [], painAreas: [], trigger: "schedule" };
+  assert.deepEqual(await card(), usual);
+  const weeks = root.collection("weekPlans"), approved = { weekFrom: WEEK.from, weekTo: WEEK.to, planSince: PLAN.basis.since, sessions: [{ sessionId: "a" }, { sessionId: "b" }] };
+  await weeks.doc("2027-01-03").set({ ...approved, weekFrom: "2027-01-03" }); // שבוע אחר
+  assert.deepEqual(await card(), usual);
+  await weeks.doc(WEEK.from).set({ ...approved, planSince: "2026-12-01" }); // התוכנית נבנתה מחדש
+  assert.deepEqual(await card(), usual);
+  await weeks.doc(WEEK.from).set(approved);
+  assert.deepEqual(await card(), { ...usual, planned: 2 });
+});
+
 test("אוטומטי רק בתזמון, ובניסיון הראשון (AUT-04)", () => {
   assert.equal(triggerOf({ GITHUB_EVENT_NAME: "schedule", GITHUB_RUN_ATTEMPT: "1" }), "schedule");
   for (const env of [{ GITHUB_EVENT_NAME: "schedule", GITHUB_RUN_ATTEMPT: "2" }, { GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_RUN_ATTEMPT: "1" }, {}]) assert.equal(triggerOf(env), "manual");

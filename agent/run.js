@@ -234,6 +234,10 @@ async function runLockTest({ account, runId }) {
   return failure ?? (JSON.stringify(inspected) === JSON.stringify(expected) ? null : "FILES_CHANGED");
 }
 
+// מסמן חשבון בדיקה, כדי שהאפליקציה תציג בו את הסוכן. לא קורא ולא משנה שום נתון אחר.
+export const markAccess = (db, uid) => db.collection("users").doc(uid).collection("agentAccess").doc("main")
+  .set({ enabled: true, updatedAt: FieldValue.serverTimestamp() });
+
 async function main() {
   const [task, account] = process.argv.slice(2);
   const runId = randomUUID();
@@ -242,14 +246,16 @@ async function main() {
   try {
     // SAF-12: מפתח API היה מקבל עדיפות על טוקן המנוי, וגורר חיוב.
     if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) throw new RunError("API_KEY_IS_SET");
-    if (!["lock-test", "calendar-test", "execute"].includes(task) && !Object.hasOwn(SCENARIOS, task)) throw new RunError("UNKNOWN_TASK");
+    if (!["lock-test", "calendar-test", "execute", "mark-access"].includes(task) && !Object.hasOwn(SCENARIOS, task)) throw new RunError("UNKNOWN_TASK");
     const { uid, calendarId } = resolveAccount(process.env.AGENT_TEST_USERS, process.env.AGENT_CALENDARS, account);
     const db = new Firestore({ projectId: process.env.GOOGLE_CLOUD_PROJECT });
     if (["execute", ...Object.keys(SCENARIOS)].includes(task)) {
       // יומן לא זמין: עוצרים עם קוד ברור, לפני שמשנים נתונים או מפעילים את הסוכן.
       await listEvents(calendarId, todayInIsrael(), todayInIsrael(), "items(id)");
     }
-    if (task === "lock-test") {
+    if (task === "mark-access") {
+      await markAccess(db, uid).catch(() => { throw new RunError("FIRESTORE_FAILED"); });
+    } else if (task === "lock-test") {
       code = await runLockTest({ account, runId });
     } else if (task === "calendar-test") {
       const { runCalendarTest } = await import("./calendar-test.js");

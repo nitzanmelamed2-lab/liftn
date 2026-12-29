@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "good-week = שבוע מוצלח, missed-knee-pain = החמצות וכאב בברך, execute = ביצוע הצעה שאושרה, lock-test = בדיקת הנעילה, calendar-test = בדיקת היומן בשני החשבונות"
+        description: "mark-access = סימון חשבון בדיקה בלבד, בלי לשנות נתונים. good-week = שבוע מוצלח, missed-knee-pain = החמצות וכאב בברך, execute = ביצוע הצעה שאושרה, lock-test = בדיקת הנעילה, calendar-test = בדיקת היומן בשני החשבונות. שימו לב: good-week ו-missed-knee-pain מחליפות את נתוני החשבון בנתוני דוגמה"
         type: choice
-        options: [good-week, missed-knee-pain, execute, lock-test, calendar-test]
+        options: [mark-access, execute, lock-test, calendar-test, good-week, missed-knee-pain]
         required: true
       account:
         description: "מספר חשבון הבדיקה, לפי הסדר ב-AGENT_TEST_USERS"

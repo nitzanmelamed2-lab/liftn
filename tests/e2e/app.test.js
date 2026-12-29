@@ -238,13 +238,13 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const { page, email } = await signedUp();
     await finish(page);
     const uid = await uidOf(email);
-    for (const name of ["proposals", "agentRuns", "agentQuestions", "trainingPlan", "workouts", "weeklySummaries", "coachMemory"]) await put(`users/${uid}/${name}/x`, { a: { stringValue: "x" } });
+    for (const name of ["proposals", "agentRuns", "agentQuestions", "trainingPlan", "workouts", "weeklySummaries", "coachMemory", "agentAccess", "agentRequests", "weekPlans"]) await put(`users/${uid}/${name}/x`, { a: { stringValue: "x" } });
     await page.goto(`${app.url}#/settings/delete`);
     await page.fill("#password", "wrong-password"); await press(page, "המשך למחיקה");
     await page.getByText("הסיסמה לא נכונה").waitFor();
     await page.fill("#password", PASSWORD); await press(page, "המשך למחיקה");
     await press(page, "להשאיר את החשבון");
-    assert.equal(Object.keys(await documentsOf(email)).length, 10);
+    assert.equal(Object.keys(await documentsOf(email)).length, 13);
     await press(page, "המשך למחיקה");
     await page.locator("dialog[open]").waitFor();
     await page.context().setOffline(true); await press(page, "למחוק הכול");
@@ -257,16 +257,9 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     assert.deepEqual(Object.keys(await allDocuments()).filter((path) => path.includes(uid)), []);
   });
 
-  test("דף הבדיקה בכתובת /check/: אישור, דחייה והרשאות", async () => {
-    const { page, email } = await signedUp(), uid = await uidOf(email);
-    const time = (days) => ({ timestampValue: new Date(Date.now() + days * 864e5).toISOString() }), text = (stringValue) => ({ stringValue }), none = { arrayValue: { values: [] } };
-    for (const id of ["p1", "p2"]) await put(`users/${uid}/proposals/${id}`, { status: text("pending"), summary: text("הצעה לדוגמה"), reason: text("סיבה"), weekFrom: text("2027-01-03"), weekTo: text("2027-01-09"), before: none, after: none, runId: text("r1"), createdAt: time(0), expiresAt: time(3) });
+  test("דף הבדיקה בכתובת /check/: הרשאות", async () => {
+    const { page } = await signedUp();
     await page.goto(`${app.url}check/`);
-    await page.getByRole("button", { name: "אישור ההצעה" }).first().click();
-    await page.getByText("אושרה, ממתינה לביצוע").waitFor();
-    await page.getByRole("button", { name: "דחיית ההצעה" }).click();
-    await page.getByText("נדחתה", { exact: true }).waitFor();
-    assert.deepEqual(Object.entries(await documentsOf(email)).filter(([path]) => path.startsWith("proposals/")).map(([, d]) => d.status.stringValue).sort(), ["approved", "rejected"]);
     await page.click("#check-button");
     await page.waitForFunction(() => document.querySelectorAll("#results li").length === 4);
     assert.ok(!(await page.locator("#results").textContent()).includes("בעיה"));
@@ -282,6 +275,176 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await other.fill("#age", "16"); await other.check("[name=acceptedDemo]"); await press(other, "המשך");
     await other.getByRole("heading", { name: /מיועדת לגיל 18/ }).waitFor();
     assert.deepEqual(await documentsOf(email), {});
+  });
+
+  // ---- הסוכן ----
+  const TODAY = todayInIsrael(), dayAt = (n) => new Date(Date.parse(TODAY) + n * 864e5).toISOString().slice(0, 10), nextSunday = 7 - new Date(TODAY).getUTCDay(), ago = (minutes) => new Date(Date.now() - minutes * 60_000);
+  const lift = (weightKg, sets = 3) => ({ exerciseId: "lat-pulldown", name: "פולי עליון", region: "back", sets, reps: 10, weightKg });
+  const PROPOSAL = {
+    status: "pending", runId: "r1", summary: "אימון אחד קצר יותר, בלי עומס על הברך.", reason: "ביצעת 2 מתוך 3 אימונים.", weekFrom: dayAt(nextSunday), weekTo: dayAt(nextSunday + 6), painAreas: ["knee"], eventCount: 1,
+    before: [{ sessionId: "a", name: "פלג גוף עליון", date: dayAt(nextSunday), start: "", minutes: 50, exercises: [lift(32.5)] }, { sessionId: "b", name: "פלג גוף תחתון", date: dayAt(nextSunday + 2), start: "", minutes: 50, exercises: [{ ...lift(0), exerciseId: "plank", name: "פלאנק", region: "core", reps: 30 }] }],
+    after: [{ sessionId: "a", name: "פלג גוף עליון", date: dayAt(nextSunday + 1), start: "18:00", minutes: 40, exercises: [lift(30, 2)] }],
+    createdAt: ago(30), expiresAt: new Date(Date.now() + 864e5 * 2),
+  };
+  const RUN = { status: "done", runType: "proposal", startedAt: ago(35), code: "", log: { checked: ["אימונים מהשבוע"], alternatives: [{ option: "לדחות את השבוע", whyNot: "יש זמן פנוי" }], choice: "אימון אחד", reason: "הברך עדיין כואבת" } };
+  // חשבון בדיקה אחרי השאלון, עם מסמכים מוכנים
+  async function agentAccount(documents = {}, options) {
+    const { page, email } = await signedUp(options);
+    await finish(page);
+    const uid = await uidOf(email), save = (path, data) => put(`users/${uid}/${path}`, fieldsOf(data).mapValue.fields);
+    await save("agentAccess/main", { enabled: true });
+    for (const [path, data] of Object.entries(documents)) await save(path, data);
+    await page.reload(); await page.waitForSelector(".hero");
+    return { page, email, save };
+  }
+  // הגדלה ל-200%, ורווח בין המסך לתוכן גם בטלפון הכי צר (UX-10)
+  const large = async (page, name) => {
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; }); await page.waitForTimeout(60);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `200%: ${name}`);
+    await page.evaluate(() => { document.documentElement.style.fontSize = ""; }); await page.setViewportSize({ width: 1280, height: 800 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `1280: ${name}`); await page.setViewportSize({ width: 360, height: 740 });
+  };
+  const stateOf = (page, key) => page.locator(`[data-state="${key}"]`).first().waitFor();
+
+  test("הסוכן: כל מצב מופיע ב״היום״ במילים שלו, ו״אושרה״ נפרדת מ״בוצעה״ (UX-07)", async () => {
+    const { page, save } = await agentAccount({ "proposals/p1": PROPOSAL, "agentRuns/r1": RUN });
+    await stateOf(page, "pending"); await checkPage(page, "היום עם הצעה"); await large(page, "היום עם הצעה");
+    const cases = [
+      ["proposals/p1", { ...PROPOSAL, status: "approved", decidedAt: ago(20) }, "approved", "אושרה, ממתינה לביצוע"],
+      ["agentRuns/r2", { status: "running", runType: "execute", startedAt: ago(1) }, "executing", "פועל"],
+      ["agentRuns/r2", { status: "failed", code: "CLAUDE_LIMIT", runType: "execute", startedAt: ago(1) }, "approved", "אושרה, ממתינה לביצוע"],
+      ["proposals/p1", { ...PROPOSAL, status: "done", decidedAt: ago(20) }, "done", "בוצעה"],
+      ["agentRuns/r3", { status: "running", runType: "proposal", startedAt: ago(0) }, "planning", "מתכנן"],
+      ["agentRuns/r3", { status: "running", runType: "proposal", startedAt: ago(0.5) }, "planning", "מתכנן"],
+      ["agentQuestions/q", { question: "מתי נוח?", why: "יש שתי אפשרויות", createdAt: ago(0) }, "planning", "מתכנן"],
+      ["agentRuns/r3", { status: "done", runType: "proposal", startedAt: ago(0.5) }, "question", "מחכה לתשובה שלך"],
+    ];
+    for (const [path, data, key, words] of cases) {
+      await save(path, data); await page.reload(); await stateOf(page, key);
+      assert.equal((await page.locator(".state").textContent()).trim(), words);
+    }
+    // הצעה שנדחתה לא נשארת ב"היום"
+    await save("agentQuestions/q", { question: "מתי נוח?", why: "x", createdAt: ago(600) });
+    await save("proposals/p1", { ...PROPOSAL, status: "rejected", decidedAt: ago(20) });
+    await page.reload(); await page.waitForSelector(".hero"); await page.waitForTimeout(500);
+    assert.equal(await page.locator(".state").count(), 0);
+  });
+
+  test("הסוכן: לפני ואחרי, אישור, ביטול ודחייה (UX-08, AGT-12)", async () => {
+    const { page, email, save } = await agentAccount({ "proposals/p1": PROPOSAL, "agentRuns/r1": RUN });
+    await page.getByRole("link", { name: "לצפייה בהצעה" }).click(); await at(page, "agent/proposal/p1");
+    await page.getByRole("heading", { name: "אחרי: ההצעה" }).waitFor();
+    const text = await main(page).textContent();
+    for (const part of ["3 סטים × 10 חזרות, 32.5 ק״ג", "2 סטים × 10 חזרות, 30 ק״ג", "30 שניות", "לא יתקיימו בשבוע הזה: פלג גוף תחתון", "העומס באזור לא עולה", "ביצעת 2 מתוך 3"]) assert.ok(text.replace(/[\u2066-\u2069\u200e\u200f]/g, "").includes(part), part);
+    await checkPage(page, "הצעה"); await large(page, "הצעה");
+    const status = async () => (await documentsOf(email))["proposals/p1"].status.stringValue;
+    await press(page, "אישור ההצעה"); await stateOf(page, "approved");
+    assert.equal(await status(), "approved");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.state), "approved");
+    assert.equal(await page.getByRole("button", { name: "אישור ההצעה" }).count(), 0);
+    await press(page, "ביטול האישור"); await stateOf(page, "cancelled");
+    assert.equal(await status(), "cancelled");
+    // הביצוע התחיל בזמן שהמסך היה פתוח: הכללים חוסמים, והמסך אומר את זה
+    await save("proposals/p2", { ...PROPOSAL, createdAt: ago(5), status: "approved", decidedAt: ago(4) });
+    await page.goto(`${app.url}#/agent/proposal/p2`); await page.getByRole("button", { name: "ביטול האישור" }).waitFor();
+    await save("proposals/p2", { ...PROPOSAL, createdAt: ago(5), status: "approved", decidedAt: ago(4), writeStartedAt: ago(0) });
+    await press(page, "ביטול האישור"); await page.getByText("הביצוע כבר התחיל").waitFor(); await stateOf(page, "executing");
+    await save("proposals/p3", { ...PROPOSAL, createdAt: ago(1) });
+    await page.goto(`${app.url}#/agent/proposal/p3`); await press(page, "דחיית ההצעה"); await stateOf(page, "rejected");
+    // בלי רשת ההחלטה לא מוצגת כשמורה
+    await save("proposals/p4", { ...PROPOSAL, createdAt: ago(0) });
+    await page.goto(`${app.url}#/agent/proposal/p4`); await page.getByRole("button", { name: "אישור ההצעה" }).waitFor();
+    await app.disconnect(page); await press(page, "אישור ההצעה"); await page.getByText("לא נשמר. כדאי לבדוק").waitFor(); await stateOf(page, "pending");
+    await app.disconnect(page, false); await press(page, "אישור ההצעה"); await stateOf(page, "approved");
+  });
+
+  test("הסוכן: מענה לשאלה במקלדת, ותשובה אחת בלבד (AGT-11)", async () => {
+    const { page, email } = await agentAccount({ "agentQuestions/q1": { question: "בוקר או ערב?", why: "שניהם פנויים", createdAt: ago(5) }, "agentRuns/r1": RUN });
+    await page.getByRole("link", { name: "לשאלה" }).focus(); await page.keyboard.press("Enter"); await at(page, "agent");
+    await checkPage(page, "שאלה"); await large(page, "שאלה");
+    await press(page, "שליחת התשובה"); await page.getByText("צריך לכתוב תשובה").waitFor();
+    await page.keyboard.type("רק בבוקר"); await page.keyboard.press("Tab"); await page.keyboard.press("Enter");
+    await page.getByText("התשובה שלך נשמרה").waitFor();
+    assert.equal((await documentsOf(email))["agentQuestions/q1"].answer.stringValue, "רק בבוקר");
+    assert.equal(await page.locator("#answer").count(), 0);
+  });
+
+  test("הסוכן: יומן ריצות וזיכרון, מהפרופיל (AGT-08, AGT-09)", async () => {
+    const note = (text) => ({ kind: "preference", text, date: TODAY, active: true, createdAt: ago(100) });
+    const { page, email } = await agentAccount({ "agentRuns/r1": RUN, "agentRuns/r2": { status: "failed", code: "TIME_LIMIT", runType: "proposal", startedAt: ago(3) }, "agentRuns/t": { ...RUN, isTest: true, startedAt: ago(1) },
+      "coachMemory/m1": note("מעדיפה להתאמן בערב"), "coachMemory/m2": note("עד 45 דקות"), "coachMemory/left": { ...note("נשאר ממחיקה"), active: false, editedAt: ago(60) } });
+    await page.goto(`${app.url}#/profile`); await page.getByRole("link", { name: /יומן הסוכן/ }).click();
+    await page.locator(".more").nth(1).waitFor();
+    assert.equal(await page.locator(".more").count(), 2);
+    await page.getByText("הסוכן לא סיים בזמן").waitFor();
+    await page.locator(".more summary").nth(1).click();
+    for (const part of ["אימונים מהשבוע", "לדחות את השבוע. לא נבחרה: יש זמן פנוי", "הברך עדיין כואבת"]) await page.getByText(part).waitFor();
+    await checkPage(page, "יומן ריצות"); await large(page, "יומן ריצות");
+    await page.goto(`${app.url}#/profile`); await page.getByRole("link", { name: /זיכרון המאמן/ }).click();
+    await page.locator(".agent-text", { hasText: "מעדיפה להתאמן בערב" }).waitFor(); await checkPage(page, "זיכרון"); await large(page, "זיכרון");
+    await page.getByRole("button", { name: "תיקון מעדיפה להתאמן בערב" }).click();
+    await page.fill("#memory", "יש לי כאב בגב"); await press(page, "שמירת התיקון"); await page.getByText("לא שומרים מידע רפואי").waitFor();
+    await page.fill("#memory", "מעדיפה בוקר"); await press(page, "שמירת התיקון"); await page.locator(".agent-text", { hasText: "מעדיפה בוקר" }).waitFor();
+    const memory = async () => Object.fromEntries(Object.entries(await documentsOf(email)).filter(([path]) => path.startsWith("coachMemory/")).map(([path, d]) => [path.slice(12), d.active.booleanValue ? d.text.stringValue : null]));
+    assert.equal((await memory()).m1, "מעדיפה בוקר");
+    const remove = page.getByRole("button", { name: "מחיקה עד 45 דקות" });
+    await remove.click(); await page.getByText("הרשומה נמחקה").waitFor();
+    assert.equal((await memory()).m2, null); // כבר לא מגיעה לסוכן
+    await press(page, "ביטול"); await remove.waitFor();
+    assert.equal((await memory()).m2, "עד 45 דקות");
+    await remove.click(); await page.waitForTimeout(7500);
+    assert.deepEqual(await memory(), { m1: "מעדיפה בוקר" });
+  });
+
+  test("הצעה פתוחה, מתכון, יציאה וכניסה לחשבון אחר: כלום מהסוכן ומהתזונה לא נשאר (UX-07, REC-04)", async () => {
+    const other = await agentAccount(); // גם הוא חשבון בדיקה, ולכן שארית הייתה נראית בו
+    const { page } = await agentAccount({ "proposals/p1": PROPOSAL, "agentRuns/r1": RUN, "coachMemory/m1": { kind: "preference", text: "רק בבוקר", date: TODAY, active: true, createdAt: ago(100) } });
+    const go = async (path) => { await page.goto(`${app.url}#/${path}`); await at(page, path); }, filter = () => page.locator("summary").filter({ hasText: "סינון" });
+    await page.evaluate(() => { window.sameDocument = true; }); // בלי טעינה מחדש, שהייתה מנקה את הזיכרון במקום הקוד
+    await page.getByRole("link", { name: "לצפייה בהצעה" }).click(); await page.getByRole("button", { name: "אישור ההצעה" }).waitFor();
+    await go("nutrition/foods"); await page.fill("#food", "בננה"); await page.locator('a[href^="#/nutrition/foods/"]').first().waitFor();
+    await go("nutrition/recipes"); await filter().click(); await page.check('[value="מהיר"]');
+    await page.getByRole("button", { name: "ניקוי הסינון" }).waitFor();
+    await page.locator('a[href^="#/nutrition/recipes/"]').first().click(); await page.getByRole("heading", { name: "מרכיבים" }).waitFor();
+    await logout(page);
+    assert.equal(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).match(/אימון אחד קצר|רק בבוקר|מהיר|בננה/)), null);
+    await login(page, other.email); await at(page, "today"); await page.waitForSelector(".hero");
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator(".state").count(), 0);
+    await go("agent"); await stateOf(page, "idle"); assert.equal(await page.getByText("אימון אחד קצר").count(), 0);
+    await go("agent/proposal/p1"); await page.getByText("ההצעה לא נמצאה").waitFor();
+    await go("agent/runs"); await page.getByText("עוד לא היו ריצות").waitFor();
+    await go("agent/memory"); await page.getByRole("heading", { name: "הזיכרון ריק" }).waitFor();
+    await go("nutrition/recipes"); await page.getByText("102 מתכונים", { exact: true }).waitFor();
+    assert.equal(await page.locator("details.more[open]").count(), 0);
+    assert.equal(await page.locator("main input:checked").count(), 0);
+    assert.equal(await page.getByRole("button", { name: "ניקוי הסינון" }).isVisible(), false);
+    await go("nutrition/foods"); assert.equal(await page.inputValue("#food"), "");
+    assert.ok(await page.evaluate(() => window.sameDocument));
+  });
+
+  test("הסוכן: חשבון רגיל מקבל הסבר בלבד, ואין דרך למסכים האחרים (UX-09)", async () => {
+    const { page } = await signedUp(); await finish(page);
+    await page.goto(`${app.url}#/coaches`); await page.getByRole("link", { name: /התאמת השבוע הבא/ }).click();
+    await page.getByText("פועל רק בחשבונות הבדיקה").waitFor(); await checkPage(page, "חשבון רגיל"); await large(page, "חשבון רגיל");
+    for (const path of ["agent/runs", "agent/memory", "agent/proposal/p1", "agent/x"]) { await page.goto(`${app.url}#/${path}`); await at(page, "agent"); }
+    await page.goto(`${app.url}#/profile`); assert.equal(await page.getByRole("link", { name: /הסוכן|זיכרון/ }).count(), 0);
+  });
+
+  test("שבוע שבוצע מופיע ב״היום״ ובאימונים, והתוכנית הקבועה נשארת", async () => {
+    const { page, email, save } = await agentAccount();
+    await page.goto(`${app.url}#/workouts`);
+    await page.check("[name=experience][value=some]");
+    await page.getByRole("button", { name: "בניית התוכנית" }).click(); await page.getByRole("heading", { name: "השבוע שלי" }).waitFor();
+    const plan = plain({ mapValue: { fields: (await documentsOf(email))["trainingPlan/current"] } }), [first] = plan.sessions, weekday = new Date(TODAY).getUTCDay();
+    const session = { sessionId: first.sessionId, date: TODAY, start: "18:00", minutes: 25, exercises: first.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: 1, reps: Number(e.reps), weightKg: 0 })) };
+    await save(`weekPlans/${dayAt(-weekday)}`, { weekFrom: dayAt(-weekday), weekTo: dayAt(6 - weekday), planSince: plan.basis.since, proposalId: "p1", sessions: [session] });
+    await page.goto(`${app.url}#/workouts`); await page.reload();
+    await page.getByText("השבוע הזה מותאם לפי הצעה שאישרת").waitFor();
+    assert.equal(await page.locator('a[href^="#/workouts/session/"]').count(), 1);
+    await checkPage(page, "שבוע מותאם"); await large(page, "שבוע מותאם");
+    await page.goto(`${app.url}#/today`); await page.locator(".hero").getByText(/25/).first().waitFor();
+    assert.equal(plain({ mapValue: { fields: (await documentsOf(email))["trainingPlan/current"] } }).sessions.length, plan.sessions.length);
   });
 
   // ---- אימונים ----
@@ -858,7 +1021,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
   // הסקריפט האמיתי של האוטומציה, מול אותו אמולטור
   const runSummary = (uid, event) => promisify(execFile)(process.execPath, ["agent/weekly-summary.js"], { env: { PATH: process.env.PATH, FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080", GOOGLE_CLOUD_PROJECT: "demo-liftn", AGENT_TEST_USERS: uid, GITHUB_EVENT_NAME: event, GITHUB_RUN_ATTEMPT: "1" } });
   const returnToApp = (page) => page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); });
-  const fieldsOf = (value) => (value === null ? { nullValue: null } : Array.isArray(value) ? { arrayValue: { values: value.map(fieldsOf) } } : typeof value === "object" ? { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fieldsOf(v)])) } }
+  const fieldsOf = (value) => (value === null ? { nullValue: null } : value instanceof Date ? { timestampValue: value.toISOString() } : Array.isArray(value) ? { arrayValue: { values: value.map(fieldsOf) } } : typeof value === "object" ? { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fieldsOf(v)])) } }
     : typeof value === "string" ? { stringValue: value } : typeof value === "boolean" ? { booleanValue: value } : Number.isInteger(value) ? { integerValue: value } : { doubleValue: value });
   for (const [width, height] of [[360, 740], [1280, 800]]) {
     test(`סיכום השבוע ${width}: אין סיכום, ריק, מלא, ידני, קודם, ובלי חיבור`, async () => {

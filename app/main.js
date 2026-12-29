@@ -1,7 +1,7 @@
 // נקודת הכניסה: מצב הכניסה, כתובות (UX-02) והחלפת מסכים.
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { auth } from "./firebase.js";
-import { loadGoalAndWeight, loadProfile, saveAnswers, saveCoach, workoutsRemote } from "./data.js";
+import { agentRemote, loadGoalAndWeight, loadProfile, saveAnswers, saveCoach, workoutsRemote } from "./data.js";
 import { el } from "./ui/dom.js";
 import { logo } from "./ui/logo.js";
 import { enter as animateIn, placesIn } from "./ui/motion.js";
@@ -17,6 +17,8 @@ import * as training from "./workouts/screens.js";
 import { send } from "./chat/client.js";
 import { createChat, forgetChat } from "./chat/conversation.js";
 import { chatScreen } from "./chat/screen.js";
+import { createAgent } from "./agent/state.js";
+import { agentHome, forgetAgent, memoryScreen, proposalScreen, runsScreen } from "./agent/screens.js";
 import { step } from "./onboarding/screens.js";
 import { allowedStep, forStorage, targetProblem, toDraft, toRecords, withGoals } from "./onboarding/flow.js";
 
@@ -24,7 +26,7 @@ const DRAFT = "liftn-draft", FROM = "liftn-from";
 const TAB_NAMES = ["today", "workouts", "nutrition", "progress", "coaches"];
 const root = document.getElementById("app");
 
-let user = null, profile = null, store = null, chat = null, notice = "";
+let user = null, profile = null, store = null, chat = null, agent = null, notice = "";
 let state = "loading"; // loading, guest, failed, ready
 let draft = null, editing = false;
 const visited = []; // הכתובות שנפתחו, כדי ש"חזרה" במסך ובטלפון יעשו אותו דבר
@@ -136,12 +138,20 @@ async function render({ quiet } = {}) {
   dropDraft(); // יצאו מהשאלון באמצע עדכון: השינויים לא נשמרים
   remember();
   const context = {
-    user, profile, store, go, chooseCoach, setNotice: (text) => { notice = text; }, draw: () => render(),
+    user, profile, store, agent, go, chooseCoach, setNotice: (text) => { notice = text; }, draw: () => render(),
     back: (to, key) => { nextFocus = key; if (path() === to) render(); else back(to); },
   };
   if (first === "profile") return second ? redirect("profile") : show(profileScreen({ ...context, leave: () => back(cameFrom()) }), null);
-  if (first !== "settings") keepFrom(path());
+  // מהפרופיל לזיכרון ובחזרה: "חזרה" בפרופיל ממשיכה למסך שלפניו
+  if (first !== "settings" && !(first === "agent" && visited.at(-2) === "profile")) keepFrom(path());
   if (first === "settings") return show(second === "delete" ? deleteAccount(context) : settings(context), null);
+  if (first === "agent") {
+    const before = visited.at(-2), leave = () => (before && /^(today|workouts|coaches|profile|agent)/.test(before) ? history.back() : redirect(second ? "agent" : "coaches"));
+    const make = { undefined: agentHome, runs: runsScreen, memory: memoryScreen, proposal: rest.length === 1 && proposalScreen }[second];
+    if (!make) return redirect("agent");
+    if (second && agent.access() === false) return redirect("agent");
+    return show(make({ ...context, leave, redraw: (key) => { nextFocus = key; return render(); } }, rest[0]), "coaches", { quiet, focus });
+  }
   if (!TAB_NAMES.includes(first)) return redirect("today");
   if (first === "workouts" && second === "videos") {
     // בלי האימונים לא יודעים אם יש דיווח כאב
@@ -178,8 +188,16 @@ async function render({ quiet } = {}) {
 }
 
 // נתונים חדשים מהשרת. מסך של רישום פתוח לא נבנה מחדש, כדי לא לאבד הקלדה
-const snapshot = (data) => JSON.stringify([data.plan(), data.workouts(), data.loaded(), data.summary()]);
+const snapshot = (data) => JSON.stringify([data.plan(), data.workouts(), data.loaded(), data.summary(), data.weeks()]);
+// המצב של הסוכן השתנה. לא בונים מחדש מסך שכותבים בו עכשיו
+function agentChanged() {
+  if (state !== "ready") return;
+  store.refreshWeeks();
+  const typing = [...root.querySelectorAll("textarea")].some((field) => field.value.trim() || field === document.activeElement);
+  if (!typing && ["today", "profile", "agent"].includes(path())) render({ quiet: true });
+}
 async function refresh() {
+  agent?.refresh();
   const mine = store, before = mine && snapshot(mine);
   if (!mine) return;
   let failedNow = false;
@@ -198,7 +216,7 @@ async function renewSummary() {
 // החיבור חזר, או חזרו לאפליקציה
 async function reconnect() {
   if (state !== "ready" || !store) return;
-  if (!profile?.partial) { store.sync(); return renewSummary(); }
+  if (!profile?.partial) { store.sync(); agent.refresh(); return renewSummary(); }
   try { const full = await loadProfile(user.uid); if (full) { profile = full; store.keepProfile(full); } } catch { return; }
   if (path() === "profile") render();
   refresh();
@@ -241,6 +259,7 @@ async function enter(next) {
   user = next;
   state = "loading";
   store ??= createStore({ uid: next.uid, remote: workoutsRemote(next.uid) });
+  agent ??= createAgent({ remote: agentRemote(next.uid), onChange: agentChanged, watching: () => !document.hidden && /^(today|agent)(\/proposal\/.*)?$/.test(path()) });
   render();
   // UX-05: בלי חיבור נכנסים עם מה ששמור בטלפון
   const kept = store.profile();
@@ -266,8 +285,8 @@ onAuthStateChanged(auth, (next) => {
   if (user) { dropDraft(); visited.length = 0; history.replaceState(null, "", "#/welcome"); }
   store?.clear(); clearRest(); // יציאה: שום דבר לא נשאר בטלפון
   if (chat) chat.close(); else forgetChat(sessionStorage);
-  training.hideToast(); training.forgetTyped(); forgetVideos(); forgetNutrition(); keepFrom(null);
-  user = profile = store = chat = null;
+  training.hideToast(); training.forgetTyped(); forgetVideos(); forgetNutrition(); forgetAgent(); agent?.close(); keepFrom(null);
+  user = profile = store = chat = agent = null;
   state = "guest";
   render();
 });

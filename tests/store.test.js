@@ -10,7 +10,7 @@ const { plan: PLAN } = buildPlan(PROFILE, { experience: "some", since: "2027-01-
 const copy = (x) => JSON.parse(JSON.stringify(x));
 
 function setup({ plan = PLAN } = {}) {
-  const server = { plan: copy(plan), workouts: {}, writes: 0, summary: null, summaryDown: null, down: null, during: null };
+  const server = { plan: copy(plan), workouts: {}, writes: 0, summary: null, summaryDown: null, weeks: [], down: null, during: null };
   const reach = async () => { await null; if (server.down) throw Object.assign(new Error("x"), { code: server.down }); };
   const remote = {
     async loadPlan() { await reach(); return copy(server.plan); },
@@ -18,6 +18,7 @@ function setup({ plan = PLAN } = {}) {
     async updateSessions(change) { await reach(); server.plan.sessions = copy(change(server.plan)); return copy(server.plan.sessions); },
     async loadWorkouts() { await reach(); await server.during?.(); return Object.entries(copy(server.workouts)).map(([id, w]) => ({ ...w, id })); },
     async loadSummary() { await reach(); if (server.summaryDown) throw new Error("x"); return copy(server.summary); },
+    async loadWeeks() { await reach(); if (server.summaryDown) throw new Error("x"); return copy(server.weeks); },
     async saveWorkout(id, workout) {
       await reach(); await server.during?.(); server.writes++;
       const saved = server.workouts[id]?.pain ?? [], pain = [...saved, ...workout.pain.filter((p) => !saved.some((s) => s.area === p.area))];
@@ -136,4 +137,16 @@ test("סיכום השבוע: תקלה בו לא פוגעת באימונים, ו�
   server.summary = { weekFrom: "2026-12-27" }; await store.refreshSummary();
   server.down = "unavailable"; const again = open(); await assert.rejects(again.refresh());
   assert.deepEqual(again.summary(), { data: { weekFrom: "2026-12-27" }, failed: true });
+});
+
+test("השבוע שאושר נשמר בטלפון, ותקלה בטעינה שלו לא פוגעת באימונים", async () => {
+  const { server, open } = setup(), store = open();
+  server.weeks = [{ weekFrom: "2027-01-10", sessions: [] }];
+  await store.refresh(); await store.refreshWeeks();
+  assert.equal(store.weeks()[0].weekFrom, "2027-01-10");
+  server.summaryDown = true; server.weeks = [];
+  await store.refresh(); await store.refreshWeeks();
+  assert.equal(store.weeks().length, 1);
+  assert.ok(store.plan());
+  assert.equal(open().weeks().length, 1); // אחרי רענון, בלי רשת
 });

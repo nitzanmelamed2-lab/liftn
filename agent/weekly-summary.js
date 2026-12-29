@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { FieldValue, Firestore } from "@google-cloud/firestore";
 import { testUserIds } from "./accounts.js";
 import { addDays, lastFullWeek, todayInIsrael } from "./dates.js";
+import { weekApplies } from "../app/workouts/week.js";
 
 const LOOK_BACK_DAYS = 56; // עד כמה אחורה מחפשים את "הפעם הקודמת" של תרגיל
 const PAIN_AREAS = ["knee", "hip", "ankle", "back", "shoulder", "elbow", "wrist", "neck"];
@@ -41,7 +42,9 @@ function increasesOf(before, during, names) {
 }
 
 // תוכניות קודמות לא נשמרות. תוכנית שנבנתה אחרי השבוע לא מלמדת עליו, ואז נשאר המספר מהכרטיס הקודם.
-function plannedIn(plan, week, previous) {
+// weekPlan: שבוע שהמשתמשת אישרה והסוכן ביצע. בלעדיו הכול כמו קודם.
+function plannedIn(plan, week, previous, weekPlan) {
+  if (weekApplies(plan, weekPlan)) return { planned: weekPlan.sessions.length, planChanged: false, otherActivities: Boolean(plan.activities?.length) };
   const since = plan?.basis?.since;
   if (!plan?.sessions || since > week.to) {
     return { planned: previous?.planned ?? null, planChanged: previous?.planChanged ?? false, otherActivities: previous?.otherActivities ?? false };
@@ -50,7 +53,7 @@ function plannedIn(plan, week, previous) {
 }
 
 // workouts: מהשבוע ומ-56 הימים שלפניו. previous: הכרטיס שכבר שמור לאותו שבוע.
-export function summarize({ week, plan, workouts, previous }) {
+export function summarize({ week, plan, workouts, previous, weekPlan }) {
   const sorted = [...workouts].sort((a, b) => a.date.localeCompare(b.date) || (a.startedAt ?? 0) - (b.startedAt ?? 0));
   const before = sorted.filter((w) => w.date < week.from);
   const during = sorted.filter((w) => w.date >= week.from && w.date <= week.to);
@@ -59,7 +62,7 @@ export function summarize({ week, plan, workouts, previous }) {
   return {
     weekFrom: week.from,
     weekTo: week.to,
-    ...plannedIn(plan, week, previous),
+    ...plannedIn(plan, week, previous, weekPlan),
     done: during.filter((w) => w.status === "done").length,
     open: during.filter((w) => w.status === "in_progress").length,
     sets: during.flatMap((w) => w.exercises ?? []).reduce((sum, e) => sum + (e.sets?.length ?? 0), 0),
@@ -72,12 +75,13 @@ export async function saveSummary({ db, uid, week, trigger }) {
   const root = db.collection("users").doc(uid);
   // המזהה הוא השבוע, ולכן הרצה חוזרת מחליפה את אותו כרטיס (AUT-02)
   const ref = root.collection("weeklySummaries").doc(week.from);
-  const [plan, workouts, previous] = await Promise.all([
+  const [plan, workouts, previous, weekPlan] = await Promise.all([
     root.collection("trainingPlan").doc("current").get(),
     root.collection("workouts").where("date", ">=", addDays(week.from, -LOOK_BACK_DAYS)).where("date", "<=", week.to).get(),
     ref.get(),
+    root.collection("weekPlans").doc(week.from).get(),
   ]);
-  const summary = summarize({ week, plan: plan.data(), workouts: workouts.docs.map((d) => d.data()), previous: previous.data() });
+  const summary = summarize({ week, plan: plan.data(), workouts: workouts.docs.map((d) => d.data()), previous: previous.data(), weekPlan: weekPlan.data() });
   await ref.set({ ...summary, trigger, updatedAt: FieldValue.serverTimestamp() });
 }
 

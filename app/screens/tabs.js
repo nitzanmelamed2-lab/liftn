@@ -2,10 +2,12 @@
 import { el, icon } from "../ui/dom.js";
 import { logo } from "../ui/logo.js";
 import { busy } from "../ui/form.js";
-import { coachOf, headline, hero, me, screen, splitName } from "../ui/parts.js";
+import { coachOf, go as goIcon, headline, hero, me, screen, splitName, words } from "../ui/parts.js";
 import { COACHES, coachFace, coachLine, coachPhoto } from "../coaches.js";
 import { speak } from "../onboarding/flow.js";
-import { painNow, todayInIsrael, upcoming, weekDays } from "../workouts/log.js";
+import { painNow, todayInIsrael, weekDays } from "../workouts/log.js";
+import { comingUp, thisWeek } from "../workouts/week.js";
+import { todayCard } from "../agent/screens.js";
 import { ACTIVITIES, DAYS, planRow, week } from "../workouts/screens.js";
 import { summaryCard } from "./summary.js";
 
@@ -26,7 +28,7 @@ function nextUp(store, today) {
   const link = (href, text) => ({ href, text });
   if (open) return { small: "אימון פתוח", name: open.name, lines: ["אפשר להמשיך מאיפה שעצרת."], button: link(`#/workouts/log/${open.id}`, "להמשיך את האימון"), when: "open" };
   if (!plan) return store.loaded() ? { small: "התוכנית שלך", name: "עוד לא נבנתה", lines: ["היא נבנית מהתשובות שלך בשאלון."], button: link("#/workouts", "לבניית התוכנית"), when: "none" } : { small: "התוכנית שלך", name: "טוענים…", lines: [] };
-  const [next] = upcoming(plan, workouts, today);
+  const [next] = comingUp(plan, store.weeks(), workouts, today);
   if (!next) return { small: "התוכנית שלך", name: "אין אימונים השבוע", lines: ["אפשר לעדכן את הימים בשאלון."], button: link("#/start/schedule", "עדכון הימים") };
   const done = workouts.some((w) => w.date === today && w.status === "done");
   const small = `האימון הבא: ${next.in === 0 ? "היום" : next.in === 1 ? "מחר" : `יום ${DAYS[next.weekday]}`}`, when = next.in === 0 ? "today" : done ? "done" : "rest";
@@ -59,18 +61,19 @@ const weekStrip = (days) => el("ul", { class: "week", "aria-label": "השבוע"
 
 const AHEAD = 3;
 function ahead(store, today) {
-  const plan = store.plan(), open = store.workouts().find((w) => w.status === "in_progress"), all = plan ? upcoming(plan, store.workouts(), today) : [];
+  const plan = store.plan(), open = store.workouts().find((w) => w.status === "in_progress"), all = plan ? comingUp(plan, store.weeks(), store.workouts(), today) : [];
   const items = (open ? all.filter((x) => x.sessionId !== open.sessionId) : all.slice(1)).slice(0, AHEAD);
   const left = 6 - new Date(`${today}T00:00:00Z`).getUTCDay();
   return items.length > 0 && el("section", { class: "part", "aria-labelledby": "ahead" }, el("h2", { id: "ahead" }, items.every((x) => x.in <= left) ? "בהמשך השבוע" : "האימונים הבאים"),
     el("ul", { class: "stack !gap-3 wide-2" }, items.map((item, i) => el("li", {}, planRow(item, i)))));
 }
 
-export function today({ profile, store }) {
+export function today({ profile, store, agent }) {
   const date = todayInIsrael(), next = nextUp(store, date), workouts = store.workouts();
   return screen({ head: todayHero(profile, next), nav: true },
     hello(profile, next.when, painNow(workouts, date).areas.length > 0),
-    weekStrip(weekDays(store.plan(), workouts, date)),
+    todayCard(agent, date),
+    weekStrip(weekDays(thisWeek(store.plan(), store.weeks(), workouts, date), workouts, date)),
     summaryCard({ profile, store }),
     ahead(store, date));
 }
@@ -95,5 +98,6 @@ export function coaches({ profile, chooseCoach }) {
   };
   return el("main", { class: "page with-nav" }, headline("המאמנות שלך"), alert,
     el("div", { class: "stack wide-2" }, ["lia", "nitzan"].map(card)),
+    el("a", { class: "row plain", href: "#/agent" }, el("span", { class: "text-action" }, icon("magic-wand", 24)), words("התאמת השבוע הבא", "הסוכן מציע שבוע לפי מה שביצעת, וההחלטה שלך"), goIcon()),
     el("p", { class: "hint" }, "אפשר להחליף בכל רגע, גם באמצע שיחה. התשובות והתמונות נוצרו ב-AI."));
 }

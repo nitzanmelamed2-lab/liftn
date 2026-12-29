@@ -1,6 +1,6 @@
 // כל הקריאות והכתיבות ל-Firestore. ההרשאות עצמן נאכפות ב-firestore.rules.
 import {
-  collection, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch,
+  collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-lite.js";
 import { db } from "./firebase.js";
 import { OWNED } from "./owned.js";
@@ -62,6 +62,10 @@ export const workoutsRemote = (uid) => ({
     const data = (await getDocs(query(mine(uid, "weeklySummaries"), orderBy("weekFrom", "desc"), limit(1)))).docs[0]?.data();
     return data ? { ...data, updatedAt: data.updatedAt.toMillis() } : null;
   },
+  // השבועות שאושרו ובוצעו: הנוכחי והבא (weekPlans)
+  async loadWeeks() {
+    return (await getDocs(query(mine(uid, "weekPlans"), orderBy("weekFrom", "desc"), limit(3)))).docs.map((d) => plain(d.data()));
+  },
   // דיווח כאב שכבר בשרת נשאר, גם אם דווח ממכשיר אחר (SAF-05)
   saveWorkout: (id, { date, sessionId, name, status, startedAt, exercises, pain }) => runTransaction(db, async (tx) => {
     const ref = doc(db, "users", uid, "workouts", id), saved = (await tx.get(ref)).data()?.pain ?? [];
@@ -69,6 +73,24 @@ export const workoutsRemote = (uid) => ({
     tx.set(ref, { date, sessionId, name, status, ...(startedAt !== undefined && { startedAt }), exercises, pain: all, updatedAt: serverTimestamp() });
     return { pain: all };
   }),
+});
+
+// ---- הסוכן (AGT-04, AGT-08, AGT-09, AGT-11, AGT-12). את התוכן כותב רק השרת שלו ----
+const millis = (data) => Object.fromEntries(Object.entries(data).map(([key, x]) => [key, x?.toMillis ? x.toMillis() : x]));
+const read = async (uid, name, order, count) => (await getDocs(query(mine(uid, name), orderBy(order, "desc"), limit(count)))).docs.map((d) => ({ ...millis(d.data()), id: d.id }));
+const agentDoc = (uid, name, id) => doc(db, "users", uid, name, id);
+export const agentRemote = (uid) => ({
+  hasAccess: async () => (await getDoc(agentDoc(uid, "agentAccess", "main"))).data()?.enabled === true,
+  loadProposals: () => read(uid, "proposals", "createdAt", 5),
+  loadProposal: async (id) => { const data = (await getDoc(agentDoc(uid, "proposals", id))).data(); return data ? { ...millis(data), id } : null; },
+  loadQuestion: async () => (await read(uid, "agentQuestions", "createdAt", 1))[0] ?? null,
+  loadRuns: (count) => read(uid, "agentRuns", "startedAt", count),
+  loadMemory: async () => (await getDocs(mine(uid, "coachMemory"))).docs.map((d) => ({ ...millis(d.data()), id: d.id })),
+  decide: (id, status) => updateDoc(agentDoc(uid, "proposals", id), { status, decidedAt: serverTimestamp() }),
+  cancel: (id) => updateDoc(agentDoc(uid, "proposals", id), { status: "cancelled", cancelledAt: serverTimestamp() }),
+  answer: (id, answer) => updateDoc(agentDoc(uid, "agentQuestions", id), { answer, answeredAt: serverTimestamp() }),
+  editMemory: (id, change) => updateDoc(agentDoc(uid, "coachMemory", id), { ...change, editedAt: serverTimestamp() }),
+  deleteMemory: (id) => deleteDoc(agentDoc(uid, "coachMemory", id)),
 });
 
 // ACC-04: מוחקת הכול ובודקת שלא נשאר כלום. אם משהו נכשל נזרקת שגיאה, והחשבון נשאר.

@@ -28,6 +28,7 @@ const ICONS = ["house", "barbell", "fork-knife", "chart-bar", "chats", "gear", "
   "arrow-up", "arrow-down", "arrows-down-up", "caret-down", "hair-dryer", "palette",
   "timer", "repeat", "swap", "trash", "pencil-simple", "first-aid", "play", "cloud-check", "cloud-slash",
   "clock", "stack", "plus", "minus", "paper-plane-tilt", "funnel", "monitor-play",
+  "question", "hourglass-medium", "list-checks", "brain", "warning-circle", "magic-wand",
   "magnifying-glass", "book-open", "users", "coffee", "bowl-food", "cooking-pot", "carrot", "cookie", "leaf"];
 const paths = ICONS.map((name) => {
   const svg = readFileSync(`${root}node_modules/@phosphor-icons/core/assets/regular/${name}.svg`, "utf8");

@@ -8,7 +8,7 @@ const PROFILE = ["nickname", "address", "coach", "days", "workoutTypes", "onboar
 const EMPTY = { profile: null, plan: null, planRev: 0, workouts: {}, changes: [], loaded: false };
 const RETRY_MS = 20_000;
 
-// remote: loadPlan, savePlan, updateSessions, loadWorkouts, saveWorkout, loadSummary (app/data.js)
+// remote: loadPlan, savePlan, updateSessions, loadWorkouts, saveWorkout, loadSummary, loadWeeks (app/data.js)
 export function createStore({ uid, remote, storage = globalThis.localStorage, now = () => Date.now(), random = () => Math.random().toString(36).slice(2, 8) }) {
   const key = KEY + uid, listeners = new Set();
   let memory = null, running = null, again = false, light, problem = null, timer = null, closed = false, summaryFailed = false;
@@ -78,6 +78,9 @@ export function createStore({ uid, remote, storage = globalThis.localStorage, no
     try { write({ summary: await remote.loadSummary() }); summaryFailed = false; } catch { summaryFailed = true; }
   }
 
+  // השבועות שהסוכן ביצע. בתקלה נשאר מה שכבר בטלפון
+  async function refreshWeeks() { try { const weeks = await remote.loadWeeks(); write({ weeks }); tell(); } catch { /* ננסה בטעינה הבאה */ } }
+
   return {
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     profile: () => read().profile,
@@ -85,6 +88,8 @@ export function createStore({ uid, remote, storage = globalThis.localStorage, no
     loaded: () => read().loaded,
     // light ידוע רק אחרי טעינה מהשרת בכניסה הזאת
     plan() { const { plan } = read(); return plan?.basis && light !== undefined ? { ...plan, basis: { ...plan.basis, light } } : plan; },
+    weeks: () => read().weeks ?? [],
+    refreshWeeks,
     workouts: () => newestFirst(Object.entries(read().workouts).map(([id, { dirty, sent, rev, holdUntil, ...w }]) => ({ ...w, id }))),
     workout: (id) => { const w = read().workouts[id]; if (!w) return null; const { dirty, sent, rev, holdUntil, ...rest } = w; return { ...rest, id }; },
     waiting,
@@ -128,7 +133,7 @@ export function createStore({ uid, remote, storage = globalThis.localStorage, no
     // מהשרת לטלפון. לא דורסת מה שעוד לא נשלח, או השתנה בזמן הטעינה.
     async refresh() {
       await sync();
-      const before = read(), summary = refreshSummary();
+      const before = read(), summary = Promise.all([refreshSummary(), refreshWeeks()]);
       const [plan, list] = await Promise.all([remote.loadPlan(), remote.loadWorkouts()]).finally(() => summary);
       if (closed) return;
       const state = read(), changed = (id) => state.workouts[id]?.rev !== before.workouts[id]?.rev;

@@ -28,6 +28,7 @@ export async function startFakeCalendar() {
     const store = events(calendarId);
     if (req.method === "GET" && eventId) return store.has(eventId) ? reply(200, shown(store.get(eventId))) : reply(404, {});
     if (req.method === "GET") {
+      await state.onList?.();
       const all = [...store.values()].filter((e) => e.status !== "cancelled"
         && ms(e.end) > Date.parse(url.searchParams.get("timeMin")) && ms(e.start) < Date.parse(url.searchParams.get("timeMax")));
       const start = Number(url.searchParams.get("pageToken") ?? 0);
