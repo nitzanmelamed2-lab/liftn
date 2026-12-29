@@ -12,6 +12,12 @@ const ALL = ["lower", "upper", "core"];
 export const LIMITS = { weightKg: [0, 300], reps: [1, 100], seconds: [1, 600] };
 
 export const todayInIsrael = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(now);
+// יום ראשון של השבוע האחרון שהסתיים. בדיקה משווה ל-agent/dates.js
+export function lastFullWeekStart(today) {
+  const date = new Date(`${today}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - date.getUTCDay() - 7);
+  return date.toISOString().slice(0, 10);
+}
 const daysSince = (date, today) => (Date.parse(today) - Date.parse(date)) / 864e5;
 // מהחדש לישן. באותו יום: לפי זמן ההתחלה
 export const newestFirst = (workouts) => [...workouts].sort((a, b) => b.date.localeCompare(a.date) || (b.startedAt ?? 0) - (a.startedAt ?? 0));

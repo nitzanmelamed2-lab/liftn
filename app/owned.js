@@ -2,5 +2,5 @@
 // בדיקה אוטומטית מוודאת שהיא זהה לאוספים ב-firestore.rules.
 // profile אחרון: אם המחיקה נעצרת באמצע, החשבון עדיין מזוהה ואפשר לנסות שוב.
 export const OWNED = [
-  "goals", "weights", "proposals", "agentRuns", "agentQuestions", "trainingPlan", "workouts", "coachMemory", "connectionTest", "profile",
+  "goals", "weights", "proposals", "agentRuns", "agentQuestions", "trainingPlan", "workouts", "weeklySummaries", "coachMemory", "connectionTest", "profile",
 ];

@@ -16,6 +16,12 @@ export function weekToPlan(today) {
   return { from, to: addDays(from, 6) };
 }
 
+// השבוע המלא האחרון שהסתיים, ראשון עד שבת (AUT-01). נכון גם כשהריצה מתעכבת ליום אחר.
+export function lastFullWeek(today) {
+  const from = addDays(today, -weekday(today) - 7);
+  return { from, to: addDays(from, 6) };
+}
+
 export const toMinutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 export const toTime = (minutes) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;

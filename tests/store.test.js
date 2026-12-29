@@ -10,13 +10,14 @@ const { plan: PLAN } = buildPlan(PROFILE, { experience: "some", since: "2027-01-
 const copy = (x) => JSON.parse(JSON.stringify(x));
 
 function setup({ plan = PLAN } = {}) {
-  const server = { plan: copy(plan), workouts: {}, writes: 0, down: null, during: null };
+  const server = { plan: copy(plan), workouts: {}, writes: 0, summary: null, summaryDown: null, down: null, during: null };
   const reach = async () => { await null; if (server.down) throw Object.assign(new Error("x"), { code: server.down }); };
   const remote = {
     async loadPlan() { await reach(); return copy(server.plan); },
     async savePlan(next) { await reach(); server.plan = copy(next); },
     async updateSessions(change) { await reach(); server.plan.sessions = copy(change(server.plan)); return copy(server.plan.sessions); },
     async loadWorkouts() { await reach(); await server.during?.(); return Object.entries(copy(server.workouts)).map(([id, w]) => ({ ...w, id })); },
+    async loadSummary() { await reach(); if (server.summaryDown) throw new Error("x"); return copy(server.summary); },
     async saveWorkout(id, workout) {
       await reach(); await server.during?.(); server.writes++;
       const saved = server.workouts[id]?.pain ?? [], pain = [...saved, ...workout.pain.filter((p) => !saved.some((s) => s.area === p.area))];
@@ -123,4 +124,16 @@ test("אחסון חסום: ממשיכים לעבוד בזיכרון", async () =
   await store.refresh(); store.saveWorkout(swapIn(log(workout()), "goblet-squat", "leg-press")); await store.sync();
   assert.equal(server.workouts[workout().id].exercises[0].replacedBy, "leg-press");
   assert.equal(store.workouts().length, 1);
+});
+
+test("סיכום השבוע: תקלה בו לא פוגעת באימונים, ומה שנטען נשאר בלי חיבור", async () => {
+  const { server, open } = setup(), store = open();
+  assert.deepEqual(store.summary(), { data: undefined, failed: false });
+  server.summaryDown = true; await store.refresh();
+  assert.deepEqual([store.loaded(), store.summary()], [true, { data: undefined, failed: true }]);
+  server.summaryDown = null; await store.refresh();
+  assert.deepEqual(store.summary(), { data: null, failed: false });
+  server.summary = { weekFrom: "2026-12-27" }; await store.refreshSummary();
+  server.down = "unavailable"; const again = open(); await assert.rejects(again.refresh());
+  assert.deepEqual(again.summary(), { data: { weekFrom: "2026-12-27" }, failed: true });
 });
