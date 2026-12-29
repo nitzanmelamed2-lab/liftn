@@ -81,7 +81,6 @@ export function today({ profile, store, agent }) {
 const notBuilt = (title) => ({ profile }) => screen({ head: hero("today", coachOf(profile), logo("small", 5.6), el("div", { class: "words" }, el("h1", { tabindex: "-1", class: title.length > 6 && "long" }, title)), me()), nav: true },
   el("div", { class: "card" }, el("p", {}, "המסך הזה עוד לא נבנה.")));
 export const workouts = (context) => week(context);
-export const nutrition = notBuilt("תזונה");
 export const progress = notBuilt("התקדמות");
 
 export function coaches({ profile, chooseCoach }) {

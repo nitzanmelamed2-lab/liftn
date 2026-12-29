@@ -10,6 +10,7 @@ import { deleteAccount, settings } from "./account/settings.js";
 import * as tabs from "./screens/tabs.js";
 import { profileScreen } from "./screens/profile.js";
 import { forgetVideos, startWith, videoList, videoPage } from "./screens/videos.js";
+import { forgetNutrition, nutritionScreen } from "./screens/nutrition.js";
 import { createStore } from "./workouts/store.js";
 import { clearRest } from "./workouts/rest.js";
 import * as training from "./workouts/screens.js";
@@ -161,6 +162,10 @@ async function render({ quiet } = {}) {
     const screen = rest.length === 1 && videoPage(context, id);
     return screen ? show(screen) : redirect("workouts/videos");
   }
+  if (first === "nutrition") {
+    const screen = nutritionScreen(context, [second, ...rest].filter((x) => x !== undefined));
+    return screen ? show(screen, first, { quiet, focus }) : redirect(["recipes", "foods"].includes(second) && rest.length ? `nutrition/${second}` : "nutrition");
+  }
   if (first === "workouts" && second) {
     const [id, action, exerciseId] = rest;
     const screen = second === "session" ? training.session(context, id)
@@ -280,7 +285,7 @@ onAuthStateChanged(auth, (next) => {
   if (user) { dropDraft(); visited.length = 0; history.replaceState(null, "", "#/welcome"); }
   store?.clear(); clearRest(); // יציאה: שום דבר לא נשאר בטלפון
   if (chat) chat.close(); else forgetChat(sessionStorage);
-  training.hideToast(); training.forgetTyped(); forgetVideos(); forgetAgent(); agent?.close(); keepFrom(null);
+  training.hideToast(); training.forgetTyped(); forgetVideos(); forgetNutrition(); forgetAgent(); agent?.close(); keepFrom(null);
   user = profile = store = chat = agent = null;
   state = "guest";
   render();

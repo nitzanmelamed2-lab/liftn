@@ -1,0 +1,1270 @@
+{
+ "foods": [
+  {
+   "Code": 153,
+   "shmmitzrach": "משקה חלב בטעם וניל,3% שומן, מועשר בסידן ויטמן D,תנובה",
+   "food_energy": 72,
+   "protein": 3.2,
+   "total_fat": 3,
+   "carbohydrates": 7.5,
+   "total_dietary_fiber": 1.2
+  },
+  {
+   "Code": 447,
+   "shmmitzrach": "גבינת פטה 24% שומן, מחלב כבשים, פיראוס,  תנובה",
+   "food_energy": 280,
+   "protein": 13,
+   "total_fat": 24,
+   "carbohydrates": 3,
+   "total_dietary_fiber": 0
+  },
+  {
+   "Code": 691,
+   "shmmitzrach": "חמין עוף עם תפוחי אדמה ושעועית ללא תוספת שומן בבישול",
+   "food_energy": 121,
+   "protein": 7.8,
+   "total_fat": 5,
+   "carbohydrates": 9.6,
+   "total_dietary_fiber": 2.2
+  },
+  {
+   "Code": 884,
+   "shmmitzrach": "בשר עוף, ירך, מטוגן בשמן סויה ללא עור",
+   "food_energy": 206,
+   "protein": 28.1,
+   "total_fat": 9.7,
+   "carbohydrates": 0,
+   "total_dietary_fiber": 0
+  },
+  {
+   "Code": 1110,
+   "shmmitzrach": "נקניק, סלמי איטלקי,עוף טוב",
+   "food_energy": 243,
+   "protein": 14,
+   "total_fat": 19,
+   "carbohydrates": 4,
+   "total_dietary_fiber": 0
+  },
+  {
+   "Code": 1325,
+   "shmmitzrach": "דג, שפרוטים מעושנים בשמן צמחי, ריגה",
+   "food_energy": 220,
+   "protein": 19,
+   "total_fat": 16,
+   "carbohydrates": 0,
+   "total_dietary_fiber": 0
+  },
+  {
+   "Code": 1584,
+   "shmmitzrach": "ביצה או חביתה עם נקניק פסטרמה מטוגן בשמן קנולה",
+   "food_energy": 185,
+   "protein": 15.3,
+   "total_fat": 12.9,
+   "carbohydrates": 1.1,
+   "total_dietary_fiber": 0
+  },
+  {
+   "Code": 1854,
+   "shmmitzrach": "אגוזי מלך, בלי קליפה, לא קלויים, ללא מלח",
+   "food_energy": 654,
+   "protein": 15.2,
+   "total_fat": 65.2,
+   "carbohydrates": 7,
+   "total_dietary_fiber": 6.7
+  },
+  {
+   "Code": 2099,
+   "shmmitzrach": "עוגת מוס שוקולד על ביסקוויטים פרווה",
+   "food_energy": 283,
+   "protein": 8,
+   "total_fat": 13.9,
+   "carbohydrates": 31.2,
+   "total_dietary_fiber": 2.5
+  },
+  {
+   "Code": 2428,
+   "shmmitzrach": "עוגיות מעמול מבצק פריך במילוי תמרים ואגוזים עם מרגרינה",
+   "food_energy": 426,
+   "protein": 6.2,
+   "total_fat": 18.9,
+   "carbohydrates": 56.8,
+   "total_dietary_fiber": 3.5
+  },
+  {
+   "Code": 2675,
+   "shmmitzrach": "ממליגה מקמח תירס (עם תפוחי אדמה)",
+   "food_energy": 207,
+   "protein": 2.6,
+   "total_fat": 9.1,
+   "carbohydrates": 26.8,
+   "total_dietary_fiber": 2.8
+  },
+  {
+   "Code": 2940,
+   "shmmitzrach": "קובה בורגול מטוגן, בשמן קנולה, נבלוסיה, עם פטריות במרגרינה",
+   "food_energy": 271,
+   "protein": 7.7,
+   "total_fat": 8.4,
+   "carbohydrates": 35.5,
+   "total_dietary_fiber": 8.4
+  },
+  {
+   "Code": 3193,
+   "shmmitzrach": "שזיף, מיובש, לא מבושל",
+   "food_energy": 240,
+   "protein": 2.2,
+   "total_fat": 0.4,
+   "carbohydrates": 56.8,
+   "total_dietary_fiber": 7.1
+  },
+  {
+   "Code": 3363,
+   "shmmitzrach": "קרחון סורבה, 30% פרי, שייק פרי/אסקימו פרי, פלדמן, שטראוס",
+   "food_energy": 207,
+   "protein": 1,
+   "total_fat": 2,
+   "carbohydrates": 46.2,
+   "total_dietary_fiber": 3.4
+  },
+  {
+   "Code": 3629,
+   "shmmitzrach": "סלט גזר חי מתוק",
+   "food_energy": 66,
+   "protein": 1,
+   "total_fat": 0.2,
+   "carbohydrates": 13.9,
+   "total_dietary_fiber": 2.4
+  },
+  {
+   "Code": 3843,
+   "shmmitzrach": "צנון, טרי",
+   "food_energy": 16,
+   "protein": 0.7,
+   "total_fat": 0.1,
+   "carbohydrates": 1.8,
+   "total_dietary_fiber": 1.6
+  },
+  {
+   "Code": 4041,
+   "shmmitzrach": "סלט פלפלים צלויים, אחלה, שטראוס",
+   "food_energy": 87,
+   "protein": 1.3,
+   "total_fat": 4.6,
+   "carbohydrates": 5.5,
+   "total_dietary_fiber": null
+  },
+  {
+   "Code": 4265,
+   "shmmitzrach": "חצילים כבושים",
+   "food_energy": 49,
+   "protein": 0.9,
+   "total_fat": 0.7,
+   "carbohydrates": 7.3,
+   "total_dietary_fiber": 2.5
+  },
+  {
+   "Code": 4504,
+   "shmmitzrach": "דקסטרוז",
+   "food_energy": 364,
+   "protein": 0,
+   "total_fat": 0,
+   "carbohydrates": 91,
+   "total_dietary_fiber": 0
+  },
+  {
+   "Code": 4742,
+   "shmmitzrach": "בוטנים מסוכרים, שקרצי",
+   "food_energy": 560,
+   "protein": 21.5,
+   "total_fat": 34,
+   "carbohydrates": 42,
+   "total_dietary_fiber": 4.4
+  },
+  {
+   "Code": 8189,
+   "shmmitzrach": "בשר אווז, עם עור, לא מבושל",
+   "food_energy": 371,
+   "protein": 15.9,
+   "total_fat": 33.6,
+   "carbohydrates": 0,
+   "total_dietary_fiber": 0
+  },
+  {
+   "Code": 8417,
+   "shmmitzrach": "מעדן חלב, JOY, שוקולד חלב ושברי ופל, 6.4% שומן, שטראוס",
+   "food_energy": 176,
+   "protein": 3.4,
+   "total_fat": 6.4,
+   "carbohydrates": 25.6,
+   "total_dietary_fiber": 1.1
+  },
+  {
+   "Code": 8673,
+   "shmmitzrach": "ופלים מקמח חיטה מלאה בטעם שוקולד",
+   "food_energy": 512,
+   "protein": 5.9,
+   "total_fat": 27.2,
+   "carbohydrates": 61,
+   "total_dietary_fiber": 4.5
+  },
+  {
+   "Code": 8893,
+   "shmmitzrach": "משקה קל, דל קלוריות דיאט, אשכוליות/אננס, ספרינג",
+   "food_energy": 10,
+   "protein": 0,
+   "total_fat": 0,
+   "carbohydrates": 2.5,
+   "total_dietary_fiber": 0
+  },
+  {
+   "Code": 9121,
+   "shmmitzrach": "דג סול אפוי עם מיץ לימון ושמן זית",
+   "food_energy": 109,
+   "protein": 14.5,
+   "total_fat": 5.2,
+   "carbohydrates": 0.3,
+   "total_dietary_fiber": 0
+  },
+  {
+   "Code": 9289,
+   "shmmitzrach": "גבינה, לבנה ובולגרית, מלית לסמבוסק",
+   "food_energy": 189,
+   "protein": 12.8,
+   "total_fat": 12,
+   "carbohydrates": 7.2,
+   "total_dietary_fiber": 0.1
+  },
+  {
+   "Code": 9447,
+   "shmmitzrach": "עוגיות טחינה על בסיס מרגרינה",
+   "food_energy": 488,
+   "protein": 8.4,
+   "total_fat": 24.8,
+   "carbohydrates": 55.6,
+   "total_dietary_fiber": 3
+  },
+  {
+   "Code": 9627,
+   "shmmitzrach": "מים מינרלים בטעמים, נביעות",
+   "food_energy": 15,
+   "protein": 0,
+   "total_fat": 0,
+   "carbohydrates": 3.8,
+   "total_dietary_fiber": 0
+  },
+  {
+   "Code": 9783,
+   "shmmitzrach": "קוסקוס מלא, מבושל עם שמן זית",
+   "food_energy": 128,
+   "protein": 3.9,
+   "total_fat": 1.6,
+   "carbohydrates": 25.4,
+   "total_dietary_fiber": 3.2
+  },
+  {
+   "Code": 10068,
+   "shmmitzrach": "FFQ-מרק עם עוף או הודו או בקר \r\n1. כל השנה או 2. רק בעונה\r\n",
+   "food_energy": 11,
+   "protein": 1.1,
+   "total_fat": 0.4,
+   "carbohydrates": 0.5,
+   "total_dietary_fiber": 0
+  }
+ ],
+ "units": [
+  {
+   "smlmida": "100",
+   "shmmida": "יחידה"
+  },
+  {
+   "smlmida": "101",
+   "shmmida": "יחידה  קטנה מאד"
+  },
+  {
+   "smlmida": "102",
+   "shmmida": "יחידה קטנה"
+  },
+  {
+   "smlmida": "103",
+   "shmmida": "יחידה בינונית"
+  },
+  {
+   "smlmida": "104",
+   "shmmida": "יחידה גדולה"
+  },
+  {
+   "smlmida": "105",
+   "shmmida": "יחידה גדולה מאד"
+  },
+  {
+   "smlmida": "106",
+   "shmmida": "פאוץ' קטן"
+  },
+  {
+   "smlmida": "107",
+   "shmmida": "פאוץ' בינוני"
+  },
+  {
+   "smlmida": "200",
+   "shmmida": "כוס"
+  },
+  {
+   "smlmida": "201",
+   "shmmida": "כוס מידה"
+  },
+  {
+   "smlmida": "202",
+   "shmmida": "ספל"
+  },
+  {
+   "smlmida": "203",
+   "shmmida": "ספל למרק"
+  },
+  {
+   "smlmida": "204",
+   "shmmida": "כוס ליין"
+  },
+  {
+   "smlmida": "205",
+   "shmmida": "כוס קוביות"
+  },
+  {
+   "smlmida": "206",
+   "shmmida": "כוס פרוסות"
+  },
+  {
+   "smlmida": "207",
+   "shmmida": "כוס קצוץ"
+  },
+  {
+   "smlmida": "208",
+   "shmmida": "כוס מעוך"
+  },
+  {
+   "smlmida": "209",
+   "shmmida": "כוסית ליין"
+  },
+  {
+   "smlmida": "300",
+   "shmmida": "כף"
+  },
+  {
+   "smlmida": "301",
+   "shmmida": "כף שטוחה"
+  },
+  {
+   "smlmida": "302",
+   "shmmida": "כף גדושה"
+  },
+  {
+   "smlmida": "304",
+   "shmmida": "כף לגלידה"
+  },
+  {
+   "smlmida": "305",
+   "shmmida": "מצקת קטנה"
+  },
+  {
+   "smlmida": "307",
+   "shmmida": "מצקת גדולה"
+  },
+  {
+   "smlmida": "308",
+   "shmmida": "כף מידה"
+  },
+  {
+   "smlmida": "400",
+   "shmmida": "כפית"
+  },
+  {
+   "smlmida": "401",
+   "shmmida": "כפית שטוחה"
+  },
+  {
+   "smlmida": "402",
+   "shmmida": "כפית גדושה"
+  },
+  {
+   "smlmida": "500",
+   "shmmida": "פרוסה"
+  },
+  {
+   "smlmida": "501",
+   "shmmida": "פרוסה דקה"
+  },
+  {
+   "smlmida": "502",
+   "shmmida": "פרוסה בינונית"
+  },
+  {
+   "smlmida": "503",
+   "shmmida": "פרוסה עבה"
+  },
+  {
+   "smlmida": "600",
+   "shmmida": "גביע"
+  },
+  {
+   "smlmida": "601",
+   "shmmida": "גביע קטן מאד"
+  },
+  {
+   "smlmida": "602",
+   "shmmida": "גביע קטן"
+  },
+  {
+   "smlmida": "603",
+   "shmmida": "גביע בינוני"
+  },
+  {
+   "smlmida": "604",
+   "shmmida": "גביע גדול"
+  },
+  {
+   "smlmida": "605",
+   "shmmida": "גביע מחולק"
+  },
+  {
+   "smlmida": "700",
+   "shmmida": "גרמים"
+  },
+  {
+   "smlmida": "800",
+   "shmmida": "מנה"
+  },
+  {
+   "smlmida": "801",
+   "shmmida": "מנה קטנה"
+  },
+  {
+   "smlmida": "802",
+   "shmmida": "מנה בינונית"
+  },
+  {
+   "smlmida": "803",
+   "shmmida": "מנה גדולה"
+  },
+  {
+   "smlmida": "900",
+   "shmmida": "אריזה"
+  },
+  {
+   "smlmida": "901",
+   "shmmida": "חבילה"
+  },
+  {
+   "smlmida": "902",
+   "shmmida": "חפיסה"
+  },
+  {
+   "smlmida": "903",
+   "shmmida": "שקית"
+  },
+  {
+   "smlmida": "904",
+   "shmmida": "קרטון"
+  },
+  {
+   "smlmida": "905",
+   "shmmida": "אריזה אישית"
+  },
+  {
+   "smlmida": "906",
+   "shmmida": "קופסה"
+  },
+  {
+   "smlmida": "907",
+   "shmmida": "שפורפרת"
+  },
+  {
+   "smlmida": "908",
+   "shmmida": "צנצנת"
+  },
+  {
+   "smlmida": "909",
+   "shmmida": "קרטון קטן"
+  },
+  {
+   "smlmida": "910",
+   "shmmida": "קרטון גדול"
+  },
+  {
+   "smlmida": "911",
+   "shmmida": "אריזה/שקית קטנה"
+  },
+  {
+   "smlmida": "912",
+   "shmmida": "אריזה גדולה"
+  },
+  {
+   "smlmida": "1001",
+   "shmmida": "צלחת קטנה"
+  },
+  {
+   "smlmida": "1002",
+   "shmmida": "צלחת בינונית"
+  },
+  {
+   "smlmida": "1003",
+   "shmmida": "צלחת גדולה"
+  },
+  {
+   "smlmida": "1004",
+   "shmmida": "צלחת למרק"
+  },
+  {
+   "smlmida": "1005",
+   "shmmida": "קערית מרק"
+  },
+  {
+   "smlmida": "1006",
+   "shmmida": "קערית לפתן"
+  },
+  {
+   "smlmida": "1007",
+   "shmmida": "קערית חד-פעמית"
+  },
+  {
+   "smlmida": "1100",
+   "shmmida": "בקבוק"
+  },
+  {
+   "smlmida": "1101",
+   "shmmida": "בקבוק קטן"
+  },
+  {
+   "smlmida": "1102",
+   "shmmida": "בקבוק בינוני"
+  },
+  {
+   "smlmida": "1103",
+   "shmmida": "בקבוק גדול"
+  },
+  {
+   "smlmida": "1104",
+   "shmmida": "פחית"
+  },
+  {
+   "smlmida": "1105",
+   "shmmida": "פחית קטנה"
+  },
+  {
+   "smlmida": "1106",
+   "shmmida": "פחית גדולה"
+  },
+  {
+   "smlmida": "1201",
+   "shmmida": "גבעול"
+  },
+  {
+   "smlmida": "1202",
+   "shmmida": "פס/מקל"
+  },
+  {
+   "smlmida": "1203",
+   "shmmida": "עלה"
+  },
+  {
+   "smlmida": "1204",
+   "shmmida": "עיגול/כדור"
+  },
+  {
+   "smlmida": "1205",
+   "shmmida": "פלח"
+  },
+  {
+   "smlmida": "1206",
+   "shmmida": "משולש"
+  },
+  {
+   "smlmida": "1207",
+   "shmmida": "ריבוע/ קוביה"
+  },
+  {
+   "smlmida": "1208",
+   "shmmida": "אצבע"
+  },
+  {
+   "smlmida": "1209",
+   "shmmida": "גליל"
+  },
+  {
+   "smlmida": "1210",
+   "shmmida": "טבליה"
+  },
+  {
+   "smlmida": "1211",
+   "shmmida": "שן"
+  },
+  {
+   "smlmida": "1212",
+   "shmmida": "פרח"
+  },
+  {
+   "smlmida": "1213",
+   "shmmida": "מקל עבה"
+  },
+  {
+   "smlmida": "1214",
+   "shmmida": "מקל דק"
+  },
+  {
+   "smlmida": "1215",
+   "shmmida": "ראש"
+  },
+  {
+   "smlmida": "1216",
+   "shmmida": "טיפה"
+  },
+  {
+   "smlmida": "1217",
+   "shmmida": "קלח"
+  },
+  {
+   "smlmida": "1218",
+   "shmmida": "חופן"
+  },
+  {
+   "smlmida": "1219",
+   "shmmida": "חטיף"
+  },
+  {
+   "smlmida": "1220",
+   "shmmida": "חטיף מיני"
+  },
+  {
+   "smlmida": "1221",
+   "shmmida": "חטיף קטן"
+  },
+  {
+   "smlmida": "1222",
+   "shmmida": "חטיף בינוני"
+  },
+  {
+   "smlmida": "1223",
+   "shmmida": "חטיף גדול"
+  },
+  {
+   "smlmida": "1224",
+   "shmmida": "לחמניה"
+  },
+  {
+   "smlmida": "1225",
+   "shmmida": "סוכריה"
+  },
+  {
+   "smlmida": "1226",
+   "shmmida": "פיתה"
+  },
+  {
+   "smlmida": "1227",
+   "shmmida": "פיתה ביתית"
+  },
+  {
+   "smlmida": "1228",
+   "shmmida": "אשכולית"
+  },
+  {
+   "smlmida": "1229",
+   "shmmida": "פילה קטן"
+  },
+  {
+   "smlmida": "1230",
+   "shmmida": "פילה בינוני"
+  },
+  {
+   "smlmida": "1231",
+   "shmmida": "פילה גדול"
+  },
+  {
+   "smlmida": "1232",
+   "shmmida": "קטן ללא עצם"
+  },
+  {
+   "smlmida": "1233",
+   "shmmida": "בינוני ללא עצם"
+  },
+  {
+   "smlmida": "1234",
+   "shmmida": "גדול ללא עצם"
+  },
+  {
+   "smlmida": "1235",
+   "shmmida": "קטן שלם"
+  },
+  {
+   "smlmida": "1236",
+   "shmmida": "בינוני שלם"
+  },
+  {
+   "smlmida": "1237",
+   "shmmida": "גדול שלם"
+  },
+  {
+   "smlmida": "2000",
+   "shmmida": "קילוגרם"
+  }
+ ],
+ "weights": [
+  {
+   "mmitzrach": "153",
+   "mida": "200",
+   "mishkal": "240"
+  },
+  {
+   "mmitzrach": "153",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "153",
+   "mida": "904",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "153",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "447",
+   "mida": "300",
+   "mishkal": "16"
+  },
+  {
+   "mmitzrach": "447",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "447",
+   "mida": "906",
+   "mishkal": "200"
+  },
+  {
+   "mmitzrach": "447",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "691",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "691",
+   "mida": "801",
+   "mishkal": "150"
+  },
+  {
+   "mmitzrach": "691",
+   "mida": "802",
+   "mishkal": "250"
+  },
+  {
+   "mmitzrach": "691",
+   "mida": "803",
+   "mishkal": "350"
+  },
+  {
+   "mmitzrach": "691",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "884",
+   "mida": "102",
+   "mishkal": "44"
+  },
+  {
+   "mmitzrach": "884",
+   "mida": "103",
+   "mishkal": "64"
+  },
+  {
+   "mmitzrach": "884",
+   "mida": "104",
+   "mishkal": "102"
+  },
+  {
+   "mmitzrach": "884",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "884",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "1110",
+   "mida": "500",
+   "mishkal": "20"
+  },
+  {
+   "mmitzrach": "1110",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "1110",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "1325",
+   "mida": "100",
+   "mishkal": "12"
+  },
+  {
+   "mmitzrach": "1325",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "1325",
+   "mida": "906",
+   "mishkal": "82"
+  },
+  {
+   "mmitzrach": "1325",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "1584",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "1584",
+   "mida": "801",
+   "mishkal": "170"
+  },
+  {
+   "mmitzrach": "1584",
+   "mida": "803",
+   "mishkal": "240"
+  },
+  {
+   "mmitzrach": "1584",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "1854",
+   "mida": "100",
+   "mishkal": "5.5"
+  },
+  {
+   "mmitzrach": "1854",
+   "mida": "200",
+   "mishkal": "100"
+  },
+  {
+   "mmitzrach": "1854",
+   "mida": "207",
+   "mishkal": "120"
+  },
+  {
+   "mmitzrach": "1854",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "1854",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "2099",
+   "mida": "500",
+   "mishkal": "69"
+  },
+  {
+   "mmitzrach": "2099",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "2099",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "2428",
+   "mida": "100",
+   "mishkal": "32"
+  },
+  {
+   "mmitzrach": "2428",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "2428",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "2675",
+   "mida": "300",
+   "mishkal": "25"
+  },
+  {
+   "mmitzrach": "2675",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "2675",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "2940",
+   "mida": "100",
+   "mishkal": "70"
+  },
+  {
+   "mmitzrach": "2940",
+   "mida": "300",
+   "mishkal": "23"
+  },
+  {
+   "mmitzrach": "2940",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "2940",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "3193",
+   "mida": "100",
+   "mishkal": "8"
+  },
+  {
+   "mmitzrach": "3193",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "3193",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "3363",
+   "mida": "100",
+   "mishkal": "80"
+  },
+  {
+   "mmitzrach": "3363",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "3363",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "3629",
+   "mida": "200",
+   "mishkal": "134"
+  },
+  {
+   "mmitzrach": "3629",
+   "mida": "300",
+   "mishkal": "14"
+  },
+  {
+   "mmitzrach": "3629",
+   "mida": "400",
+   "mishkal": "5"
+  },
+  {
+   "mmitzrach": "3629",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "3629",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "3843",
+   "mida": "101",
+   "mishkal": "22"
+  },
+  {
+   "mmitzrach": "3843",
+   "mida": "102",
+   "mishkal": "34"
+  },
+  {
+   "mmitzrach": "3843",
+   "mida": "103",
+   "mishkal": "113"
+  },
+  {
+   "mmitzrach": "3843",
+   "mida": "104",
+   "mishkal": "247"
+  },
+  {
+   "mmitzrach": "3843",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "3843",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "4041",
+   "mida": "300",
+   "mishkal": "15"
+  },
+  {
+   "mmitzrach": "4041",
+   "mida": "400",
+   "mishkal": "6"
+  },
+  {
+   "mmitzrach": "4041",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "4041",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "4265",
+   "mida": "103",
+   "mishkal": "24"
+  },
+  {
+   "mmitzrach": "4265",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "4265",
+   "mida": "900",
+   "mishkal": "700"
+  },
+  {
+   "mmitzrach": "4265",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "4504",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "4504",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "4742",
+   "mida": "100",
+   "mishkal": "1.5"
+  },
+  {
+   "mmitzrach": "4742",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "4742",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "8189",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "8189",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "8417",
+   "mida": "100",
+   "mishkal": "140"
+  },
+  {
+   "mmitzrach": "8417",
+   "mida": "600",
+   "mishkal": "140"
+  },
+  {
+   "mmitzrach": "8417",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "8417",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "8673",
+   "mida": "100",
+   "mishkal": "10"
+  },
+  {
+   "mmitzrach": "8673",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "8673",
+   "mida": "901",
+   "mishkal": "200"
+  },
+  {
+   "mmitzrach": "8673",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "8893",
+   "mida": "200",
+   "mishkal": "240"
+  },
+  {
+   "mmitzrach": "8893",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "8893",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "9121",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "9121",
+   "mida": "801",
+   "mishkal": "64"
+  },
+  {
+   "mmitzrach": "9121",
+   "mida": "802",
+   "mishkal": "151"
+  },
+  {
+   "mmitzrach": "9121",
+   "mida": "803",
+   "mishkal": "199"
+  },
+  {
+   "mmitzrach": "9121",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "9289",
+   "mida": "100",
+   "mishkal": "80"
+  },
+  {
+   "mmitzrach": "9289",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "9289",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "9447",
+   "mida": "100",
+   "mishkal": "12.5"
+  },
+  {
+   "mmitzrach": "9447",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "9447",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "9627",
+   "mida": "200",
+   "mishkal": "240"
+  },
+  {
+   "mmitzrach": "9627",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "9627",
+   "mida": "2000",
+   "mishkal": "1000"
+  },
+  {
+   "mmitzrach": "9783",
+   "mida": "200",
+   "mishkal": "162"
+  },
+  {
+   "mmitzrach": "9783",
+   "mida": "300",
+   "mishkal": "14"
+  },
+  {
+   "mmitzrach": "9783",
+   "mida": "400",
+   "mishkal": "6"
+  },
+  {
+   "mmitzrach": "9783",
+   "mida": "700",
+   "mishkal": "1"
+  },
+  {
+   "mmitzrach": "9783",
+   "mida": "801",
+   "mishkal": "50"
+  },
+  {
+   "mmitzrach": "9783",
+   "mida": "802",
+   "mishkal": "100"
+  },
+  {
+   "mmitzrach": "9783",
+   "mida": "803",
+   "mishkal": "200"
+  },
+  {
+   "mmitzrach": "9783",
+   "mida": "2000",
+   "mishkal": "1000"
+  }
+ ]
+}
