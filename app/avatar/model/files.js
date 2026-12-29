@@ -9,6 +9,7 @@ export const SIZES = {
   "hair_braid.glbz": 95239,
   "hair_ponytail.glbz": 94569,
   "lash.webp": 48766,
+  "looks.binz": 228980,
   "shoes.webp": 138768,
   "shoes_n.webp": 128644,
   "skin_dark.webp": 149428,

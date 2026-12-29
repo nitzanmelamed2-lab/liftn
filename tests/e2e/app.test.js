@@ -207,7 +207,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await finish(page);
     await page.goto(`${app.url}#/start/target`); await at(page, "start/target");
     await page.fill("#targetWeightKg", "45"); await press(page, "המשך");
-    assert.match(await page.locator("#targetWeightKg-problem").textContent(), /18.5/);
+    assert.match(await page.locator("#targetWeightKg-problem").textContent(), /האפליקציה לא קובעת יעד מתחת ל-49\.1 ק״ג\. אפשר לבחור חיטוב או שריר במשקל הזה\./);
     await page.goto(`${app.url}#/start/safety`); await at(page, "start/safety");
     await answer(page, "safety", () => page.check("[name=safety][value=yes]"));
     for (const step of ["body", "goal", "schedule", "types", "gym", "pain", "coach"]) await answer(page, step);
@@ -592,12 +592,12 @@ describe("האפליקציה", { concurrency: 4 }, () => {
 
   // ---- הדמויות בשלב היעד ----
   const heavy = (page) => { const seen = []; page.on("request", (r) => { if (/vendor\/three|avatar\/(avatar\.js|model\/)/.test(r.url())) seen.push(r.url().split("/").pop()); }); return seen; };
-  async function toTarget(page, { sex = "f" } = {}) {
+  async function toTarget(page, { sex = "f", height = 165, weight = 72, fat } = {}) {
     await answer(page, "name"); await answer(page, "safety", () => page.check("[name=safety][value=no]"));
-    await answer(page, "body", async () => { await page.fill("#heightCm", "165"); await page.fill("#weightKg", "72"); if (sex) await page.check(`[name=sex][value=${sex}]`); });
-    await answer(page, "composition"); await answer(page, "goal"); await at(page, "start/target"); await page.locator("#targetWeightKg").waitFor();
+    await answer(page, "body", async () => { await page.fill("#heightCm", String(height)); await page.fill("#weightKg", String(weight)); if (sex) await page.check(`[name=sex][value=${sex}]`); });
+    await answer(page, "composition", async () => { if (fat) await page.fill("#fatPercent", String(fat)); }); await answer(page, "goal"); await at(page, "start/target"); await page.locator("#targetWeightKg").waitFor();
   }
-  const drawn = (page) => page.locator(".stage canvas:not([hidden])").waitFor({ timeout: 30000 });
+  const drawn = (page) => page.locator(".stage canvas:not([hidden])").waitFor({ timeout: 60000 }); // בלי כרטיס מסך, וכמה דפים מצוירים במקביל
 
   test("הדמויות: נטענות רק בשלב היעד, משתנות, נחסמות ונשמרות (ONB-06, AVA-01 עד AVA-06)", async () => {
     const page = await app.open({ webgl: true }), email = newEmail(), seen = heavy(page);
@@ -615,7 +615,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const before = await shot();
     // יעד לא בריא: הסבר, והדמות נשארת
     await page.fill("#targetWeightKg", "45"); await page.waitForTimeout(400);
-    assert.match(await page.locator("#targetWeightKg-problem").textContent(), /18.5/);
+    assert.match(await page.locator("#targetWeightKg-problem").textContent(), /האפליקציה לא קובעת יעד מתחת ל-49\.1 ק״ג\. אפשר לבחור חיטוב או שריר במשקל הזה\./);
     assert.equal(await page.locator(".held").textContent(), "המטרה לא עודכנה");
     assert.match(await text(), /משקל 60/);
     await page.fill("#targetWeightKg", "62"); await page.waitForTimeout(400);
@@ -633,6 +633,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     // בכניסה הבאה לשלב המראה נשאר
     await page.goto(`${app.url}#/start/target`); await page.locator("#hair").waitFor();
     assert.deepEqual([await page.inputValue("#hair"), await page.inputValue("#skin")], ["braid", "dark"]);
+    await page.context().close(); // דף פתוח ממשיך לצייר ומאט את הבדיקות הבאות
   });
 
   test("אחרי תשובת בטיחות חיובית אין מטרה, והדמויות לא נטענות (SAF-02)", async () => {
@@ -651,6 +652,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
       const card = page.locator("#figures");
       assert.match(await card.textContent(), message);
       assert.match(await card.textContent(), /המחשה בלבד, לא תחזית.*מקורות ורישיונות/);
+      assert.equal(await page.locator("[type=range]").count(), 0);
       await page.fill("#targetWeightKg", "66");
       assert.match(await card.textContent(), /היום: גובה 165 ס״מ, משקל 72.*המטרה: גובה 165 ס״מ, משקל 66 ק״ג/);
       await checkPage(page, "target בלי דמות");
@@ -661,7 +663,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
 
   test("הטעינה נכשלה או שאין תלת-ממד: אפשר להמשיך, ואפשר לנסות שוב (AVA-06)", async () => {
     const page = await app.open({ webgl: true });
-    page.setDefaultTimeout(30000); // בלי כרטיס מסך הטעינה מחדש איטית
+    page.setDefaultTimeout(45000);                                 // הדמויות נטענות כאן שלוש פעמים, בלי כרטיס מסך
     let broken = true;
     await page.route("**/avatar/model/body.glbz", (route) => (broken ? route.fulfill({ status: 200, body: "x" }) : route.continue()));
     await fillSignup(page, { email: newEmail() }); await toTarget(page);
@@ -680,6 +682,141 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await old.getByText("לא תומכים בתצוגה תלת-ממדית").waitFor();
     await press(old, "המשך"); await at(old, "start/schedule");
     assert.deepEqual(seen, []);
+    await page.context().close(); // דף פתוח ממשיך לצייר ומאט את הבדיקות הבאות
+  });
+
+  test("המחוונים: גרירה, פלוס ומינוס, מקלדת, קצה, הצעת משקל, שמירה וטעינה (ONB-06, AVA-05)", async () => {
+    const page = await app.open({ webgl: true }), email = newEmail();
+    await fillSignup(page, { email }); await toTarget(page); await drawn(page);
+    const muscle = page.locator("#muscleStep"), tone = page.locator("#toneStep"), result = page.locator("#steps-result");
+    const says = (input) => input.getAttribute("aria-valuetext"), shot = () => page.locator(".stage canvas").screenshot(), value = async (input) => Number(await input.inputValue());
+    assert.match(await says(muscle), /^כמו היום/); assert.match(await says(tone), /^כמו היום/);
+    assert.equal(await page.locator("#own-numbers").getAttribute("open"), null);
+    // לפני משקל יעד הדמות כבר משתנה, אבל אי אפשר לשמור יעד בלי משקל
+    await muscle.focus(); await page.keyboard.press("ArrowLeft");
+    assert.equal(await value(muscle), 1); assert.match(await says(muscle), /^קצת יותר, כ-[\d.]+ ק״ג$/); assert.match(await result.textContent(), /^משוער: כ-\d+% שומן.*במשקל של היום/);
+    await press(page, "המשך"); assert.match(await page.locator("#targetWeightKg-problem").textContent(), /צריך גם משקל/);
+    await page.fill("#targetWeightKg", "72");
+    // פלוס ומינוס
+    await press(page, "יותר שריר"); await press(page, "יותר שריר"); await press(page, "פחות שריר"); assert.equal(await value(muscle), 2);
+    await press(page, "יותר חיטוב"); assert.equal(await value(tone), .5); await press(page, "פחות חיטוב"); assert.equal(await value(tone), 0);
+    // גרירה: הדמות משתנה בזמן שהאצבע עוד על המחוון. מתחילים קצת מהצד, ו"מלפנים" מסובב
+    await page.waitForTimeout(300); const side = await shot();
+    await press(page, "מלפנים"); await page.waitForTimeout(300); assert.ok(!side.equals(await shot()));
+    await muscle.focus();
+    const box = await muscle.boundingBox(), spot = (part) => [box.x + box.width * (1 - part), box.y + box.height / 2], seen = [await shot()], values = [];
+    await page.mouse.move(...spot(.17)); await page.mouse.down();
+    for (const part of [.3, .55, .8]) { await page.mouse.move(...spot(part), { steps: 4 }); await page.waitForTimeout(300); values.push(await value(muscle)); seen.push(await shot()); }
+    await page.mouse.up();
+    assert.ok(values[0] > 2 && values[1] > values[0] && values[2] > values[1], String(values));
+    seen.slice(1).forEach((x, i) => assert.ok(!x.equals(seen[i]), `גרירה ${i}`));
+    const place = await page.evaluate(() => [document.querySelector(".stage"), document.querySelector("#muscleStep")].map((x) => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
+    assert.deepEqual(place, [true, true]);
+    await page.keyboard.press("End"); assert.equal(await value(muscle), 14); assert.match(await says(muscle), /^הרבה יותר/);
+    await checkPage(page, "target עם מחוונים");
+    // משקל נמוך בהרבה: הבחירה לא מתאימה, הדמות נשארת, ומשקל היעד לא משתנה לבד
+    await page.fill("#targetWeightKg", "60"); await page.waitForTimeout(300);
+    const note = page.locator(".steps-note [role=status]").first();
+    assert.match(await note.textContent(), /הבחירה הזאת לא מתאימה במשקל יעד 60 ק״ג/);
+    assert.equal(await page.locator(".held").textContent(), "המטרה לא עודכנה");
+    await press(page, "המשך"); assert.equal(await page.evaluate(() => document.activeElement.id + location.hash), "muscleStep#/start/target");
+    assert.equal(await page.inputValue("#targetWeightKg"), "60");
+    await checkPage(page, "target עם בחירה שלא מתאימה");
+    // המשקל המוצע רחוק: קודם לבחור פחות, ורק אחריו שינוי משקל
+    const offers = page.locator(".steps-note button:visible"), offered = async () => (await offers.allTextContents()).map((x) => x.replace(/[\d.]+ ק״ג/, "X"));
+    const LESS = "לבחור את הקרוב ביותר שמתאים", WEIGHT = "לשנות את משקל היעד ל-X";
+    assert.deepEqual(await offered(), [LESS, WEIGHT]);
+    await offers.first().click(); const most = await value(muscle);
+    assert.ok(most > 0 && most < 14);
+    assert.deepEqual([await page.inputValue("#targetWeightKg"), await page.locator(".held").textContent()], ["60", ""]);
+    // ניסיון לעבור את הקצה: נשארים בו, עם הסבר קצר והצעה למשקל
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await value(muscle), most); assert.match(await note.textContent(), /^זה הקצה במשקל יעד 60 ק״ג/); assert.deepEqual(await offered(), [WEIGHT]);
+    await page.keyboard.press("End"); await page.getByRole("button", { name: /לשנות את משקל היעד ל-/ }).click();
+    assert.equal(await value(muscle), 14); assert.ok(Number(await page.inputValue("#targetWeightKg")) > 60);
+    assert.equal(await page.evaluate(() => document.activeElement.id), "muscleStep");
+    // המשקל המוצע קרוב: מציעים קודם אותו
+    await page.fill("#targetWeightKg", String(Number(await page.inputValue("#targetWeightKg")) - 1)); await page.waitForTimeout(300);
+    assert.deepEqual(await offered(), [WEIGHT, LESS]);
+    await page.fill("#targetWeightKg", "72"); await muscle.focus(); for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+    assert.equal(await value(muscle), 8); const words = await says(muscle);
+    await press(page, "המשך"); await at(page, "start/schedule");
+    for (const step of ["schedule", "types"]) await answer(page, step);
+    await answer(page, "pain", () => page.check("[name=pain][value=no]")); await answer(page, "coach"); await at(page, "today");
+    await page.reload(); await at(page, "today");
+    await page.goto(`${app.url}#/start/target`); await muscle.waitFor();
+    assert.deepEqual([await value(muscle), await value(tone), await says(muscle), await page.inputValue("#targetFatPercent")], [8, 0, words, ""]);
+    await page.context().close();
+  });
+
+  test("גובה 172 ומשקל 56: אפשר לבחור חיטוב, ואפשר לבחור שריר, ושניהם נשמרים (AVA-05)", async () => {
+    const page = await app.open(), email = newEmail();
+    await fillSignup(page, { email }); await toTarget(page, { height: 172, weight: 56 });
+    const goals = async () => Object.entries(await documentsOf(email)).filter(([path]) => path.startsWith("goals/")).length;
+    await page.fill("#targetWeightKg", "56"); let saved = 0;
+    for (const [id, other] of [["#toneStep", "#muscleStep"], ["#muscleStep", "#toneStep"]]) {
+      await page.locator(other).focus(); await page.keyboard.press("Home");
+      await page.locator(id).focus(); for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowLeft");
+      assert.ok(Number(await page.inputValue(id)) >= 3); assert.equal(await page.locator(".steps-note.notice").count(), 0);
+      await press(page, "המשך"); await at(page, "start/schedule");
+      for (const step of saved ? ["schedule", "types", "pain", "coach"] : ["schedule", "types"]) await answer(page, step);
+      if (!saved) { await answer(page, "pain", () => page.check("[name=pain][value=no]")); await answer(page, "coach"); }
+      await at(page, "today"); assert.equal(await goals(), ++saved);
+      await page.goto(`${app.url}#/start/target`); await page.locator(id).waitFor();
+    }
+    // יעד נמוך מדי: ניסוח עדין, עם המשקל לפי הגובה. על היום אין הערה
+    await page.fill("#targetWeightKg", "53.2");
+    assert.equal(await page.locator("#targetWeightKg-problem").textContent(), "האפליקציה לא קובעת יעד מתחת ל-53.3 ק״ג. אפשר לבחור חיטוב או שריר במשקל הזה.");
+    await page.fill("#targetWeightKg", "53.3"); assert.equal(await page.locator("#targetWeightKg-problem").textContent(), "");
+  });
+
+  test("מי שכבר מתחת לגבולות: שומרת בלי הערה, לא יורדת, והיעד נשמר (AVA-05)", async () => {
+    const page = await app.open(), email = newEmail(), problem = (id) => page.locator(`${id}-problem`).textContent();
+    await fillSignup(page, { email }); await toTarget(page, { height: 172, weight: 50, fat: 15 });
+    const quiet = async () => assert.deepEqual([await problem("#targetWeightKg"), await problem("#targetFatPercent"), await page.locator(".steps-note.notice").count()], ["", "", 0]);
+    await quiet();                                                 // עוד לפני משקל יעד אין הערה
+    for (const kg of ["50", "52"]) { await page.fill("#targetWeightKg", kg); await quiet(); }
+    await page.fill("#targetWeightKg", "49.9");
+    assert.equal(await problem("#targetWeightKg"), "האפליקציה לא קובעת יעד מתחת ל-50 ק״ג. אפשר לבחור חיטוב או שריר במשקל הזה.");
+    await press(page, "המשך"); assert.equal(await page.evaluate(() => location.hash), "#/start/target");
+    await page.fill("#targetWeightKg", "50");
+    await page.locator("#own-numbers > summary").click(); await page.fill("#targetFatPercent", "14");
+    assert.equal(await problem("#targetFatPercent"), "האפליקציה לא קובעת יעד מתחת ל-15% שומן.");
+    await page.fill("#targetFatPercent", "15"); await quiet();
+    await press(page, "המשך"); await at(page, "start/schedule");
+    for (const step of ["schedule", "types"]) await answer(page, step);
+    await answer(page, "pain", () => page.check("[name=pain][value=no]")); await answer(page, "coach"); await at(page, "today");
+    // גם בעדכון, כשהשקילה כבר קיימת
+    await page.goto(`${app.url}#/start/target`); await page.locator("#targetWeightKg").waitFor(); await quiet();
+    await page.fill("#targetWeightKg", "51"); await press(page, "המשך");
+    for (const step of ["schedule", "types", "pain", "coach"]) await answer(page, step);
+    await at(page, "today");
+    const saved = Object.entries(await documentsOf(email)).filter(([path]) => path.startsWith("goals/")).map(([, d]) => d);
+    assert.equal(saved.length, 2, JSON.stringify(saved));
+  });
+
+  test("מספרים שכבר נשמרו נשארים, גם אחרי ניסיון במחוונים (ONB-06)", async () => {
+    const page = await app.open(), email = newEmail();
+    await fillSignup(page, { email }); await toTarget(page);
+    await page.fill("#targetWeightKg", "70"); await page.locator("#own-numbers > summary").click();
+    await page.fill("#targetFatPercent", "28"); await page.fill("#targetMuscleKg", "26");
+    await press(page, "המשך"); await at(page, "start/schedule");
+    for (const step of ["schedule", "types"]) await answer(page, step);
+    await answer(page, "pain", () => page.check("[name=pain][value=no]")); await answer(page, "coach"); await at(page, "today");
+    await page.reload(); await at(page, "today"); await page.goto(`${app.url}#/start/target`); await page.locator("#muscleStep").waitFor();
+    const numbers = async () => [await page.inputValue("#targetFatPercent"), await page.inputValue("#targetMuscleKg")];
+    assert.equal(await page.locator("#own-numbers").getAttribute("open"), null);
+    assert.deepEqual(await numbers(), ["28", "26"]);
+    assert.equal(await page.getAttribute("#muscleStep", "aria-valuetext"), "לפי המספרים שלך");
+    assert.match(await page.locator("#steps-result").textContent(), /לפי המספרים שלך: 28% שומן, 26 ק״ג שריר/);
+    await page.focus("#toneStep"); await page.keyboard.press("ArrowLeft");
+    assert.match(await page.getAttribute("#toneStep", "aria-valuetext"), /^קצת יותר חטובה/);
+    await press(page, "לחזור למספרים שלי");
+    assert.deepEqual(await numbers(), ["28", "26"]);
+    // שגיאה בשדה סגור פותחת אותו
+    await page.locator("#own-numbers > summary").click(); await page.fill("#targetFatPercent", "15"); await page.locator("#own-numbers > summary").click();
+    await press(page, "המשך"); assert.notEqual(await page.locator("#own-numbers").getAttribute("open"), null);
+    assert.equal(await page.evaluate(() => document.activeElement.id), "targetFatPercent");
   });
 
   test("הדף /avatar/ משתמש באותו רכיב", async () => {
@@ -687,11 +824,12 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await drawn(page); await checkPage(page, "avatar");
     const move = (id, x) => page.locator(id).evaluate((input, value) => { input.value = value; input.dispatchEvent(new Event("input", { bubbles: true })); }, x);
     await move("#goal-weight", 45);
-    assert.match(await page.locator("#goal-issue").textContent(), /המטרה לא עודכנה.*18.5/);
+    assert.match(await page.locator("#goal-issue").textContent(), /המטרה לא עודכנה.*לא קובעת יעד מתחת ל-49\.1 ק״ג/);
     assert.match(await page.locator("#figures-description").textContent(), /המטרה: גובה 165 ס״מ, משקל 62/);
     await move("#goal-weight", 58);
     assert.equal(await page.locator("#goal-issue").textContent(), "");
     await page.setViewportSize({ width: 360, height: 740 }); await checkPage(page, "avatar 360");
+    await page.context().close(); // דף פתוח ממשיך לצייר ומאט את הבדיקות הבאות
   });
 
   test("התקנה: manifest ואייקונים (UX-06)", async () => {

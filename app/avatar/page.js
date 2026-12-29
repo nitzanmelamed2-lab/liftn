@@ -1,6 +1,6 @@
 // דף הבדיקה של הדמויות, עם מחוונים. המספרים נשארים בדף: לא נשמרים ולא נשלחים.
-import { MIN_GOAL_FAT, checkGoal, checkToday, estimateMuscle } from "./body.js";
-import { ISSUES, createViewer } from "./viewer.js";
+import { checkGoal, checkToday, estimateMuscle } from "./body.js";
+import { createViewer, issueText } from "./viewer.js";
 import { el } from "../ui/dom.js";
 
 const $ = (id) => document.getElementById(id);
@@ -24,7 +24,7 @@ function field(box) {
   const { name } = box.dataset, who = box.closest("[data-who]")?.dataset.who, f = FIELDS[name], id = who ? `${who}-${name}` : name;
   const target = who ? state[who] : state;
   const described = [who && `${who}-issue`, who === "goal" && name === "fat" && "goal-fat-hint"].filter(Boolean).join(" ");
-  const input = el("input", { type: "range", id, min: who === "goal" && name === "fat" ? MIN_GOAL_FAT : f.min, max: f.max, step: f.step, "aria-describedby": described || undefined });
+  const input = el("input", { type: "range", id, min: f.min, max: f.max, step: f.step, "aria-describedby": described || undefined });
   const out = el("output", { for: id });
   input.addEventListener("input", () => { target[name] = Number(input.value); update(); });
   box.append(el("div", { class: "top" }, el("label", { for: id }, f.label, name === "muscle" && " (רשות)"), out), input);
@@ -45,14 +45,15 @@ function field(box) {
 
 function update() {
   refresh.forEach((f) => f());
-  const today = values("today"), goal = values("goal"), issue = checkGoal(goal);
+  const today = values("today"), goal = values("goal"), issue = checkGoal(goal, today);
   for (const [who, found] of [["today", checkToday(today)], ["goal", issue]]) {
-    const text = found ? (who === "goal" ? "המטרה לא עודכנה. " : "") + ISSUES[found] : "";
+    const text = found ? (who === "goal" ? "המטרה לא עודכנה. " : "") + issueText(found, today) : "";
     if ($(`${who}-issue`).textContent !== text) $(`${who}-issue`).textContent = text;   // רק שינוי מוקרא
   }
   viewer.show({ today, goal, issue });
 }
 
+viewer.root.append(viewer.turning);
 $("figures").replaceChildren(viewer.root);
 $("look").append(viewer.lookFields);
 $("text").append(viewer.description);
