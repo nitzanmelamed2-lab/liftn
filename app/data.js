@@ -4,6 +4,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-lite.js";
 import { db } from "./firebase.js";
 import { OWNED } from "./owned.js";
+import { MIN_BMI, bmi } from "./avatar/body.js";
 
 const mine = (uid, name) => collection(db, "users", uid, name);
 const profileRef = (uid) => doc(db, "users", uid, "profile", "main");
@@ -14,10 +15,10 @@ export async function loadProfile(uid) {
   return data ?? null;
 }
 
-const latest = async (uid, name) => (await getDocs(query(mine(uid, name), orderBy("createdAt", "desc"), limit(1)))).docs[0]?.data();
+const latest = async (uid, name) => (await getDocs(query(mine(uid, name), orderBy("createdAt", "desc"), limit(1)))).docs[0];
 export async function loadGoalAndWeight(uid) {
   const [goal, weight] = await Promise.all([latest(uid, "goals"), latest(uid, "weights")]);
-  return { goal, weightKg: weight?.weightKg };
+  return { goal: goal?.data(), weightKg: weight?.data().weightKg, weightRef: weight?.ref };
 }
 
 // מיד אחרי ההרשמה, לפני השאלון
@@ -32,8 +33,11 @@ export async function saveAnswers(uid, { profile, goal, weightKg }) {
   const batch = writeBatch(db), before = await loadGoalAndWeight(uid), now = { createdAt: serverTimestamp() };
   batch.set(profileRef(uid), { ...profile, updatedAt: serverTimestamp() });
   if (!goal) for (const old of (await getDocs(mine(uid, "goals"))).docs) batch.delete(old.ref);
-  else if (!same(goal, before.goal)) batch.set(doc(mine(uid, "goals")), { ...goal, ...now });
-  if (weightKg !== undefined && weightKg !== before.weightKg) batch.set(doc(mine(uid, "weights")), { weightKg, ...now });
+  const newWeight = weightKg !== undefined && weightKg !== before.weightKg, weightRef = newWeight ? doc(mine(uid, "weights")) : before.weightRef;
+  if (newWeight) batch.set(weightRef, { weightKg, ...now });
+  // AVA-05: יעד מתחת לגבול ה-BMI מותר רק למי שכבר שם. השקילה מצורפת, והכללים משווים אליה
+  const low = goal && bmi({ height: profile.heightCm, weight: goal.weightKg }) < MIN_BMI;
+  if (goal && !same(goal, before.goal)) batch.set(doc(mine(uid, "goals")), { ...goal, ...(low && weightRef && { weightId: weightRef.id }), ...now });
   await batch.commit();
 }
 
