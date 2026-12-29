@@ -1,7 +1,10 @@
 // האפליקציה בדפדפן, מול אמולטור של Authentication ו-Firestore. נתונים סינתטיים בלבד.
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
 import { after, before, describe, test } from "node:test";
+import { promisify } from "node:util";
+import { lastFullWeekStart, todayInIsrael } from "../../app/workouts/log.js";
 import { allDocuments, clear, put, resetCodes, start, users } from "./harness.js";
 
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -231,13 +234,13 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const { page, email } = await signedUp();
     await finish(page);
     const uid = await uidOf(email);
-    for (const name of ["proposals", "agentRuns", "agentQuestions", "trainingPlan", "workouts", "coachMemory"]) await put(`users/${uid}/${name}/x`, { a: { stringValue: "x" } });
+    for (const name of ["proposals", "agentRuns", "agentQuestions", "trainingPlan", "workouts", "weeklySummaries", "coachMemory"]) await put(`users/${uid}/${name}/x`, { a: { stringValue: "x" } });
     await page.goto(`${app.url}#/settings/delete`);
     await page.fill("#password", "wrong-password"); await press(page, "המשך למחיקה");
     await page.getByText("הסיסמה לא נכונה").waitFor();
     await page.fill("#password", PASSWORD); await press(page, "המשך למחיקה");
     await press(page, "להשאיר את החשבון");
-    assert.equal(Object.keys(await documentsOf(email)).length, 9);
+    assert.equal(Object.keys(await documentsOf(email)).length, 10);
     await press(page, "המשך למחיקה");
     await page.locator("dialog[open]").waitFor();
     await page.context().setOffline(true); await press(page, "למחוק הכול");
@@ -470,6 +473,45 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.getByRole("link", { name: /פלג גוף תחתון/ }).click(); await page.getByText("אין עוד הנחיות").waitFor();
     await press(page, "להתחיל את האימון"); await saveSet(page, "squat", 40, 10); await synced(page);
     await press(page, "סיום האימון"); await synced(page); assert.equal((await workoutsOf(email))[0].exercises[0].exerciseId, "squat");
+  });
+
+  // ---- סיכום השבוע (AUT-01, AUT-02, AUT-04) ----
+  // הסקריפט האמיתי של האוטומציה, מול אותו אמולטור
+  const runSummary = (uid, event) => promisify(execFile)(process.execPath, ["agent/weekly-summary.js"], { env: { PATH: process.env.PATH, FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080", GOOGLE_CLOUD_PROJECT: "demo-liftn", AGENT_TEST_USERS: uid, GITHUB_EVENT_NAME: event, GITHUB_RUN_ATTEMPT: "1" } });
+  const returnToApp = (page) => page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  const fieldsOf = (value) => (value === null ? { nullValue: null } : Array.isArray(value) ? { arrayValue: { values: value.map(fieldsOf) } } : typeof value === "object" ? { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fieldsOf(v)])) } }
+    : typeof value === "string" ? { stringValue: value } : typeof value === "boolean" ? { booleanValue: value } : Number.isInteger(value) ? { integerValue: value } : { doubleValue: value });
+  for (const [width, height] of [[360, 740], [1280, 800]]) {
+    test(`סיכום השבוע ${width}: אין סיכום, ריק, מלא, ידני, קודם, ובלי חיבור`, async () => {
+      const { page, email } = await planned({ width, height, worker: true }), uid = await uidOf(email), week = lastFullWeekStart(todayInIsrael());
+      const box = page.locator("section[aria-labelledby=summary]"), says = (text) => box.getByText(text).waitFor();
+      const check = async (name) => { await checkPage(page, name); await page.setViewportSize({ width: Math.max(320, width / 2), height: height / 2 }); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `200%: ${name}`); await page.setViewportSize({ width, height }); };
+      await page.goto(`${app.url}#/today`); await says("עוד אין סיכום"); await check("אין סיכום");
+      const { basis, sessions } = plain({ mapValue: { fields: (await documentsOf(email))["trainingPlan/current"] } });
+      assert.equal(sessions.length, 2); assert.ok(basis.since > week);
+      await runSummary(uid, "schedule"); await returnToApp(page); // נוצר בזמן שהאפליקציה פתוחה ברקע
+      await says("לא נרשמו אימונים בשבוע הזה"); await says(/עודכן אוטומטית ב/); await check("שבוע ריק");
+      const day = (n) => new Date(Date.parse(week) + n * 864e5).toISOString().slice(0, 10), sets = (weightKg) => [{ weightKg, reps: 10 }];
+      const save = (id, date, weightKg, pain = []) => put(`users/${uid}/workouts/${id}`, fieldsOf({ date, sessionId: "full-a", name: "כל הגוף", status: "done", exercises: [{ exerciseId: "goblet-squat", name: "סקוואט גביע", sets: sets(weightKg) }], pain }).mapValue.fields);
+      await save("a", day(-3), 10); await save("b", day(1), 12.5, [{ area: "knee" }]);
+      await runSummary(uid, "workflow_dispatch"); await returnToApp(page);
+      await says("בוצע אימון אחד"); await says("נרשם סט אחד"); await says("סקוואט גביע: מ-10 ק״ג ל-12.5 ק״ג"); await says("דיווחת על כאב (ברך)"); await says(/עודכן בהפעלה ידנית ב/); await check("סיכום מלא");
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/summary-${width}.png`, fullPage: true });
+      assert.equal(await box.count(), 1); assert.equal(Object.keys(await documentsOf(email)).filter((path) => path.startsWith("weeklySummaries/")).length, 1);
+      await page.evaluate(async () => { await navigator.serviceWorker.ready; }); await page.waitForTimeout(1500);
+      await app.disconnect(page); await page.reload(); await says("סקוואט גביע"); await app.disconnect(page, false);
+    });
+  }
+  test("סיכום השבוע: הסיכום האחרון חסר, או לא נטען", async () => {
+    const { page, email } = await planned(), box = page.locator("section[aria-labelledby=summary]");
+    await put(`users/${await uidOf(email)}/weeklySummaries/2026-01-04`, { ...fieldsOf({ weekFrom: "2026-01-04", weekTo: "2026-01-10", planned: null, planChanged: true, otherActivities: true, done: 2, open: 1, sets: 12, increases: [], painAreas: [], trigger: "schedule" }).mapValue.fields, updatedAt: { timestampValue: "2026-01-11T03:52:00Z" } });
+    await page.goto(`${app.url}#/today`); await returnToApp(page);
+    await box.getByText("זה סיכום קודם").waitFor(); await box.getByText("4.1 עד 10.1").waitFor(); await box.getByText("לא ידוע כמה").waitFor();
+    await box.getByText("עודכן אוטומטית ביום ראשון, 11.1, 05:52").waitFor(); await checkPage(page, "סיכום קודם");
+    await page.route(/:runQuery/, (route) => (route.request().postData()?.includes("weeklySummaries") ? route.abort() : route.continue()));
+    await page.evaluate(() => { const key = Object.keys(localStorage).find((k) => k.startsWith("liftn-data:")), { summary, ...rest } = JSON.parse(localStorage.getItem(key)); localStorage.setItem(key, JSON.stringify(rest)); });
+    await page.reload(); await box.getByText("הסיכום לא נטען").waitFor();
+    await page.getByText("האימון הבא").waitFor(); // שאר המסך עובד
   });
 
   for (const [width, height] of [[360, 740], [1280, 800]]) {

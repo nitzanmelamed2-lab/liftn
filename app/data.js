@@ -53,6 +53,11 @@ export const workoutsRemote = (uid) => ({
     return sessions;
   }),
   loadWorkouts: async () => (await getDocs(query(mine(uid, "workouts"), orderBy("date", "desc"), limit(HISTORY)))).docs.map((d) => ({ ...plain(d.data()), id: d.id })),
+  // סיכום השבוע האחרון שנוצר (AUT-01). כותבת אותו האוטומציה
+  async loadSummary() {
+    const data = (await getDocs(query(mine(uid, "weeklySummaries"), orderBy("weekFrom", "desc"), limit(1)))).docs[0]?.data();
+    return data ? { ...data, updatedAt: data.updatedAt.toMillis() } : null;
+  },
   // דיווח כאב שכבר בשרת נשאר, גם אם דווח ממכשיר אחר (SAF-05)
   saveWorkout: (id, { date, sessionId, name, status, startedAt, exercises, pain }) => runTransaction(db, async (tx) => {
     const ref = doc(db, "users", uid, "workouts", id), saved = (await tx.get(ref)).data()?.pain ?? [];

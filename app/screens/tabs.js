@@ -5,6 +5,7 @@ import { busy } from "../ui/form.js";
 import { COACHES, coachPhoto } from "../coaches.js";
 import { nextUp, todayInIsrael } from "../workouts/log.js";
 import { ACTIVITIES, DAYS, week } from "../workouts/screens.js";
+import { summaryCard } from "./summary.js";
 
 const TABS = [["today", "house", "היום"], ["workouts", "barbell", "אימונים"], ["nutrition", "bowl-food", "תזונה"], ["progress", "chart-line-up", "התקדמות"], ["coaches", "chats", "המאמנות"]];
 
@@ -36,7 +37,7 @@ function nextCard(store) {
 export function today({ profile, store }) {
   const coach = COACHES[profile.coach];
   return page(profile.nickname ? el("span", {}, `${greeting()}, `, el("bdi", {}, profile.nickname)) : greeting(),
-    el("div", { class: "stack wide-2" }, nextCard(store),
+    el("div", { class: "stack wide-2" }, nextCard(store), summaryCard({ profile, store }),
       el("a", { class: "flex items-center gap-4 box p-4 no-underline !text-text", href: "#/coaches" },
         coach && el("img", { src: coachPhoto(profile.coach), alt: "", class: "size-16 rounded-button object-cover object-[50%_12%] shrink-0" }),
         el("span", { class: "grow" }, el("strong", { class: "block text-lead" }, coach ? `${coach.name} מאמנת אותך` : "עוד לא נבחרה מאמנת"),

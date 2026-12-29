@@ -8,10 +8,10 @@ const PROFILE = ["nickname", "address", "coach", "days", "workoutTypes", "onboar
 const EMPTY = { profile: null, plan: null, planRev: 0, workouts: {}, changes: [], loaded: false };
 const RETRY_MS = 20_000;
 
-// remote: loadPlan, savePlan, updateSessions, loadWorkouts, saveWorkout (app/data.js)
+// remote: loadPlan, savePlan, updateSessions, loadWorkouts, saveWorkout, loadSummary (app/data.js)
 export function createStore({ uid, remote, storage = globalThis.localStorage, now = () => Date.now(), random = () => Math.random().toString(36).slice(2, 8) }) {
   const key = KEY + uid, listeners = new Set();
-  let memory = null, running = null, again = false, light, problem = null, timer = null, closed = false;
+  let memory = null, running = null, again = false, light, problem = null, timer = null, closed = false, summaryFailed = false;
 
   // נתונים של חשבון אחר שהתנתק בלי כפתור היציאה לא נשארים בטלפון
   try { for (const name of Object.keys(storage)) if (name.startsWith(KEY) && name !== key) storage.removeItem(name); } catch { /* האחסון חסום */ }
@@ -73,6 +73,11 @@ export function createStore({ uid, remote, storage = globalThis.localStorage, no
     return running;
   }
 
+  // סיכום השבוע נטען בנפרד, ותקלה בו לא עוצרת את האימונים. מה שכבר בטלפון נשאר
+  async function refreshSummary() {
+    try { write({ summary: await remote.loadSummary() }); summaryFailed = false; } catch { summaryFailed = true; }
+  }
+
   return {
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     profile: () => read().profile,
@@ -83,6 +88,9 @@ export function createStore({ uid, remote, storage = globalThis.localStorage, no
     workouts: () => newestFirst(Object.entries(read().workouts).map(([id, { dirty, sent, rev, holdUntil, ...w }]) => ({ ...w, id }))),
     workout: (id) => { const w = read().workouts[id]; if (!w) return null; const { dirty, sent, rev, holdUntil, ...rest } = w; return { ...rest, id }; },
     waiting,
+    // data: undefined כשעוד לא נטען, null כשאין סיכום
+    summary: () => ({ data: read().summary, failed: summaryFailed }),
+    refreshSummary,
     // saved, waiting, refused
     status: () => (!waiting() ? "saved" : problem === "refused" ? "refused" : "waiting"),
     newId: random,
@@ -120,8 +128,8 @@ export function createStore({ uid, remote, storage = globalThis.localStorage, no
     // מהשרת לטלפון. לא דורסת מה שעוד לא נשלח, או השתנה בזמן הטעינה.
     async refresh() {
       await sync();
-      const before = read();
-      const [plan, list] = await Promise.all([remote.loadPlan(), remote.loadWorkouts()]);
+      const before = read(), summary = refreshSummary();
+      const [plan, list] = await Promise.all([remote.loadPlan(), remote.loadWorkouts()]).finally(() => summary);
       if (closed) return;
       const state = read(), changed = (id) => state.workouts[id]?.rev !== before.workouts[id]?.rev;
       const kept = Object.entries(state.workouts).filter(([id, w]) => w.dirty || !w.sent || changed(id));
