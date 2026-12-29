@@ -18,9 +18,10 @@ export function createAgent({ remote, watching = () => true, onChange = () => {}
     const before = seen();
     try {
       const access = await remote.hasAccess();
-      const [proposals, question, runs] = access ? await Promise.all([remote.loadProposals(), remote.loadQuestion(), remote.loadRuns(1)]) : [[], null, []];
+      const [proposals, question, runs] = access ? await Promise.all([remote.loadProposals(), remote.loadQuestion(), remote.loadRuns(6)]) : [[], null, []];
       if (closed) return;
-      data = { access, proposals, question, run: runs[0] ?? null }; failed = false;
+      data = { access, proposals, question, run: runs.find((r) => !r.isTest) ?? null };
+      failed = false;
     } catch { if (closed) return; failed = true; }
     plan();
     if (seen() !== before) onChange();

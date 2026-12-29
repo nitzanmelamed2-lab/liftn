@@ -61,7 +61,7 @@ test("ב״היום״ רק מה שרלוונטי, ובודקים שוב רק כש
 });
 
 test("חשבון רגיל לא קורא את נתוני הסוכן, תקלה שומרת את המצב, ואחרי יציאה לא מגיע עדכון", async () => {
-  const calls = [], remote = { access: false, async hasAccess() { calls.push("access"); if (this.down) throw new Error("x"); return this.access; }, async loadProposals() { calls.push("proposals"); return [proposal({ expiresAt: Date.now() + 1e8 })]; }, async loadQuestion() { return null; }, async loadRuns() { return []; } };
+  const calls = [], expiresAt = Date.now() + 1e8, remote = { access: false, async hasAccess() { calls.push("access"); if (this.down) throw new Error("x"); return this.access; }, async loadProposals() { calls.push("proposals"); return [proposal({ expiresAt })]; }, async loadQuestion() { return null; }, async loadRuns() { return []; } };
   let changes = 0;
   const agent = createAgent({ remote, onChange: () => { changes++; } });
   assert.equal(agent.access(), null);

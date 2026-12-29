@@ -102,7 +102,7 @@
 2. ב-[Actions](https://github.com/nitzanmelamed2-lab/liftn/actions) מחכות ל-✓ ירוק ליד **Deploy to Firebase Hosting**.
 3. פותחות את [Agent proposal](https://github.com/nitzanmelamed2-lab/liftn/actions/workflows/agent-proposal.yml) ולוחצות **Run workflow**.
 4. בוחרות `lock-test` וחשבון `1`, ולוחצות **Run workflow**. מחכות ל-✓.
-5. מריצות שוב: `good-week` עם חשבון `1`. מחכות ל-✓.
+5. **לא מריצות `good-week` או `missed-knee-pain` על חשבון `1`.** הן מחליפות את נתוני החשבון בנתוני דוגמה, ויש בו אימונים אמיתיים.
 6. מריצות שוב: `missed-knee-pain` עם חשבון `2`. מחכות ל-✓.
 
 ## אם הריצה נכשלה (✗ אדום)

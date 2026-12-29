@@ -296,11 +296,18 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.reload(); await page.waitForSelector(".hero");
     return { page, email, save };
   }
+  // הגדלה ל-200%, ורווח בין המסך לתוכן גם בטלפון הכי צר (UX-10)
+  const large = async (page, name) => {
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; }); await page.waitForTimeout(60);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `200%: ${name}`);
+    await page.evaluate(() => { document.documentElement.style.fontSize = ""; }); await page.setViewportSize({ width: 1280, height: 800 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `1280: ${name}`); await page.setViewportSize({ width: 360, height: 740 });
+  };
   const stateOf = (page, key) => page.locator(`[data-state="${key}"]`).first().waitFor();
 
   test("הסוכן: כל מצב מופיע ב״היום״ במילים שלו, ו״אושרה״ נפרדת מ״בוצעה״ (UX-07)", async () => {
     const { page, save } = await agentAccount({ "proposals/p1": PROPOSAL, "agentRuns/r1": RUN });
-    await stateOf(page, "pending"); await checkPage(page, "היום עם הצעה");
+    await stateOf(page, "pending"); await checkPage(page, "היום עם הצעה"); await large(page, "היום עם הצעה");
     const cases = [
       ["proposals/p1", { ...PROPOSAL, status: "approved", decidedAt: ago(20) }, "approved", "אושרה, ממתינה לביצוע"],
       ["agentRuns/r2", { status: "running", runType: "execute", startedAt: ago(1) }, "executing", "פועל"],
@@ -328,7 +335,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.getByRole("heading", { name: "אחרי: ההצעה" }).waitFor();
     const text = await main(page).textContent();
     for (const part of ["3 סטים × 10 חזרות, 32.5 ק״ג", "2 סטים × 10 חזרות, 30 ק״ג", "30 שניות", "לא יתקיימו בשבוע הזה: פלג גוף תחתון", "העומס באזור לא עולה", "ביצעת 2 מתוך 3"]) assert.ok(text.replace(/[\u2066-\u2069\u200e\u200f]/g, "").includes(part), part);
-    await checkPage(page, "הצעה");
+    await checkPage(page, "הצעה"); await large(page, "הצעה");
     const status = async () => (await documentsOf(email))["proposals/p1"].status.stringValue;
     await press(page, "אישור ההצעה"); await stateOf(page, "approved");
     assert.equal(await status(), "approved");
@@ -353,7 +360,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
   test("הסוכן: מענה לשאלה במקלדת, ותשובה אחת בלבד (AGT-11)", async () => {
     const { page, email } = await agentAccount({ "agentQuestions/q1": { question: "בוקר או ערב?", why: "שניהם פנויים", createdAt: ago(5) }, "agentRuns/r1": RUN });
     await page.getByRole("link", { name: "לשאלה" }).focus(); await page.keyboard.press("Enter"); await at(page, "agent");
-    await checkPage(page, "שאלה");
+    await checkPage(page, "שאלה"); await large(page, "שאלה");
     await press(page, "שליחת התשובה"); await page.getByText("צריך לכתוב תשובה").waitFor();
     await page.keyboard.type("רק בבוקר"); await page.keyboard.press("Tab"); await page.keyboard.press("Enter");
     await page.getByText("התשובה שלך נשמרה").waitFor();
@@ -371,12 +378,12 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.getByText("הסוכן לא סיים בזמן").waitFor();
     await page.locator(".more summary").nth(1).click();
     for (const part of ["אימונים מהשבוע", "לדחות את השבוע. לא נבחרה: יש זמן פנוי", "הברך עדיין כואבת"]) await page.getByText(part).waitFor();
-    await checkPage(page, "יומן ריצות");
+    await checkPage(page, "יומן ריצות"); await large(page, "יומן ריצות");
     await page.goto(`${app.url}#/profile`); await page.getByRole("link", { name: /זיכרון המאמן/ }).click();
-    await page.getByText("מעדיפה להתאמן בערב", { exact: true }).waitFor(); await checkPage(page, "זיכרון");
+    await page.locator(".agent-text", { hasText: "מעדיפה להתאמן בערב" }).waitFor(); await checkPage(page, "זיכרון"); await large(page, "זיכרון");
     await page.getByRole("button", { name: "תיקון מעדיפה להתאמן בערב" }).click();
     await page.fill("#memory", "יש לי כאב בגב"); await press(page, "שמירת התיקון"); await page.getByText("לא שומרים מידע רפואי").waitFor();
-    await page.fill("#memory", "מעדיפה בוקר"); await press(page, "שמירת התיקון"); await page.getByText("מעדיפה בוקר", { exact: true }).waitFor();
+    await page.fill("#memory", "מעדיפה בוקר"); await press(page, "שמירת התיקון"); await page.locator(".agent-text", { hasText: "מעדיפה בוקר" }).waitFor();
     const memory = async () => Object.fromEntries(Object.entries(await documentsOf(email)).filter(([path]) => path.startsWith("coachMemory/")).map(([path, d]) => [path.slice(12), d.active.booleanValue ? d.text.stringValue : null]));
     assert.equal((await memory()).m1, "מעדיפה בוקר");
     const remove = page.getByRole("button", { name: "מחיקה עד 45 דקות" });
@@ -391,7 +398,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
   test("הסוכן: חשבון רגיל מקבל הסבר בלבד, ואין דרך למסכים האחרים (UX-09)", async () => {
     const { page } = await signedUp(); await finish(page);
     await page.goto(`${app.url}#/coaches`); await page.getByRole("link", { name: /התאמת השבוע הבא/ }).click();
-    await page.getByText("פועל רק בחשבונות הבדיקה").waitFor(); await checkPage(page, "חשבון רגיל");
+    await page.getByText("פועל רק בחשבונות הבדיקה").waitFor(); await checkPage(page, "חשבון רגיל"); await large(page, "חשבון רגיל");
     for (const path of ["agent/runs", "agent/memory", "agent/proposal/p1", "agent/x"]) { await page.goto(`${app.url}#/${path}`); await at(page, "agent"); }
     await page.goto(`${app.url}#/profile`); assert.equal(await page.getByRole("link", { name: /הסוכן|זיכרון/ }).count(), 0);
   });
@@ -407,7 +414,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.goto(`${app.url}#/workouts`); await page.reload();
     await page.getByText("השבוע הזה מותאם לפי הצעה שאישרת").waitFor();
     assert.equal(await page.locator('a[href^="#/workouts/session/"]').count(), 1);
-    await checkPage(page, "שבוע מותאם");
+    await checkPage(page, "שבוע מותאם"); await large(page, "שבוע מותאם");
     await page.goto(`${app.url}#/today`); await page.locator(".hero").getByText(/25/).first().waitFor();
     assert.equal(plain({ mapValue: { fields: (await documentsOf(email))["trainingPlan/current"] } }).sessions.length, plan.sessions.length);
   });
