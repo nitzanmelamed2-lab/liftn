@@ -4,10 +4,12 @@ import { auth } from "./firebase.js";
 import { loadGoalAndWeight, loadProfile, saveAnswers, saveCoach, workoutsRemote } from "./data.js";
 import { el } from "./ui/dom.js";
 import { logo } from "./ui/logo.js";
+import { enter as animateIn, placesIn } from "./ui/motion.js";
 import * as account from "./account/screens.js";
 import { deleteAccount, settings } from "./account/settings.js";
 import * as tabs from "./screens/tabs.js";
 import { createStore } from "./workouts/store.js";
+import { clearRest } from "./workouts/rest.js";
 import * as training from "./workouts/screens.js";
 import { send } from "./chat/client.js";
 import { createChat, forgetChat } from "./chat/conversation.js";
@@ -50,15 +52,24 @@ function back(to) {
   else redirect(to);
 }
 
+// שורת המצב של הטלפון בצבע של ראש המסך
+const COLORS = { "hero-today": (coach) => `--${coach}-2`, "hero-details": () => "--details-2", "hero-exercise": () => "--exercise-2" };
+function paintBar() {
+  const head = root.querySelector(".hero"), name = head && Object.keys(COLORS).find((kind) => head.classList.contains(kind));
+  document.querySelector("meta[name=theme-color]").content = getComputedStyle(document.documentElement).getPropertyValue(name ? COLORS[name](head.dataset.coach) : "--bg").trim();
+}
+
 let shown = 0;
 // quiet: אותו מסך עם נתונים חדשים. הגלילה והמיקוד נשארים (UX-04)
 function show(screen, tab, { quiet, focus } = {}) {
   const active = quiet && document.activeElement, key = active?.dataset?.key, link = active?.getAttribute?.("href");
-  const top = window.scrollY;
+  const top = window.scrollY, places = quiet ? null : placesIn(root);
   root.replaceChildren(screen, ...(tab === undefined ? [] : [tabs.nav(tab)]));
   const title = root.querySelector("h1");
   document.title = `${title?.textContent.trim() || "כניסה"} | LiftN`;
   window.scrollTo(0, quiet ? top : 0);
+  paintBar();
+  animateIn(root, places);
   if (quiet) return (root.querySelector(key ? `[data-key="${key}"]` : link ? `[href="${link}"]` : null) ?? (active !== document.body && !active?.isConnected ? title : null))?.focus({ preventScroll: true });
   // המיקוד עובר לכותרת המסך החדש, אבל לא נחטף בטעינה הראשונה
   const wanted = focus && root.querySelector(`[data-key="${focus}"]`);
@@ -126,10 +137,14 @@ async function render({ quiet } = {}) {
     const [id, action, exerciseId] = rest;
     const screen = second === "session" ? training.session(context, id)
       : second !== "log" ? null
-        : action === "swap" ? training.swap(context, id, exerciseId) : action === "pain" ? training.painReport(context, id) : action ? null : training.logging(context, id);
+        : action === "swap" ? training.swap(context, id, exerciseId) : action === "pain" ? training.painReport(context, id)
+          : action === "exercise" ? training.exercise(context, id, exerciseId) : action ? null : training.logging(context, id);
+    // התרגיל הוחלף או הוסר, למשל אחרי "ביטול": חוזרים לסקירת האימון
+    if (!screen && action && second === "log" && store.workout(id)) return redirect(`workouts/log/${id}`);
     // אימון ממכשיר אחר, או רענון לפני שהנתונים נטענו
     if (!screen && !store.loaded()) return show(waiting(), first);
-    return screen ? show(screen, first, { focus }) : redirect("workouts");
+    // בפרטי אימון ובתרגיל יש כפתור קבוע למטה במקום התפריט
+    return screen ? show(screen, screen.classList.contains("with-nav") ? first : undefined, { focus }) : redirect("workouts");
   }
   if (first === "coaches" && second) {
     if (second !== "chat" || rest.length) return redirect("coaches");
@@ -224,15 +239,13 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) reco
 onAuthStateChanged(auth, (next) => {
   if (next) return enter(next);
   if (user) { dropDraft(); visited.length = 0; history.replaceState(null, "", "#/welcome"); }
-  store?.clear(); // יציאה: שום דבר לא נשאר בטלפון
+  store?.clear(); clearRest(); // יציאה: שום דבר לא נשאר בטלפון
   if (chat) chat.close(); else forgetChat(sessionStorage);
   training.hideToast();
   user = profile = store = chat = null;
   state = "guest";
   render();
 });
-document.querySelector("meta[name=theme-color]").content = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
-
 // האפליקציה נפתחת גם בלי אינטרנט (UX-05). שולחים לו אילו קבצים נטענו, כדי שהם יישמרו כבר בביקור הראשון
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(({ active }) => {

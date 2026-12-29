@@ -51,8 +51,8 @@
 @utility burgundy { background: linear-gradient(100deg, var(--fill-from), var(--fill-to)); @apply text-on-dark; }
 
 @layer base {
-  /* כפתור קבוע, תפריט או "ביטול" לא מסתירים שדה פעיל */
-  html { scroll-padding-block: 5rem 8rem; -webkit-text-size-adjust: 100%; }
+  /* כפתור קבוע או תפריט לא מסתירים שדה פעיל */
+  html { scroll-padding-bottom: 8rem; -webkit-text-size-adjust: 100%; }
   body { @apply bg-bg text-text font-sans text-body font-body min-h-dvh; line-height: 1.45; }
   h1 { @apply text-title font-title wrap-anywhere; line-height: 1.1; }
   h2 { @apply text-heading font-strong leading-snug; }
@@ -76,7 +76,11 @@
   .topbar { @apply flex items-center justify-between gap-4; }
   .headline { @apply flex flex-wrap items-center gap-x-3 gap-y-1; }
   .headline > h1 { @apply grow; }
+  .headline > .gear { @apply -ms-1 -me-2; }
+  .headline > h1.long { font-size: 1.6875rem; }
   .card { @apply box p-4.5; }
+  .card.lilac { background: linear-gradient(100deg, var(--lilac-from), var(--lilac-to)); }
+  dialog::backdrop { background: var(--lia-3); opacity: 0.6; }
   .badge { @apply inline-flex items-center justify-center size-10 shrink-0 text-action; }
   .stack { @apply flex flex-col gap-3.5; }
 
@@ -104,7 +108,9 @@
   .hero-today h1 { font-size: var(--size-hero); line-height: 1.05; }
   .hero-today h1.long { font-size: var(--size-title); }
   .hero-today .words > p { @apply font-medium; }
+  .hero-today h1 + p { @apply mt-1.5; }
   .hero-today .words > .btn { @apply mt-3.5 min-h-12.5; }
+  .hero-today .gear { @apply text-on-dark; }
   .hero .gear { @apply absolute z-1; left: 14px; top: calc(14px + env(safe-area-inset-top)); }
   /* טקסט מוגדל: המאמנת למעלה והטקסט מתחתיה, ולא עליה */
   @container (max-width: 17rem) {
@@ -122,31 +128,39 @@
   .row .go { @apply shrink-0 me-1.5 ms-auto; }
   .row .count { @apply shrink-0 me-1.5 ms-auto text-center font-strong text-lead leading-tight; }
   .row .count > span { @apply block text-small font-medium text-muted; }
+  .row.plain { @apply px-4 py-3 min-h-14.5; }
+  /* שורה שנפתחת */
   .more { @apply box; }
-  .more > .row { background: none; box-shadow: none; }
-  .more > .inside { @apply px-4 pb-4; }
+  .more .row { background: none; box-shadow: none; }
+  .more .inside { @apply px-4 pb-4 flex flex-col gap-2; }
+  .more summary { border-radius: var(--round-card); }
+  .more > .line { @apply px-4 flex items-center justify-between gap-3 list-none; }
+  .more > .line::-webkit-details-marker { display: none; }
+  .how { @apply text-action font-strong whitespace-nowrap; }
+  .sync { @apply flex items-center gap-2 text-small font-medium; }
+  .sync > svg { @apply text-action shrink-0; }
   .thumb { @apply relative size-15.5 shrink-0 overflow-hidden rounded-thumb inline-flex items-center justify-center text-text; width: 62px; height: 62px; background: linear-gradient(160deg, var(--thumb-pink-1), var(--thumb-pink-2)); }
   .thumb[data-tone="1"] { background: linear-gradient(160deg, var(--thumb-lilac-1), var(--thumb-lilac-2)); }
   .thumb[data-tone="2"] { background: linear-gradient(160deg, var(--thumb-peach-1), var(--thumb-peach-2)); }
   .thumb > img { @apply size-full object-cover; }
+  .face.big { width: 4.5rem; height: 4.5rem; }
   .face { @apply size-11 shrink-0 rounded-full object-cover; background: linear-gradient(160deg, var(--thumb-pink-1), var(--thumb-pink-2)); }
 
   /* טבעת. שני חצאים שמסתובבים, כדי שהמילוי יהיה transform בלבד */
-  .ring { @apply relative inline-flex flex-col items-center justify-center shrink-0 rounded-full bg-surface font-strong; width: 3rem; height: 3rem; line-height: 1.05; }
-  .row > .ring { @apply ms-auto me-1; }
-  .ring > svg { @apply absolute inset-0 size-full; fill: none; stroke-width: 2; stroke-linecap: round; }
-  .ring .track { stroke: var(--ring-track); }
-  .ring .arc { stroke: var(--action); transform-origin: 18px 18px; }
-  .ring small { font-size: 0.6875rem; @apply font-medium text-muted; }
+  .dial { @apply relative inline-flex flex-col items-center justify-center shrink-0 rounded-full bg-surface font-strong; width: 3rem; height: 3rem; line-height: 1.05; }
+  .row > .dial { @apply ms-auto me-1; }
+  .dial > svg { @apply absolute inset-0 size-full; fill: none; stroke-width: 2; stroke-linecap: round; }
+  .dial .track { stroke: var(--ring-track); }
+  .dial .arc { stroke: var(--action); transform-origin: 18px 18px; }
+  .dial small { font-size: 0.6875rem; @apply font-medium text-muted; }
 
   /* ארבעת הריבועים */
   .facts { @apply grid grid-cols-2 gap-2.5; }
-  .fact { @apply box flex items-center gap-2.5 p-3 min-w-0; }
+  .fact { @apply box relative flex flex-col-reverse justify-center p-3 ps-11.5 min-w-0; }
   .fact:nth-child(4n + 2), .fact:nth-child(4n + 3) { @apply lilac; }
-  .fact > svg { @apply shrink-0 text-action; }
+  .fact svg { @apply absolute text-action; inset-inline-start: 12px; top: calc(50% - 12px); }
   .fact dd { @apply font-strong text-lead leading-tight wrap-anywhere; }
   .fact dt { @apply text-small font-medium text-muted; }
-  .facts > .fact > div { @apply flex flex-col-reverse min-w-0; }
   .facts:has(> .fact:nth-child(3):last-child) > .fact:last-child { @apply col-span-2; }
 
   /* השורה של המאמנת */
@@ -255,27 +269,32 @@
   .kg .field-box { @apply p-0 min-h-0 w-[9.5rem] max-w-full; }
   .kg .input { @apply text-center font-strong w-full min-h-0 h-[4rem] p-0; font-size: var(--size-weight); line-height: 1; }
   .kg .input::placeholder { @apply text-muted; opacity: 1; }
+  .exercise-title { @apply flex flex-wrap items-end justify-between gap-x-4 gap-y-1; }
+  .exercise-title > div { @apply min-w-0; }
+  .exercise-title h1 { font-size: 1.625rem; }
+  .last { @apply leading-snug; }
+  .goal { @apply block text-small font-medium text-muted; }
   .sets { @apply flex flex-col gap-3; }
   .set { @apply flex flex-wrap items-center gap-x-3 gap-y-2 w-full p-2 ps-4 min-h-15.5 text-start font-medium text-lead; border-radius: 18px; }
   .set > .no { @apply font-strong min-w-4; }
-  .set > .what { @apply grow basis-[6rem] min-w-0; }
+  .set > .what { @apply grow basis-[4.25rem] min-w-0; }
   .set > .tick { @apply inline-flex items-center justify-center size-11 shrink-0; border-radius: 14px; }
   .set-done { @apply bg-done cursor-pointer; }
   .set-done > .tick { @apply burgundy; }
   .set-done:hover { outline: 2px solid var(--action); }
   .set-now { background: var(--field); border: 2px solid var(--action); }
-  .set-now .field-box { @apply min-h-11 w-20 px-1; }
+  .set-now .field-box { @apply min-h-11 w-18 px-1; }
   .set-now .input { @apply min-h-10.5 text-center; }
   .set-now > .btn { @apply min-h-11 px-4 shadow-none; }
   .set-next { @apply text-muted; border: 1.5px dashed var(--outline); }
 
   /* טיימר המנוחה */
-  .rest { @apply burgundy flex flex-wrap items-center gap-x-3.5 gap-y-2 px-4 py-3; border-radius: 22px; }
-  .rest .ring { @apply bg-transparent; width: 3.75rem; height: 3.75rem; font-variant-numeric: tabular-nums; }
-  .rest .ring .track { stroke: var(--ring-dark-track); }
-  .rest .ring .arc { stroke: var(--ring-dark); }
-  .rest > .words { @apply grow basis-[5rem]; }
-  .rest button { @apply min-h-11 px-3 font-strong text-small cursor-pointer; border-radius: 12px; background: var(--fill-soft); }
+  .rest { @apply burgundy flex flex-wrap items-center gap-2.5 px-3.5 py-3; border-radius: 22px; scroll-margin-bottom: 7rem; }
+  .rest .dial { @apply bg-transparent; width: 3.5rem; height: 3.5rem; font-variant-numeric: tabular-nums; }
+  .rest .dial .track { stroke: var(--ring-dark-track); }
+  .rest .dial .arc { stroke: var(--ring-dark); }
+  .rest > .words { @apply grow basis-[3.25rem] min-w-0 leading-snug; }
+  .rest button { @apply min-h-11 px-2 font-strong text-small cursor-pointer; border-radius: 12px; background: var(--fill-soft); }
 
   /* "ביטול" ל-6 שניות. למעלה, כדי לא להסתיר את השדות ואת כפתור השמירה */
   .toast { @apply fixed inset-x-3 z-20 min-h-14 mx-auto max-w-[32rem] flex items-center gap-3 rounded-button shadow-nav bg-surface text-text font-medium ps-5 pe-2 py-1; top: calc(0.75rem + env(safe-area-inset-top)); }
@@ -313,14 +332,14 @@
   summary { @apply min-h-12 py-3 font-strong cursor-pointer; }
   summary.row { @apply min-h-0 list-none p-2; }
   summary.row::-webkit-details-marker { display: none; }
-  summary .turns { @apply inline-block align-middle ms-1; }
+  .turns { @apply inline-block align-middle; }
   details[open] > summary .turns { transform: rotate(180deg); }
 
   /* התפריט הצף. למטה בטלפון, בצד במחשב */
   .nav { @apply fixed z-10 mx-auto bg-surface shadow-nav max-w-[32rem]; inset-inline: 18px; bottom: calc(20px + env(safe-area-inset-bottom)); border-radius: 22px; container-type: inline-size; }
   .nav > ul { @apply flex items-center p-1.5 min-h-15.5; }
   .nav li { flex: 1 1 0; min-width: 0; }
-  .nav li:has([aria-current]) { flex-grow: 1.9; }
+  .nav li:has([aria-current]) { flex-grow: 2.35; }
   .nav a { @apply relative flex items-center justify-center gap-2 min-h-12.5 text-text no-underline font-strong text-body; border-radius: 17px; }
   .nav a > :not(.spot) { @apply relative; }
   .nav a:not([aria-current]) > .label { @apply sr-only; }
@@ -343,6 +362,7 @@
   .coach > img { @apply absolute max-w-none; width: min(64%, 15rem); left: -1%; top: 14px; }
   .coach[data-coach="nitzan"] > img { width: min(55.6%, 13rem); left: 4%; }
   .coach > div { @apply relative w-[45%] flex flex-col items-start gap-2; }
+  .coach .choose { @apply mt-auto flex flex-col items-start gap-2; width: max-content; max-width: calc(100cqi - 2.5rem); }
   .coach h2 { font-size: 2.25rem; line-height: 1; }
   .coach .btn { @apply min-h-12 px-4 text-body; }
   .coach .mine { @apply burgundy inline-flex items-center gap-2 min-h-12 px-4 font-strong rounded-button; }
@@ -352,6 +372,7 @@
   .chat .log { @apply grow min-h-0 overflow-y-auto overscroll-contain flex flex-col gap-3 -mx-[18px] px-[18px] py-2; }
   .chat .composer { @apply shrink-0 flex flex-col gap-1.5 pb-2; }
   .chat .composer .field-box { @apply items-end p-1 ps-3; }
+  .chat h1 { @apply grow text-heading; }
   .chat .composer textarea { @apply min-h-0 py-2.5 resize-none; line-height: 1.4; max-height: 7rem; field-sizing: content; }
   .chat .send { @apply size-11 min-h-11 p-0 shrink-0 shadow-none; border-radius: 13px; }
   .chat .coaches { @apply grid grid-cols-2 gap-2; }

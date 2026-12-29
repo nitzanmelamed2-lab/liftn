@@ -13,7 +13,7 @@ export const hero = (kind, coach, ...content) => el("div", { class: `hero hero-$
 export const screen = ({ head, nav }, ...content) => el("main", { class: `screen${nav ? " with-nav" : ""}` }, head, el("div", { class: "sheet" }, ...content));
 
 // ראש של לשונית בלי מאמנת גדולה
-export const headline = (title) => el("div", { class: "headline" }, el("h1", { tabindex: "-1" }, title), logo("small", 5.6), gear());
+export const headline = (title) => el("div", { class: "headline" }, el("h1", { tabindex: "-1", class: title.length > 10 && "long" }, title), logo("small", 5), gear());
 
 // "פלג גוף תחתון, דגש על סקוואט": הכותרת, והשורה שמתחתיה. רק בתצוגה
 export function splitName(name) {
@@ -26,7 +26,7 @@ const HALF = { left: "M18 2A16 16 0 0 1 18 34", right: "M18 34A16 16 0 0 1 18 2"
 // part: כמה מהטבעת מלא, 0 עד 1. מתמלאת מלמעלה שמאלה, כמו שקוראים
 export function ring(part, ...content) {
   const half = (side, x) => svg("svg", { x, width: 18, height: 36, viewBox: `${x} 0 18 36` }, svg("path", { class: "arc", d: HALF[side] }));
-  const node = el("span", { class: "ring" }, svg("svg", { viewBox: "0 0 36 36", "aria-hidden": "true" }, svg("circle", { class: "track", cx: 18, cy: 18, r: 16 }), half("left", 0), half("right", 18)), ...content);
+  const node = el("span", { class: "dial" }, svg("svg", { viewBox: "0 0 36 36", "aria-hidden": "true" }, svg("circle", { class: "track", cx: 18, cy: 18, r: 16 }), half("left", 0), half("right", 18)), ...content);
   node.dataset.part = part;
   turnRing(node, part);
   return node;
@@ -48,4 +48,4 @@ export const minutesRing = (minutes) => minutes > 0 && ring(minutes / 60, el("sp
 export const words = (title, ...lines) => el("span", { class: "words" }, el("strong", { class: "name" }, title), lines.flat().filter(Boolean).map((line) => (typeof line === "string" ? el("span", {}, line) : line)));
 export const go = () => el("span", { class: "go" }, icon("caret-left", 22));
 
-export const facts = (items) => el("dl", { class: "facts" }, items.filter(Boolean).map(([name, value, label]) => el("div", { class: "fact" }, icon(name, 24), el("div", {}, el("dt", {}, label), el("dd", {}, value)))));
+export const facts = (items) => el("dl", { class: "facts" }, items.filter(Boolean).map(([name, value, label]) => el("div", { class: "fact" }, el("dt", {}, label), el("dd", {}, icon(name, 24), value))));

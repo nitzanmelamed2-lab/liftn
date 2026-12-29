@@ -29,7 +29,7 @@ export function enter(root, before) {
 
 // טבעות מתמלאות ומספרים עולים, פעם אחת בכניסה למסך
 function fill(root) {
-  for (const node of root.querySelectorAll(".ring[data-part]:not(.live)")) {
+  for (const node of root.querySelectorAll(".dial[data-part]:not(.live)")) {
     const angles = ringTurns(Number(node.dataset.part)), total = angles[0] + angles[1];
     let delay = 0;
     node.querySelectorAll(".arc").forEach((arc, i) => {
