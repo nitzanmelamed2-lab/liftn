@@ -4,30 +4,21 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { auth } from "../firebase.js";
 import { saveSignup } from "../data.js";
-import { el, icon, svg } from "../ui/dom.js";
+import { coachPhoto } from "../coaches.js";
+import { el } from "../ui/dom.js";
 import { logo } from "../ui/logo.js";
 import { busy, choice, field, numberField, readNumber, showProblems } from "../ui/form.js";
+import { backTo } from "../ui/parts.js";
 import { inRange } from "../onboarding/flow.js";
 import { loginError, resetError, signupError } from "./errors.js";
 
 const MIN_PASSWORD = 8;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const photo = (name, side) => el("img", { src: `ui/photos/coach-${name}-480.webp`, srcset: `ui/photos/coach-${name}-480.webp 480w, ui/photos/coach-${name}-864.webp 864w`, sizes: "(min-width: 60rem) 32vw, 58vw", alt: "", class: side });
-
-function duo() {
-  const line = "M.55 0C.42 .3 .5 .5 .53 .68S.51 .9 .5 1";
-  const clip = (id, shape) => svg("clipPath", { id, clipPathUnits: "objectBoundingBox" }, svg("path", { d: `${line}${shape}` }));
-  const nitzan = el("div", { style: "clip-path: url(#right-half)" }, photo("nitzan", "right-0"));
-  const lia = el("div", { style: "clip-path: url(#left-half)" }, photo("lia", "left-0"));
-  return el("div", { class: "duo", "aria-hidden": "true" },
-    svg("svg", {}, svg("defs", {}, clip("right-half", "H1V0Z"), clip("left-half", "H0V0Z"))), lia, nitzan,
-    svg("svg", { viewBox: "0 0 1 1", preserveAspectRatio: "none", fill: "none", stroke: "var(--surface)", "stroke-width": "5" }, svg("path", { d: line, "vector-effect": "non-scaling-stroke" })));
-}
-
 export function welcome({ notice }) {
-  return el("main", { class: "welcome" }, duo(),
-    el("div", { class: "page items-center text-center !pt-2" },
+  return el("main", { class: "screen welcome" },
+    el("div", { class: "hero hero-today", "data-coach": "lia" }, el("div", { class: "in" }, ["lia", "nitzan"].map((coach) => el("img", { class: "cut", src: coachPhoto(coach), alt: "", "data-coach": coach })))),
+    el("div", { class: "sheet items-center text-center" },
       el("h1", { tabindex: "-1", class: "flex justify-center w-full" }, logo("full", 16)),
       el("p", { class: "text-heading font-title" }, "להתחזק בקצב שלך"),
       el("p", { class: "notice w-full", role: "status" }, notice),
@@ -38,7 +29,7 @@ export function welcome({ notice }) {
 }
 
 const accountPage = (title, ...content) => el("main", { class: "page" },
-  el("div", { class: "topbar" }, el("a", { class: "btn-round -ms-3", href: "#/welcome", "aria-label": "חזרה" }, icon("arrow-right")), logo("small", 8.75)),
+  el("div", { class: "topbar" }, backTo("#/welcome", "חזרה"), logo("small", 5.6)),
   el("h1", { tabindex: "-1" }, title), ...content);
 
 const emailField = () => field({ name: "email", icon: "envelope-simple", label: "אימייל", type: "email", ltr: true, autocomplete: "username", inputmode: "email", autocapitalize: "none", spellcheck: "false" });
@@ -75,7 +66,7 @@ export function tooYoung(...actions) {
 
 export function signup({ show, beginDraft }) {
   const read = choice({ name: "acceptedDemo", key: "yes", multiple: true, lead: "shield-check", text: "קראתי, ולא אזין פרטים אמיתיים" });
-  return accountPage("יצירת חשבון", el("p", { class: "text-muted -mt-3" }, "כמה פרטים, ומתחילות."), accountForm("יצירת חשבון", async (form, fail) => {
+  return accountPage("יצירת חשבון", el("p", { class: "text-muted -mt-2" }, "כמה פרטים, ומתחילות."), accountForm("יצירת חשבון", async (form, fail) => {
     const age = readNumber(form, "age"), email = form.elements.email.value.trim(), password = form.elements.password.value;
     // הגיל נבדק ראשון. מתחת ל-18 לא נוצר חשבון, ושום פרט לא נשמר או נשלח.
     if (Number.isInteger(age) && age >= 0 && age < 18) return show(tooYoung(el("a", { class: "btn-text", href: "#/welcome" }, "חזרה למסך הראשי")));

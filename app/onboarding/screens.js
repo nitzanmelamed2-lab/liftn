@@ -1,7 +1,7 @@
 // מסכי השאלון: צעד אחד בכל מסך, עם פס התקדמות וחזרה (ONB-01 עד ONB-11).
 import { el, icon } from "../ui/dom.js";
 import { busy, choice, choices, field, markProblems, numberField, readNumber, showProblems, showSlider, sliderField } from "../ui/form.js";
-import { COACHES, coachPhoto } from "../coaches.js";
+import { COACHES, coachFace } from "../coaches.js";
 import { tooYoung } from "../account/screens.js";
 import { LOOK, createViewer, describe, disclaimer, issueText } from "../avatar/viewer.js";
 import {
@@ -333,7 +333,7 @@ const VIEWS = {
     body: (d) => [
       el("fieldset", { class: "stack", "aria-describedby": "coach-hint" }, el("legend", { class: "sr-only" }, "המאמנת שלי"),
         Object.entries(COACHES).map(([key, { name, text }]) => choice({ name: "coach", key, chosen: d.coach === key,
-          lead: el("img", { src: coachPhoto(key), alt: "", width: "88", height: "102", class: "w-22 h-25.5 rounded-[1.125rem] object-cover object-top" }),
+          lead: el("img", { src: coachFace(key), alt: "", class: "face big" }),
           text: [el("strong", { class: "block text-heading" }, name), el("span", { class: "font-body" }, text)] }))),
       el("p", { class: "hint", id: "coach-hint" }, "אפשר להחליף בכל רגע. התמונות נוצרו ב-AI."),
     ],
@@ -379,7 +379,7 @@ export function step({ name, draft, editing, update, go, back, finish, show, lea
 
   return el("main", { class: "page" },
     el("div", { class: "topbar min-h-12" },
-      at > 0 || editing ? el("button", { class: "btn-round -ms-3", type: "button", "aria-label": at > 0 ? "חזרה לשאלה הקודמת" : "חזרה להגדרות", onclick: () => (at > 0 ? back(steps[at - 1]) : leave()) }, icon("arrow-right")) : el("span", { class: "size-12" }),
+      at > 0 || editing ? el("button", { class: "btn-square", type: "button", "aria-label": at > 0 ? "חזרה לשאלה הקודמת" : "חזרה להגדרות", onclick: () => (at > 0 ? back(steps[at - 1]) : leave()) }, icon("arrow-right", 24)) : el("span", { class: "size-12" }),
       el("p", { class: "hint", id: "step-count" }, `שלב ${at + 1} מתוך ${steps.length}`)),
     el("div", { class: "steps", role: "progressbar", "aria-label": "התקדמות בשאלון", "aria-valuemin": "0", "aria-valuemax": steps.length, "aria-valuenow": at + 1, "aria-valuetext": `שלב ${at + 1} מתוך ${steps.length}` },
       el("span", { style: `width: ${((at + 1) / steps.length) * 100}%` })),
