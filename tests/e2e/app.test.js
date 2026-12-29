@@ -671,7 +671,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await saveSet(page, "goblet-squat", 102.25, 10);
     for (const width of [360, 390]) {
       await page.setViewportSize({ width, height: 780 });
-      for (const path of ["today", "workouts", "workouts/session/full-a", log, base, `${base}/pain`, "nutrition", "progress", "coaches", "coaches/chat", "profile", "settings", "start/schedule", "start/coach", "workouts/videos", "workouts/videos/lmC_rTb7Ax4"]) {
+      for (const path of ["today", "workouts", "workouts/session/full-a", log, base, `${base}/pain`, "nutrition", "progress", "coaches", "coaches/chat", "profile", "settings", "start/schedule", "start/coach", "workouts/videos", "workouts/videos/lmC_rTb7Ax4", "nutrition/recipes", "nutrition/recipes/nhlbi-02", "nutrition/recipes/own-01", "nutrition/foods", "nutrition/foods/15"]) {
         await page.evaluate(() => localStorage.setItem("liftn-videos", "1"));
         await page.goto(`${app.url}#/${path}`); await at(page, path); await page.locator("h1").waitFor();
         // בגודל רגיל אף מילה בכותרת לא נשברת באמצע
@@ -684,12 +684,72 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     }
   });
 
+  // ---- תזונה ----
+  const nutrition = async (page, path = "nutrition") => { await page.goto(`${app.url}#/${path}`); await at(page, path); await page.locator("h1").waitFor(); };
+  test("מתכונים: סינון, אין תוצאות, מתכון, קרדיט וחזרה לאותו מקום (REC-04, REC-07, REC-08)", async () => {
+    const { page } = await signedUp(); await finish(page); await nutrition(page);
+    assert.equal(await page.getByRole("heading", { name: /רעיונות ל/ }).count(), 1); await checkPage(page, "תזונה");
+    await page.getByRole("link", { name: /102 מתכונים/ }).click(); await at(page, "nutrition/recipes"); await page.getByText("102 מתכונים", { exact: true }).waitFor();
+    await page.locator("summary").click(); await page.check('[value="ערב"]'); await page.check('[value="מהיר"]'); await page.check('[value="עתיר חלבון"]');
+    await page.getByText("2 מתכונים", { exact: true }).waitFor(); assert.equal(await page.locator("li > a.row").count(), 2);
+    await checkPage(page, "רשימת מתכונים"); assert.ok(!/קלוריות/.test(await page.locator("main").innerText()));
+    await page.locator('[data-key="own-13"]').click(); await at(page, "nutrition/recipes/own-13");
+    const own = await page.locator("main").innerText(); for (const text of ["פסטה טונה ועגבניות", "ערכים משוערים", "חישוב שלנו לפי USDA SR28", "520", "זו לא תעודת כשרות", "מתכון של LiftN"]) assert.ok(own.includes(text), text);
+    await press(page, "חזרה"); await at(page, "nutrition/recipes"); await page.getByText("2 מתכונים", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.key), "own-13");
+    await page.check('[value="חלבי"]'); await page.getByText("אין מתכון שמתאים לכל הסינון").waitFor(); await press(page, "בלי סינון לפי כשרות (2)"); await page.getByText("2 מתכונים", { exact: true }).waitFor();
+    await press(page, "ניקוי הסינון"); await page.getByText("102 מתכונים", { exact: true }).waitFor();
+    await nutrition(page, "nutrition/recipes/nhlbi-58"); await checkPage(page, "מתכון");
+    const theirs = await page.locator("main").innerText(); for (const text of ["Recipe courtesy of Keep the Beat™, National Heart, Lung, and Blood Institute.", "תורגם והותאם על ידי LiftN", "עמוד", "ערכים משוערים"]) assert.ok(theirs.includes(text), text);
+    assert.ok(!/מקור הערכים: NHLBI/.test(theirs));
+    await nutrition(page, "nutrition/recipes/nhlbi-16"); await page.getByText(/גם עוף וגם רוטב דגים/).waitFor(); assert.equal(await page.getByText("ערכים משוערים").count(), 0);
+    await nutrition(page, "nutrition/recipes/own-01"); await page.getByRole("heading", { name: "אפשר גם" }).waitFor();
+    await page.goto(`${app.url}#/nutrition/recipes/__proto__`); await at(page, "nutrition/recipes"); await page.goto(`${app.url}#/nutrition/nothing`); await at(page, "nutrition");
+  });
+
+  test("מאכלים: חיפוש, שגיאת כתיב, יחידת מידה, מקור, תקלה בטעינה ומאכל שלא קיים (NUT-05, NUT-15, NUT-16)", async () => {
+    const { page } = await signedUp(); await finish(page); let broken = true;
+    await page.route("**/nutrition/foods.json", (route) => (broken ? route.fulfill({ status: 200, body: "<html>" }) : route.continue()));
+    await nutrition(page, "nutrition/foods"); await page.getByText(/מאגר המאכלים לא נטען/).waitFor(); await checkPage(page, "מאגר שלא נטען");
+    broken = false; await press(page, "ניסיון נוסף"); await page.getByText(/מאגר המאכלים לא נטען/).waitFor({ state: "detached" });
+    for (const text of ["בננות", "תפוחים", "עגבניה", "לחמניה"]) { await page.fill("#food", text); await page.getByText(/^\d+ מאכלים$/).waitFor(); assert.ok(await page.locator("li > a.row").count() > 0, text); }
+    await page.fill("#food", "עגבנייא"); await page.getByText(/אולי התכוונת/).waitFor(); assert.match(await page.locator("li > a.row").first().innerText(), /עגבני/);
+    await page.fill("#food", "קקקקקק"); await page.getByText(/לא נמצא מאכל כזה/).waitFor();
+    await page.fill("#food", "חלב"); await checkPage(page, "חיפוש"); await press(page, "להציג עוד"); assert.equal(await page.locator("li > a.row").count(), 60);
+    await page.fill("#food", "חלב 3% תנובה הרדוף"); await page.locator('[data-key="15"]').click(); await at(page, "nutrition/foods/15");
+    const values = () => page.locator("main dl").innerText(); assert.match(await values(), /קלוריות\s+60\s/); await page.getByText("הערכים כמו שהם במאגר, ל-100 גרם.").waitFor();
+    await page.selectOption("#unit", { label: "כוס (240 גרם)" }); assert.match(await values(), /קלוריות\s+144\s/); assert.match(await values(), /חלבון\s+7\.9 ג׳/); await page.getByText("חישוב שלנו, לפי משקל היחידה במאגר.").waitFor();
+    await page.getByText("מקור: מאגר התזונה, משרד הבריאות, data.gov.il", { exact: true }).waitFor(); await checkPage(page, "מאכל");
+    await press(page, "חזרה לחיפוש"); await at(page, "nutrition/foods"); assert.equal(await page.inputValue("#food"), "חלב 3% תנובה הרדוף");
+    await nutrition(page, "nutrition/foods/15"); await page.reload(); await page.getByRole("heading", { name: /^חלב 3%/ }).waitFor(); // כניסה ישירה, לפני שהמאגר נטען
+    await page.goto(`${app.url}#/nutrition/foods/999999`); await at(page, "nutrition/foods");
+    await logout(page); assert.ok(!JSON.stringify(await page.evaluate(() => [localStorage, sessionStorage])).includes("חלב"));
+  });
+
+  test("תזונה ב״ללא יעדים״: הערכים סגורים, ואין יעד או קלוריות במסך (SAF-02)", async () => {
+    const { page } = await signedUp(); await finish(page, { safety: "yes" });
+    for (const path of ["nutrition", "nutrition/recipes", "nutrition/foods"]) { await nutrition(page, path); assert.ok(!/קלורי|יעד/.test((await page.locator("main").innerText()).replace("יעד קלוריות", "")), path); }
+    for (const path of ["nutrition/recipes/own-01", "nutrition/foods/15"]) {
+      await nutrition(page, path); await page.getByText("להצגת הערכים התזונתיים").waitFor();
+      assert.equal(await page.locator("main dl", { hasText: "קלוריות" }).isVisible(), false, path); await checkPage(page, path);
+      await page.getByText("להצגת הערכים התזונתיים").click(); assert.equal(await page.locator("main dl", { hasText: "קלוריות" }).isVisible(), true, path);
+    }
+  });
+
+  test("תזונה בלי אינטרנט: מתכונים תמיד, ומאכלים אחרי פעם אחת עם חיבור (UX-05)", async () => {
+    const { page } = await planned({ worker: true });
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; }); await page.reload(); await page.waitForTimeout(1500);
+    await nutrition(page, "nutrition/foods"); await page.fill("#food", "בננות"); await page.getByText(/^\d+ מאכלים$/).waitFor(); await page.waitForTimeout(500);
+    await app.disconnect(page); await page.reload(); await page.fill("#food", "תפוחים"); await page.getByText(/^\d+ מאכלים$/).waitFor();
+    await nutrition(page, "nutrition/recipes/own-01"); await page.getByRole("heading", { name: "שקשוקה" }).waitFor();
+  });
+
   // ---- הפרופיל (UX-14) ----
   test("כפתור הפרופיל: בכל מסך אחרי הכניסה, למעלה משמאל, ולא בשאלון (UX-14)", async () => {
     const { page } = await started(), log = await page.evaluate(() => location.hash.slice(2)), base = log.split("/exercise")[0];
     for (const width of [360, 390, 1280]) {
       await page.setViewportSize({ width, height: 780 });
-      for (const path of ["today", "workouts", "nutrition", "progress", "coaches", "workouts/session/full-a", log, base, `${base}/swap/goblet-squat`, `${base}/pain`, "coaches/chat", "settings", "settings/delete", "workouts/videos", "workouts/videos/u1zhPBMSMjk"]) {
+      for (const path of ["today", "workouts", "nutrition", "progress", "coaches", "workouts/session/full-a", log, base, `${base}/swap/goblet-squat`, `${base}/pain`, "coaches/chat", "settings", "settings/delete", "workouts/videos", "workouts/videos/u1zhPBMSMjk", "nutrition/recipes", "nutrition/recipes/nhlbi-02", "nutrition/foods", "nutrition/foods/15"]) {
         await page.goto(`${app.url}#/${path}`); await at(page, path);
         const link = page.getByRole("link", { name: "הפרופיל שלי", exact: true }), box = await link.boundingBox(), main = await page.locator("main").boundingBox();
         assert.equal(await link.count(), 1, path);
