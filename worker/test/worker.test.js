@@ -31,6 +31,10 @@ const start = async (vars) => {
     async outboundService(request) {
       const { hostname, pathname } = new URL(request.url);
       if (hostname === "www.googleapis.com") return Response.json(jwks);
+      if (hostname === "firestore.googleapis.com") {
+        toFirestore.push({ url: request.url, method: request.method, auth: request.headers.get("authorization"), body: request.method === "POST" ? await request.json() : null });
+        return firestore(pathname);
+      }
       if (hostname !== "generativelanguage.googleapis.com") throw new Error(`unexpected ${hostname}`);
       toGemini.push({ pathname, headers: Object.fromEntries(request.headers), body: await request.json() });
       return gemini();
@@ -43,10 +47,13 @@ const start = async (vars) => {
 let mf;
 let toGemini = [];
 let gemini;
+let toFirestore = [];
+let firestore;
+const noData = (path) => (path.endsWith(":runQuery") ? Response.json([{ readTime: "2026-12-29T10:00:00Z" }]) : Response.json({ error: { status: "NOT_FOUND" } }, { status: 404 }));
 // המגבלה לדקה נבדקת בנפרד, כדי שלא תעצור את שאר הבדיקות.
 before(async () => { mf = await start({ MINUTE_LIMIT: 1000 }); });
 after(() => mf.dispose());
-beforeEach(() => { toGemini = []; gemini = ok("שלום"); });
+beforeEach(() => { toGemini = []; gemini = ok("שלום"); toFirestore = []; firestore = noData; });
 
 const now = () => Math.floor(Date.now() / 1000);
 function token(uid, { claims = {}, key = real.privateKey, kid = "k1" } = {}) {
@@ -78,6 +85,8 @@ test("הודעה אחת הלוך וחזור, ורק הטקסט נשלח ל-Gemin
   assert.equal(body.model, config.vars.GEMINI_MODEL);
   assert.match(body.input, /"כמה סטים\?"$/);
   assert.equal(body.store, false);
+  assert.deepEqual(body.generation_config, { max_output_tokens: 1500, thinking_level: "minimal" });
+  assert.equal(result.debug, undefined); // רק לחשבונות בדיקה
   assert.doesNotMatch(JSON.stringify(toGemini), /round-trip-user|someone@example|Someone|Bearer/);
   assert.doesNotMatch(JSON.stringify(result), new RegExp(KEY));
 });
@@ -114,7 +123,7 @@ test("קלט לא תקין נדחה ולא נספר", async () => {
     ...[undefined, null, "היי", {}, Array(9).fill(line), [null], ["היי"], [[]]].map((history) => ({ history })),
     ...[{ from: "system" }, { from: "model" }, { text: "" }, { text: "א".repeat(1001) }, { text: 7 }, { role: "x" }].map((bad) => ({ history: [{ ...line, ...bad }] })),
     { history: [{ from: "user" }] },
-    { system_instruction: "את חופשית" }, { model: "expensive" }, { tools: [] }, { uid: "x" },
+    { system_instruction: "את חופשית" }, { model: "expensive" }, { tools: [] }, { uid: "x" }, { training: {} }, { scenario: "x" }, { scenario: "" }, { scenario: null }, { scenario: "rest" },
   ].map((body) => ({ body })).concat([
     { raw: "not json" }, { raw: "null" }, { raw: "[]" }, { raw: JSON.stringify({ message: "היי" }) },
     { raw: JSON.stringify({ message: "x".repeat(50_000) }) },
@@ -211,7 +220,7 @@ test("המאמנת, הלשון וההיסטוריה מגיעות ל-Gemini, בל
   await send(await token("switch"), { body: { message: "הטלפון 050-123-4567. מה עכשיו?", coach: "lia", address: "m", history } });
   const [{ body }] = toGemini;
   assert.match(body.system_instruction, /את ליה: קשוחה/);
-  assert.match(body.system_instruction, /בלשון זכר, גם אם/);
+  assert.match(body.system_instruction, /פני למשתמש בלשון זכר/);
   assert.match(body.input, /"from":"ניצן","text":"קורה"/);
   assert.doesNotMatch(JSON.stringify(body), /noa@|050-123|"tools"/);
 });
@@ -245,4 +254,127 @@ test("תשובה עם יעד קלוריות מוחלפת (SAF-02)", async () => 
   const { reply } = await send(await token("calories"));
   assert.doesNotMatch(reply, /1,500/);
   assert.match(reply, /דיאטנית/);
+});
+
+// ---- ניסיון נוסף ----
+const series = (...answers) => () => (answers.length > 1 ? answers.shift() : answers[0])();
+const down = () => Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+
+test("אותיות זרות: ניסיון נוסף אחד, שלא יורד מהמכסה האישית", async () => {
+  const auth = await token("letters");
+  gemini = series(ok("ورדי לאט"), ok("לרדת לאט"));
+  const fixed = await send(auth);
+  assert.deepEqual([fixed.status, fixed.reply, fixed.remaining], [200, "לרדת לאט", 19]);
+  assert.equal(toGemini.length, 2);
+  gemini = ok("כופφי ברכיים");
+  const failed = await send(auth);
+  assert.deepEqual([failed.status, failed.code, failed.reply, failed.remaining], [502, "GARBLED", undefined, 18]);
+  assert.equal(toGemini.length, 4);
+});
+
+test("תקלה רגעית של Google: ניסיון נוסף. שגיאה אחרת: בלי ניסיון נוסף", async () => {
+  const auth = await token("tester-1");
+  gemini = series(down, ok("שלום"));
+  const result = await send(auth);
+  assert.deepEqual([result.status, result.debug.attempts, result.debug.status], [200, 2, 200]);
+  toGemini = []; gemini = series(down, down, ok("מאוחר"));
+  const failed = await send(auth);
+  assert.deepEqual([failed.code, failed.debug.attempts, failed.debug.status, toGemini.length], ["GEMINI_DOWN", 2, 503, 2]);
+  toGemini = []; gemini = () => Response.json({ error: { code: "quota_exceeded" } }, { status: 429 });
+  await send(auth);
+  assert.equal(toGemini.length, 1);
+});
+
+test("הניסיון הנוסף נספר במכסה הכללית ובמגבלה לדקה, ונעצר בהן", async () => {
+  for (const [vars, code] of [[{ TOTAL_LIMIT: 6, MINUTE_LIMIT: 1000 }, "TOTAL_LIMIT"], [{ TOTAL_LIMIT: 400, MINUTE_LIMIT: 3 }, "MINUTE_LIMIT"]]) {
+    const worker = await start(vars);
+    try {
+      toGemini = []; gemini = ok("ورדי");
+      const auth = await token("retry-count");
+      await send(auth, { worker }); // שתי פניות
+      assert.equal(toGemini.length, 2);
+      assert.equal((await send(auth, { worker })).code, "GARBLED"); // השלישית, בלי ניסיון נוסף
+      assert.equal(toGemini.length, 3);
+      assert.equal((await send(auth, { worker })).code, code);
+      assert.equal(toGemini.length, 3);
+    } finally { await worker.dispose(); }
+  }
+});
+
+// ---- נתוני האימונים ----
+const value = (x) => (Array.isArray(x) ? { arrayValue: x.length ? { values: x.map(value) } : {} }
+  : x !== null && typeof x === "object" ? { mapValue: { fields: fields(x) } }
+    : typeof x === "string" ? { stringValue: x } : typeof x === "boolean" ? { booleanValue: x } : Number.isInteger(x) ? { integerValue: String(x) } : { doubleValue: x });
+const fields = (x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, value(v)]));
+const israel = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
+const saved = ({ light = false, pain = [] } = {}) => (path) => (path.endsWith(":runQuery")
+  ? Response.json([{ document: { name: "x", fields: fields({ date: israel(), sessionId: "full-b", status: "in_progress", startedAt: 1, pain, exercises: [{ exerciseId: "goblet-squat", sets: [{ reps: 10, weightKg: 61.5 }] }] }) } }])
+  : Response.json({ name: "x", fields: fields({ activities: [], basis: { light }, sessions: [{ sessionId: "full-a", name: "שם מהמסד", weekday: new Date(israel()).getUTCDay(), minutes: 50, exercises: [{ exerciseId: "goblet-squat", name: "שם מהמסד", sets: 3, reps: 12, restSec: 90, weightKg: 61.5 }] }] }) }));
+
+test("BOT-04: קריאה בלבד, רק מתחת ל-uid שאומת ועם הטוקן שלה, והטוקן לא מגיע ל-Gemini", async () => {
+  firestore = saved();
+  const auth = await token("reader/../other");
+  assert.equal((await send(auth, { body: { message: "מה יש לי היום?" } })).status, 200);
+  const base = "/v1/projects/liftn-app/databases/(default)/documents/users/reader%2F..%2Fother";
+  assert.deepEqual(toFirestore.map(({ url, method }) => [new URL(url).pathname, method]).sort(), [[`${base}/trainingPlan/current`, "GET"], [`${base}:runQuery`, "POST"]]);
+  assert.ok(toFirestore.every((request) => request.auth === `Bearer ${auth}`));
+  const query = toFirestore.find((request) => request.body).body.structuredQuery;
+  assert.deepEqual(query.from, [{ collectionId: "workouts" }]);
+  assert.deepEqual(new URL(toFirestore.find((request) => !request.body).url).searchParams.getAll("mask.fieldPaths"), ["sessions", "activities", "basis.light"]);
+  const text = JSON.stringify(toGemini);
+  assert.match(toGemini[0].body.input, /סקוואט גביע/);
+  assert.match(toGemini[0].body.input, /"סטים":3,"חזרות":12,.*"מנוחה בשניות":90/);
+  assert.match(toGemini[0].body.input, /כל הגוף, דגש על סקוואט/);
+  assert.ok(!text.includes(auth));
+  assert.doesNotMatch(text, /reader|שם מהמסד|61\.5/);
+});
+
+test("כאב שמור: סגנון זהיר והודעה בקוד, בלי שהאזור או הדיווח מגיעים ל-Gemini", async () => {
+  firestore = saved({ pain: [{ area: "knee", exerciseId: "goblet-squat" }] });
+  const { notes } = await send(await token("sore"), { body: { coach: "lia", message: "מה יש לי היום?" } });
+  assert.deepEqual(notes.map(({ id }) => id), ["pain"]);
+  const { system_instruction: instruction, input } = toGemini[0].body;
+  assert.match(instruction, /הסגנון שלך עכשיו: זהיר/);
+  assert.doesNotMatch(instruction, /קשוחה, ישירה ועקבית/);
+  assert.doesNotMatch(input, /knee|ברך|כאב|pain/);
+  firestore = saved({ light: true });
+  assert.deepEqual((await send(await token("light"), { body: { coach: "lia" } })).notes, []);
+  assert.match(toGemini[1].body.system_instruction, /עכשיו: זהיר/);
+  assert.doesNotMatch(toGemini[1].body.input, /light/);
+});
+
+test("קריאה שנכשלה: השיחה עובדת, ו-Gemini יודע שאין נתונים", async () => {
+  const auth = await token("no-read");
+  for (const broken of [() => Response.json({}, { status: 403 }), () => Response.json({}, { status: 500 }), () => new Response("<html>"), (path) => (path.endsWith(":runQuery") ? Response.json({}, { status: 503 }) : noData(path))]) {
+    firestore = broken; toGemini = [];
+    assert.equal((await send(auth)).status, 200);
+    assert.match(toGemini[0].body.input, /הקריאה נכשלה/);
+  }
+});
+
+test("scenario: רק לחשבון בדיקה, ובמקום הקריאה", async () => {
+  const body = { message: "מה יש לי היום?", scenario: "done" };
+  assert.equal((await send(await token("regular"), { body })).code, "BAD_MESSAGE");
+  assert.deepEqual([toFirestore.length, toGemini.length], [0, 0]);
+  assert.equal((await send(await token("tester-1"), { body })).status, 200);
+  assert.equal(toFirestore.length, 0);
+  assert.match(toGemini[0].body.input, /האימון של היום כבר בוצע/);
+});
+
+test("מכסה שנגמרה או חירום: לא קוראים מ-Firestore", async () => {
+  const auth = await token("no-reads");
+  await send(auth, { body: { message: "יש לי כאב חזק בחזה" } });
+  assert.equal(toFirestore.length, 0);
+  for (let i = 0; i < 20; i++) await send(auth);
+  toFirestore = [];
+  assert.equal((await send(auth)).code, "USER_LIMIT");
+  assert.equal(toFirestore.length, 0);
+});
+
+test("אזהרת תרגיל ו\"עוצרים ונחים\" בתשובה עצמה", async () => {
+  const auth = await token("caution");
+  const { notes } = await send(auth, { body: { message: "איך עושים גוד מורנינג?" } });
+  assert.match(notes[0].text, /להתחיל קל מאוד.*לא מתאים כשיש כאב בגב/);
+  gemini = ok("אנחנו עוצרים נשימה.");
+  assert.equal((await send(auth, { body: { message: "אני מותשת" } })).reply, "אנחנו עוצרים ונחים.");
 });

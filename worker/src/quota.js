@@ -24,7 +24,8 @@ export function createTable(sql) {
 }
 
 // בודק וסופר בפעולה אחת, בלי await באמצע. לכן שתי פניות יחד לא יכולות לעקוף את המכסה.
-export function take(sql, { uid, isTest, limits, now }) {
+// isRetry: ניסיון נוסף שלנו על אותה הודעה. נספר במכסה הכללית ובמגבלה לדקה, ולא במכסה האישית.
+export function take(sql, { uid, isTest, isRetry = false, limits, now }) {
   const day = quotaDay(now);
   const count = (who) => sql.exec("SELECT count FROM usage WHERE day = ? AND who = ?", day, who).toArray()[0]?.count ?? 0;
   const user = `user:${uid}`;
@@ -35,7 +36,7 @@ export function take(sql, { uid, isTest, limits, now }) {
   const refuse = (code) => ({ ok: false, code, resetsAt: nextReset(now) });
 
   // הניסוח "לא קטן מ" חוסם גם כשהגדרה חסרה.
-  if (!(usedByUser < userLimit)) return refuse("USER_LIMIT");
+  if (!isRetry && !(usedByUser < userLimit)) return refuse("USER_LIMIT");
   if (!(regular + count("all:test") < limits.total)) return refuse("TOTAL_LIMIT");
   if (!isTest && !(regular < Math.floor(limits.total / 2))) return refuse("TOTAL_LIMIT");
 
@@ -45,7 +46,7 @@ export function take(sql, { uid, isTest, limits, now }) {
   if (!(lastMinute < limits.minute)) return { ok: false, code: "MINUTE_LIMIT" };
   sql.exec("INSERT INTO recent VALUES (?)", now);
 
-  for (const who of [user, group]) {
+  for (const who of isRetry ? [group] : [user, group]) {
     sql.exec("INSERT INTO usage VALUES (?, ?, 1) ON CONFLICT (day, who) DO UPDATE SET count = count + 1", day, who);
   }
   sql.exec("DELETE FROM usage WHERE day < ?", day);

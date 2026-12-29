@@ -23,7 +23,16 @@ const SESSIONS = {
   ] },
 };
 const LETTERS = ["a", "b"]; // רק במזהה. במסך מופיע השם
-const ACTIVITIES = ["yoga", "home-pilates", "machines"];
+// השם לפי המזהה, בלי לקרוא טקסט מהמסד. נתוני הדוגמה של הסוכן הם בלי אות: "lower"
+export function sessionName(sessionId) {
+  const [, kind, letter] = /^(full|lower|upper)(?:-([ab])(?:-\d+)?)?$/.exec(sessionId) ?? [];
+  if (!kind) return null;
+  const { names } = SESSIONS[kind];
+  return letter ? names[LETTERS.indexOf(letter)] : names[0].split(",")[0];
+}
+export const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+export const ACTIVITY_NAMES = { yoga: "יוגה", "home-pilates": "פילאטיס בבית", machines: "פילאטיס מכשירים" };
+const ACTIVITIES = Object.keys(ACTIVITY_NAMES);
 
 // ---- מהתשובות להגדרות ----
 const LIGHT = { sets: 2, reps: 10, restSec: 90 };

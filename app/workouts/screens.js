@@ -7,7 +7,7 @@ import { thumb } from "../ui/thumbs.js";
 import { speak } from "../onboarding/flow.js";
 import { EXERCISES, GROUPS } from "./exercises.js";
 import { equipment, focusOf } from "./facts.js";
-import { answersChanged, buildPlan, canStepUp, exerciseMinutes, missingAnswers, needsExperience, rebuildPlan } from "./plan.js";
+import { ACTIVITY_NAMES, DAYS, answersChanged, buildPlan, canStepUp, exerciseMinutes, missingAnswers, needsExperience, rebuildPlan } from "./plan.js";
 import {
   LIMITS, MIN_OPTIONS, PAIN_AREAS, PAIN_DAYS, alternatives, finishWorkout, hasContent, hurts, isIncrease, painNow, previousSet, previousSets,
   setCount, startWorkout, swapIn, todayInIsrael, weightChanges,
@@ -15,8 +15,8 @@ import {
 import { needsRest } from "./rest.js";
 import { restBox } from "./rest-box.js";
 
-export const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
-export const ACTIVITIES = { yoga: ["יוגה", "flower-lotus"], "home-pilates": ["פילאטיס בבית", "house-line"], machines: ["פילאטיס מכשירים", "person-simple-tai-chi"] };
+export { DAYS };
+export const ACTIVITIES = { yoga: [ACTIVITY_NAMES.yoga, "flower-lotus"], "home-pilates": [ACTIVITY_NAMES["home-pilates"], "house-line"], machines: [ACTIVITY_NAMES.machines, "person-simple-tai-chi"] };
 const TODAY = () => todayInIsrael();
 const showDate = (date) => new Date(date).toLocaleDateString("he-IL", { timeZone: "UTC", weekday: "long", day: "numeric", month: "numeric" });
 

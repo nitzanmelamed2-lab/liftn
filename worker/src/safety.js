@@ -1,5 +1,6 @@
 // כאב, תשישות ומצוקה (BOT-07), ומספרים שאסור למסור (SAF-02). הזיהוי לפי מילים, ולכן הוא לא מלא:
 // אותם כללים כתובים גם בהוראות המערכת. זיהוי מיותר רק מרכך את התשובה.
+import { EXERCISES } from "../../app/workouts/exercises.js";
 
 const plain = (text) => text.normalize("NFKC").replace(/[\u0591-\u05C7]/g, "").replace(/[\u200E\u200F\u2066-\u2069]/g, "").replace(/\s+/g, " ").toLowerCase();
 const anyOf = (...parts) => new RegExp(parts.join("|"));
@@ -90,5 +91,38 @@ const FORBIDDEN = anyOf(
   "(?:משקל ה?יעד|bmi)[^.\\n\\d]{0,25}\\d", "לשקול [^.\\n\\d]{0,15}\\d+(?:\\.\\d+)? ?(?:ק[\"״']|קילו)",
 );
 export const NO_NUMBERS = "אני לא נותנת מספרים של קלוריות, משקל יעד או BMI. לזה מתאים לפנות לדיאטנית או לרופאה. אפשר לדבר על אימונים, על התמדה ועל תזונה באופן כללי.";
+
+// רק אותיות בעברית ובאנגלית. המודל שילב לפעמים אותיות בערבית וביוונית באמצע מילה.
+export const hasForeignLetters = (text) => (text.match(/\p{L}/gu) ?? []).some((letter) => !/[a-zA-Z\u05D0-\u05F2\uFB1D-\uFB4F]/.test(letter));
+
+// בתשובה רכה נכתב "אנחנו עוצרים נשימה". "לא עוצרים נשימה" בהסבר על תרגיל נשאר.
+const NOT = "(?<!(?:לא|בלי|אל|אסור) )", BREATH = " (?:רגע |עכשיו )?(?:את )?ה?נשימה(?![א-ת])";
+export const fixBreath = (reply) => reply
+  .replace(new RegExp(`${NOT}עוצרים${BREATH}`, "g"), "עוצרים ונחים")
+  .replace(new RegExp(`${NOT}עוצרות${BREATH}`, "g"), "עוצרות ונחות")
+  .replace(new RegExp(`${NOT}לעצור${BREATH}`, "g"), "לעצור ולנוח")
+  .replace(new RegExp(`${NOT}נעצור${BREATH}`, "g"), "נעצור וננוח");
+
+// רק מה שהמשתמשת כתבה. דוגמה על החמצה נשלחת ל-Gemini רק אז (prompt.js).
+const MISSED = anyOf("פי?ספס", "החמצ", "החסרתי", "דילגתי", "הברזתי", "לא (?:הגעתי|התאמנתי|הלכתי|הספקתי|עשיתי)", "לא יצא לי", "missed", "skipped");
+export const saidMissed = ({ message, history }) => [message, ...history.filter((line) => line.from === "user").map((line) => line.text)].map(plain).some((text) => MISSED.test(text));
+
+// ---- אזהרה של תרגיל, מילה במילה מהקובץ. הקוד מצרף אותה, כי המודל שכח אותה ----
+const spelling = { "bench-press": "לחיצת ה?חזה (?:ב|עם ה?)מוט" };
+const WITH_CAUTION = Object.entries(EXERCISES).filter(([, e]) => e.caution)
+  .map(([id, e]) => ({ id, text: `${e.name}: ${e.caution}`, name: new RegExp(`${spelling[id] ?? e.name.replace(/ /g, "[ -]?")}(?![א-ת])`) }));
+// מילים של הסבר ביצוע. "3 סטים של 10 חזרות" הוא לא הסבר.
+const EXPLAINS = anyOf("נושפ", "שואפ", "נשיפה", "שאיפה", "לכופף", "כופפ", "כפופ", "ברכיים", "המרפק", "השכמות", "גב ישר", "הגב (?:נשאר )?ישר", "רוחב האגן", "רוחב הכתפיים", "כפות הרגליים", "לאחוז", "אוחז", "לשכב", "שוכב", "לרדת", "יורדים", "להוריד", "מורידים", "לדחוף", "דוחפים", "קדימה", "לאט", "טכניקה");
+// asked: שאלו על התרגיל בהודעה הזאת, ואז האזהרה מוצגת גם אם כבר הופיעה בשיחה (app/chat/conversation.js)
+export function cautions(message, reply) {
+  const asked = plain(message), said = plain(reply);
+  return WITH_CAUTION.flatMap(({ id, text, name }) => {
+    const isAsked = name.test(asked);
+    return isAsked || (name.test(said) && EXPLAINS.test(said)) ? [{ id, text, asked: isAsked }] : [];
+  });
+}
+// דיווח שמור מהאפליקציה. מוצג באתר, ולא נשלח ל-Gemini.
+export const PAIN_NOTE = { id: "pain", text: "יש דיווח על כאב מהשבועיים האחרונים. לא מעלים משקל, ואם כואב עוצרים ופונים לאיש או אשת מקצוע.", asked: false };
+
 // SAF-02: השרת לא יודע מי בחרה "ללא יעדים", ולכן הכלל חל על כולן.
 export const checkReply = (reply) => (FORBIDDEN.test(plain(reply)) ? NO_NUMBERS : reply);

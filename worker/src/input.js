@@ -1,4 +1,6 @@
-// הבקשה מהאתר היא קלט לא אמין (SAF-15): רק ארבעה שדות, רק הסוגים והערכים האלה. כל דבר אחר נדחה.
+// הבקשה מהאתר היא קלט לא אמין (SAF-15): רק ארבעה שדות, ו-scenario לחשבונות בדיקה (index.js), רק הסוגים והערכים האלה. כל דבר אחר נדחה.
+import { SCENARIOS } from "./training.js";
+
 export const MAX_CHARS = 500;
 export const MAX_BYTES = 24_000;
 export const MAX_HISTORY = 8;
@@ -23,8 +25,11 @@ function cleanText(text, max) {
 
 // מחזירה בקשה נקייה, או null
 export function parseInput(body) {
-  if (!hasExactly(body, "address,coach,history,message")) return null;
-  const { coach, address, history } = body;
+  if (!isPlain(body)) return null;
+  const { scenario, ...rest } = body;
+  if (!hasExactly(rest, "address,coach,history,message")) return null;
+  if (Object.hasOwn(body, "scenario") && !SCENARIOS.includes(scenario)) return null;
+  const { coach, address, history } = rest;
   if (!COACHES.includes(coach) || !ADDRESSES.includes(address)) return null;
   if (!Array.isArray(history) || history.length > MAX_HISTORY) return null;
   const message = cleanText(body.message, MAX_CHARS);
@@ -36,5 +41,5 @@ export function parseInput(body) {
     if (!text) return null;
     lines.push({ from: line.from, text });
   }
-  return { message, coach, address, history: lines };
+  return { message, coach, address, history: lines, ...(scenario && { scenario }) };
 }
