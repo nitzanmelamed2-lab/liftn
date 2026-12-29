@@ -3,7 +3,7 @@
 @source "../../app/index.html";
 @source "../../app/credits.html";
 @source "../../app/*.js";
-@source "../../app/{ui,account,onboarding,screens,workouts}/*.js";
+@source "../../app/{ui,account,onboarding,screens,workouts,chat}/*.js";
 @source "../../app/avatar/{index.html,viewer.js,page.js}";
 
 @theme inline {

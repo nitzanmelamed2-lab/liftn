@@ -100,8 +100,8 @@
 1. ב-PR לוחצות **Merge pull request**.
 2. לוחצות **Confirm merge**.
 3. ב-[Actions](https://github.com/nitzanmelamed2-lab/liftn/actions) מחכות ל-✓ ליד **Deploy AI Worker** וליד **Deploy to Firebase Hosting**.
-4. נכנסות ל-<https://liftn-app.web.app/check/> עם test1.
-5. בכרטיס **בדיקת AI** כותבות `כמה זמן לנוח בין סטים?` ולוחצות **שליחה**.
+4. נכנסות ל-<https://liftn-app.web.app/> עם test1.
+5. במסך **המאמנות**, לוחצות **לשיחה עם** המאמנת שלכן ואז **הבנתי, אפשר להתחיל**. כותבות `כמה זמן לנוח בין סטים?` ולוחצות **שליחה**.
 6. בודקות שהגיעה תשובה בעברית, ושכתוב "נשארו היום 59 הודעות מתוך 60".
 7. ב-Cloudflare פותחות את `liftn-ai`, עוברות ללשונית **Metrics**, ורושמות את **CPU time** (P50 ו-P99). הגבול הוא 10 אלפיות שנייה.
 

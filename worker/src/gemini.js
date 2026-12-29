@@ -1,6 +1,5 @@
-// הפנייה ל-Gemini. נשלחים רק הוראות המערכת והודעת המשתמש: בלי מזהה, שם או אימייל.
+// הפנייה ל-Gemini. נשלחים רק הוראות המערכת והשיחה: בלי מזהה, שם או אימייל, ובלי כלים (BOT-05).
 // Interactions API הוא הממשק ש-Google ממליצה עליו: https://ai.google.dev/gemini-api/docs/interactions
-import { SYSTEM_INSTRUCTION } from "./prompt.js";
 
 const URL = "https://generativelanguage.googleapis.com/v1/interactions";
 const TIMEOUT_MS = 20_000;
@@ -20,7 +19,7 @@ function errorCode(status, { code, message = "" } = {}) {
   return "GEMINI_FAILED";
 }
 
-export async function askGemini({ message, model, apiKey }) {
+export async function askGemini({ instruction, input, model, apiKey }) {
   let response;
   let body;
   try {
@@ -29,8 +28,8 @@ export async function askGemini({ message, model, apiKey }) {
       headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         model,
-        system_instruction: SYSTEM_INSTRUCTION,
-        input: message,
+        system_instruction: instruction,
+        input,
         store: false,
         generation_config: { max_output_tokens: 600 },
       }),

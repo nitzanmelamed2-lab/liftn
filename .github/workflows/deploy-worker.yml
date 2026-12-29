@@ -3,7 +3,12 @@ name: Deploy AI Worker
 on:
   push:
     branches: [main]
-    paths: ["worker/**", ".github/workflows/deploy-worker.yml"]
+    # בסיס הידע נבנה גם מקבצים של האימונים (worker/src/knowledge.js). בדיקה מוודאת שכולם ברשימה.
+    paths:
+      - "worker/**"
+      - "app/workouts/exercises.js"
+      - "app/workouts/plan.js"
+      - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 
 permissions:

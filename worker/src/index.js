@@ -1,11 +1,12 @@
-// השער בין האתר ל-Gemini: זהות, קלט, מכסה, ורק אז פנייה (PRD 9.3).
+// השער בין האתר ל-Gemini: זהות, קלט, חירום, מכסה, ורק אז פנייה (PRD 9.3).
 import { DurableObject } from "cloudflare:workers";
 import { askGemini } from "./gemini.js";
+import { MAX_BYTES, parseInput } from "./input.js";
+import { buildInput, buildInstruction } from "./prompt.js";
 import { createTable, take } from "./quota.js";
+import { checkReply, emergencyReply, needsGentle } from "./safety.js";
 import { verifiedUid } from "./token.js";
 
-const MAX_CHARS = 500;
-const MAX_BYTES = 8_000;
 const STATUS = { USER_LIMIT: 429, TOTAL_LIMIT: 429, MINUTE_LIMIT: 429, GEMINI_QUOTA: 429, GEMINI_BUSY: 503, BLOCKED: 422 };
 
 // המסלול החינמי של Gemini אסור למשתמשים באזור הכלכלי האירופי, בשווייץ ובבריטניה:
@@ -20,7 +21,7 @@ export class Gate extends DurableObject {
     createTable(ctx.storage.sql);
   }
 
-  async send({ uid, message }) {
+  async send({ uid, chat }) {
     const { env } = this;
     const quota = take(this.ctx.storage.sql, {
       uid,
@@ -30,12 +31,15 @@ export class Gate extends DurableObject {
     });
     if (!quota.ok) return quota;
     // גם פנייה שנכשלת אחרי הנקודה הזאת נספרת, כי ייתכן ש-Google ספרה אותה.
-    const answer = await askGemini({ message, model: env.GEMINI_MODEL, apiKey: env.GEMINI_API_KEY });
+    const answer = await askGemini({
+      instruction: buildInstruction({ ...chat, isGentle: needsGentle(chat) }), input: buildInput(chat), model: env.GEMINI_MODEL, apiKey: env.GEMINI_API_KEY,
+    });
+    if (answer.ok) answer.reply = checkReply(answer.reply);
     return { ...answer, remaining: quota.remaining, limit: quota.limit };
   }
 }
 
-async function readMessage(request) {
+async function readInput(request) {
   // קוראים עד הגבול ולא סומכים על Content-Length.
   const chunks = [];
   let size = 0;
@@ -45,11 +49,7 @@ async function readMessage(request) {
     chunks.push(chunk);
   }
   try {
-    const body = JSON.parse(await new Blob(chunks).text());
-    // רק שדה אחד. כך האתר לא יכול לשלוח הוראות מערכת או מודל אחר.
-    if (Object.keys(body).join() !== "message" || typeof body.message !== "string") return null;
-    const message = body.message.trim();
-    return message && message.length <= MAX_CHARS ? message : null;
+    return parseInput(JSON.parse(await new Blob(chunks).text()));
   } catch {
     return null;
   }
@@ -59,11 +59,14 @@ async function handle(request, env) {
   if (isForbiddenRegion(request.cf)) return [451, { code: "REGION" }];
   const uid = await verifiedUid(request.headers.get("authorization"), env.FIREBASE_PROJECT_ID);
   if (!uid) return [401, { code: "SIGN_IN" }];
-  const message = await readMessage(request);
-  if (!message) return [400, { code: "BAD_MESSAGE" }];
+  const chat = await readInput(request);
+  if (!chat) return [400, { code: "BAD_MESSAGE" }];
+  // תשובת חירום קבועה: לא מחכה ל-Gemini, ולא נעצרת כשהמכסה נגמרה.
+  const reply = emergencyReply(chat.message);
+  if (reply) return [200, { reply, fixed: true }];
 
   const gate = env.GATE.get(env.GATE.idFromName("global"), { locationHint: "weur" });
-  const { ok, ...result } = await gate.send({ uid, message });
+  const { ok, ...result } = await gate.send({ uid, chat });
   return [ok ? 200 : STATUS[result.code] ?? 502, result];
 }
 
