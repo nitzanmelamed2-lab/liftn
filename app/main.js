@@ -1,12 +1,14 @@
 // נקודת הכניסה: מצב הכניסה, כתובות (UX-02) והחלפת מסכים.
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { auth } from "./firebase.js";
-import { loadGoalAndWeight, loadProfile, saveAnswers, saveCoach } from "./data.js";
+import { loadGoalAndWeight, loadProfile, saveAnswers, saveCoach, workoutsRemote } from "./data.js";
 import { el } from "./ui/dom.js";
 import { logo } from "./ui/logo.js";
 import * as account from "./account/screens.js";
 import { deleteAccount, settings } from "./account/settings.js";
 import * as tabs from "./screens/tabs.js";
+import { createStore } from "./workouts/store.js";
+import * as training from "./workouts/screens.js";
 import { step } from "./onboarding/screens.js";
 import { allowedStep, forStorage, targetProblem, toDraft, toRecords, withGoals } from "./onboarding/flow.js";
 
@@ -14,7 +16,7 @@ const DRAFT = "liftn-draft";
 const TAB_NAMES = ["today", "workouts", "nutrition", "progress", "coaches"];
 const root = document.getElementById("app");
 
-let user = null, profile = null, notice = "";
+let user = null, profile = null, store = null, notice = "";
 let state = "loading"; // loading, guest, failed, ready
 let draft = null, editing = false;
 const visited = []; // הכתובות שנפתחו, כדי ש"חזרה" במסך ובטלפון יעשו אותו דבר
@@ -26,6 +28,7 @@ function dropDraft() { draft = null; editing = false; try { sessionStorage.remov
 
 async function openDraft() {
   if (draft) return;
+  if (profile?.partial) { profile = await loadProfile(user.uid); store.keepProfile(profile); } // בלי חיבור נטען רק חלק מהפרופיל
   if (profile?.onboarded) {
     const { goal, weightKg } = await loadGoalAndWeight(user.uid);
     draft = toDraft(profile, goal ?? null, weightKg);
@@ -45,12 +48,18 @@ function back(to) {
 }
 
 let shown = 0;
-function show(screen, tab) {
+// quiet: אותו מסך עם נתונים חדשים. הגלילה והמיקוד נשארים (UX-04)
+function show(screen, tab, { quiet, focus } = {}) {
+  const active = quiet && document.activeElement, key = active?.dataset?.key, link = active?.getAttribute?.("href");
+  const top = window.scrollY;
   root.replaceChildren(screen, ...(tab === undefined ? [] : [tabs.nav(tab)]));
   const title = root.querySelector("h1");
   document.title = `${title?.textContent.trim() || "כניסה"} | LiftN`;
-  window.scrollTo(0, 0);
+  window.scrollTo(0, quiet ? top : 0);
+  if (quiet) return (root.querySelector(key ? `[data-key="${key}"]` : link ? `[href="${link}"]` : null) ?? (active !== document.body && !active?.isConnected ? title : null))?.focus({ preventScroll: true });
   // המיקוד עובר לכותרת המסך החדש, אבל לא נחטף בטעינה הראשונה
+  const wanted = focus && root.querySelector(`[data-key="${focus}"]`);
+  if (wanted) return wanted.focus();
   if (shown++) title?.focus({ preventScroll: true });
 }
 
@@ -60,9 +69,10 @@ const failed = () => el("main", { class: "page" }, logo("small", 9), el("h1", { 
   el("button", { class: "btn", type: "button", onclick: () => enter(user) }, "ניסיון נוסף"),
   el("button", { class: "btn-text", type: "button", onclick: () => signOut(auth) }, "יציאה"));
 
-let renders = 0;
-async function render() {
-  const turn = ++renders, [first, second] = path().split("/");
+let renders = 0, nextFocus;
+async function render({ quiet } = {}) {
+  const turn = ++renders, [first, second, ...rest] = path().split("/"), focus = nextFocus;
+  nextFocus = undefined;
   if (state === "loading") return root.replaceChildren(waiting());
   if (state === "failed") return show(failed());
 
@@ -94,6 +104,7 @@ async function render() {
         if (toRecords(draft).goal && targetProblem(draft)) return go("start/target");
         await saveAnswers(user.uid, toRecords(draft));
         profile = await loadProfile(user.uid).catch(() => toRecords(draft).profile);
+        store.keepProfile(profile);
         dropDraft();
         await redirect("today");
       },
@@ -102,10 +113,41 @@ async function render() {
 
   dropDraft(); // יצאו מהשאלון באמצע עדכון: השינויים לא נשמרים
   remember();
-  const context = { user, profile, setNotice: (text) => { notice = text; }, chooseCoach };
+  const context = {
+    user, profile, store, go, chooseCoach, setNotice: (text) => { notice = text; }, draw: () => render(),
+    back: (to, key) => { nextFocus = key; if (path() === to) render(); else back(to); },
+  };
   if (first === "settings") return show(second === "delete" ? deleteAccount(context) : settings(context), null);
   if (!TAB_NAMES.includes(first)) return redirect("today");
-  show(tabs[first](context), first);
+  if (first === "workouts" && second) {
+    const [id, action, exerciseId] = rest;
+    const screen = second === "session" ? training.session(context, id)
+      : second !== "log" ? null
+        : action === "swap" ? training.swap(context, id, exerciseId) : action === "pain" ? training.painReport(context, id) : action ? null : training.logging(context, id);
+    // אימון ממכשיר אחר, או רענון לפני שהנתונים נטענו
+    if (!screen && !store.loaded()) return show(waiting(), first);
+    return screen ? show(screen, first, { focus }) : redirect("workouts");
+  }
+  show(tabs[first](context), first, { quiet, focus });
+}
+
+// נתונים חדשים מהשרת. מסך של רישום פתוח לא נבנה מחדש, כדי לא לאבד הקלדה
+async function refresh() {
+  const mine = store, before = mine && JSON.stringify([mine.plan(), mine.workouts(), mine.loaded()]);
+  if (!mine) return;
+  let failedNow = false;
+  try { await mine.refresh(); } catch { failedNow = !mine.loaded(); }
+  if (mine !== store || state !== "ready") return;
+  if (failedNow && ["today", "workouts"].includes(path().split("/")[0])) return show(failed());
+  const waitingFor = root.querySelector("h1") === null;
+  if (waitingFor || (["today", "workouts"].includes(path()) && JSON.stringify([mine.plan(), mine.workouts(), mine.loaded()]) !== before)) render({ quiet: !waitingFor });
+}
+// החיבור חזר, או חזרו לאפליקציה
+async function reconnect() {
+  if (state !== "ready" || !store) return;
+  if (!profile?.partial) return store.sync();
+  try { const full = await loadProfile(user.uid); if (full) { profile = full; store.keepProfile(full); } } catch { return; }
+  refresh();
 }
 
 function remember() {
@@ -116,6 +158,7 @@ function remember() {
 async function chooseCoach(coach) {
   await saveCoach(user.uid, coach);
   profile = { ...profile, coach };
+  store.keepProfile(profile);
   show(tabs.coaches({ profile, chooseCoach }), "coaches");
   document.getElementById("my-coach").focus();
 }
@@ -123,24 +166,45 @@ async function chooseCoach(coach) {
 // ההרשמה שומרת גיל ואישור לפני שהחשבון נוצר, ומבטלת אם היצירה נכשלה
 function beginDraft(values) { draft = values; keepDraft(); return dropDraft; }
 
+const soon = (promise, ms) => Promise.race([promise, new Promise((_, reject) => { setTimeout(() => reject(new Error("timeout")), ms); })]);
 async function enter(next) {
   user = next;
   state = "loading";
+  store ??= createStore({ uid: next.uid, remote: workoutsRemote(next.uid) });
   render();
+  // UX-05: בלי חיבור נכנסים עם מה ששמור בטלפון
+  const kept = store.profile();
   try {
-    profile = await loadProfile(user.uid);
+    profile = await (kept ? soon(loadProfile(next.uid), 6000) : loadProfile(next.uid));
     if (user !== next) return;
+    if (profile) store.keepProfile(profile);
     state = "ready";
-  } catch { state = "failed"; }
+  } catch {
+    if (user !== next) return;
+    profile = kept && { ...kept, partial: true };
+    state = kept?.onboarded ? "ready" : "failed";
+  }
   render();
+  if (state === "ready") refresh();
 }
 
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", () => render());
+window.addEventListener("online", reconnect);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) reconnect(); });
 onAuthStateChanged(auth, (next) => {
   if (next) return enter(next);
   if (user) { dropDraft(); visited.length = 0; history.replaceState(null, "", "#/welcome"); }
-  user = profile = null;
+  store?.clear(); // יציאה: שום דבר לא נשאר בטלפון
+  training.hideToast();
+  user = profile = store = null;
   state = "guest";
   render();
 });
 document.querySelector("meta[name=theme-color]").content = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+
+// האפליקציה נפתחת גם בלי אינטרנט (UX-05). שולחים לו אילו קבצים נטענו, כדי שהם יישמרו כבר בביקור הראשון
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(({ active }) => {
+    active.postMessage([location.origin + location.pathname, ...performance.getEntriesByType("resource").map((entry) => entry.name)]);
+  }).catch(() => { /* הדפדפן לא תומך או חוסם. האתר עובד כרגיל עם חיבור */ });
+}

@@ -37,7 +37,7 @@ function describeExercise({ name, sets, reps, weightKg }) {
 
 function weekView(title, sessions) {
   const parts = sessions.flatMap((s) => [
-    el("h5", { text: `${formatDate(s.date, { weekday: "long" })} ${s.start}, ${s.name} (${s.minutes} דק׳)` }),
+    el("h5", { text: `${formatDate(s.date, { weekday: "long" })}${s.start ? ` ${s.start}` : ""}, ${s.name} (${s.minutes} דק׳)` }),
     list(s.exercises.map(describeExercise)),
   ]);
   return el("div", { className: "week" }, [

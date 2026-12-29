@@ -3,7 +3,7 @@
 @source "../../app/index.html";
 @source "../../app/credits.html";
 @source "../../app/*.js";
-@source "../../app/{ui,account,onboarding,screens}/*.js";
+@source "../../app/{ui,account,onboarding,screens,workouts}/*.js";
 @source "../../app/avatar/{index.html,viewer.js,page.js}";
 
 @theme inline {
@@ -150,6 +150,12 @@
     .box, .btn, .badge { border: 1px solid; }
     .choice:has(:checked), .day:has(:checked) > .pill { border: 4px solid Highlight; }
   }
+
+  /* רישום סט: שני שדות בשורה, כל עוד יש מקום */
+  .pair { @apply grid gap-3; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); }
+  /* "ביטול" ל-6 שניות. למעלה, כדי לא להסתיר את השדות ואת כפתור השמירה */
+  .toast { @apply fixed inset-x-3 z-20 min-h-14 mx-auto max-w-[32rem] flex items-center gap-3 rounded-field shadow-card bg-surface text-text ps-5 pe-2 py-1; top: calc(0.75rem + env(safe-area-inset-top)); }
+  .toast:empty { display: none; }
 
   .credits dt { @apply font-strong mt-4; }
   .credits a { @apply wrap-anywhere; }

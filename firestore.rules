@@ -105,15 +105,67 @@ service cloud.firestore {
       allow delete: if canErase(uid);
     }
 
-    // נתונים שרק הסוכן כותב היום. לבעלת הנתונים: קריאה, ומחיקה עם החשבון.
+    // התוכנית השבועית (WRK-01). האפליקציה בונה אותה מהשאלון, והסוכן רק קורא.
     match /users/{uid}/trainingPlan/{docId} {
+      function validSession(s) {
+        return s.keys().hasOnly(['sessionId', 'name', 'weekday', 'start', 'minutes', 'exercises'])
+          && s.sessionId is string && s.sessionId.size() <= 40 && s.name is string && s.name.size() <= 60
+          && s.weekday in [0, 1, 2, 3, 4, 5, 6] && s.minutes is int && between(s.minutes, 15, 120)
+          && s.exercises is list && s.exercises.size() >= 1 && s.exercises.size() <= 12;
+      }
+      function validPlan(p) {
+        return p.keys().hasOnly(['name', 'sessions', 'activities', 'basis', 'updatedAt'])
+          && p.updatedAt == request.time
+          && p.name is string && p.name.size() <= 60
+          && p.get('activities', []) is list && p.get('activities', []).size() <= 7
+          && p.get('basis', {}).keys().hasOnly(['days', 'types', 'gymDays', 'focus', 'goals', 'light', 'experience', 'since'])
+          && p.sessions is list && p.sessions.size() <= 7
+          && (p.sessions.size() < 1 || validSession(p.sessions[0])) && (p.sessions.size() < 2 || validSession(p.sessions[1]))
+          && (p.sessions.size() < 3 || validSession(p.sessions[2])) && (p.sessions.size() < 4 || validSession(p.sessions[3]))
+          && (p.sessions.size() < 5 || validSession(p.sessions[4])) && (p.sessions.size() < 6 || validSession(p.sessions[5]))
+          && (p.sessions.size() < 7 || validSession(p.sessions[6]));
+      }
       allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && docId == 'current' && validPlan(request.resource.data);
       allow delete: if canErase(uid);
     }
+
+    // אימון ורישום סטים (WRK-03), ודיווח כאב (WRK-09).
     match /users/{uid}/workouts/{docId} {
+      function validWorkout(w) {
+        return w.keys().hasOnly(['date', 'sessionId', 'name', 'status', 'startedAt', 'exercises', 'pain', 'updatedAt'])
+          && w.updatedAt == request.time
+          && w.date is string && w.date.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')
+          && w.sessionId is string && w.sessionId.size() <= 40 && w.name is string && w.name.size() <= 60
+          && w.status in ['in_progress', 'done', 'missed'] && w.get('startedAt', 0) is int
+          && w.exercises is list && w.exercises.size() <= 20
+          && w.pain is list && w.pain.size() <= 10;
+      }
+      // כאב חדש: אזור מהרשימה של הסוכן, ותרגיל אם יש. אין שדה לטקסט חופשי או לאבחנה.
+      function validPain(p) {
+        return p.keys().hasOnly(['area', 'exerciseId'])
+          && p.area in ['knee', 'hip', 'ankle', 'back', 'shoulder', 'elbow', 'wrist', 'neck']
+          && p.get('exerciseId', '') is string && p.get('exerciseId', '').size() <= 60;
+      }
+      function newPainIsValid(added) {
+        return added.size() <= 8
+          && (added.size() < 1 || validPain(added[0])) && (added.size() < 2 || validPain(added[1]))
+          && (added.size() < 3 || validPain(added[2])) && (added.size() < 4 || validPain(added[3]))
+          && (added.size() < 5 || validPain(added[4])) && (added.size() < 6 || validPain(added[5]))
+          && (added.size() < 7 || validPain(added[6])) && (added.size() < 8 || validPain(added[7]));
+      }
       allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && docId.size() <= 80 && validWorkout(request.resource.data)
+        && newPainIsValid(request.resource.data.pain);
+      // SAF-05: דיווח כאב שנשמר לא נעלם בעדכון, והתאריך לא משתנה. אחרת אפשר היה לעקוף את החסימה של העלאת עומס.
+      allow update: if isOwner(uid) && validWorkout(request.resource.data)
+        && request.resource.data.date == resource.data.date && request.resource.data.sessionId == resource.data.sessionId
+        && request.resource.data.pain.hasAll(resource.data.pain)
+        && newPainIsValid(request.resource.data.pain.removeAll(resource.data.pain));
       allow delete: if canErase(uid);
     }
+
+    // נתונים שרק הסוכן כותב. לבעלת הנתונים: קריאה, ומחיקה עם החשבון.
     match /users/{uid}/coachMemory/{docId} {
       allow read: if isOwner(uid);
       allow delete: if canErase(uid);

@@ -14,7 +14,7 @@ const between = (a, b) => contrast(channels(tokens[a]), channels(tokens[b]));
 
 test("צבעים וגופנים מוגדרים רק ב-theme.css", () => {
   const files = ["app/index.html", "app/credits.html", "app/avatar/index.html", "app/avatar/page.css", "app/avatar/page.js", "app/avatar/viewer.js", "tools/ui/ui.css", ...readdirSync("app").filter((f) => f.endsWith(".js")).map((f) => `app/${f}`),
-    ...["ui", "account", "onboarding", "screens"].flatMap((dir) => readdirSync(`app/${dir}`).filter((f) => f.endsWith(".js")).map((f) => `app/${dir}/${f}`))];
+    ...["ui", "account", "onboarding", "screens", "workouts"].flatMap((dir) => readdirSync(`app/${dir}`).filter((f) => f.endsWith(".js")).map((f) => `app/${dir}/${f}`))];
   for (const file of files) {
     const found = read(file).match(/#[0-9a-f]{3,8}(?=["';,\s)])|\brgba?\(|\bhsla?\(|\boklch\(|font-family|font:\s/gi);
     assert.equal(found, null, `${file}: ${found}`);
