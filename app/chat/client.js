@@ -15,7 +15,10 @@ const ERRORS = {
   GEMINI_QUOTA: "המכסה היומית של Google נגמרה. שאר האפליקציה ממשיכה לעבוד.",
   MINUTE_LIMIT: TOO_FAST,
   GEMINI_BUSY: TOO_FAST,
-  GEMINI_DOWN: "Gemini לא ענה. כדאי לנסות שוב בעוד דקה.",
+  GEMINI_DOWN: "Gemini לא זמין כרגע. כדאי לנסות שוב בעוד דקה.",
+  GEMINI_TIMEOUT: "Gemini לא ענה בזמן. כדאי לנסות שוב בעוד דקה.",
+  GEMINI_NETWORK: "החיבור ל-Gemini נכשל. כדאי לנסות שוב בעוד דקה.",
+  GARBLED: "התשובה יצאה משובשת. אפשר לשלוח שוב.",
   BLOCKED: "Gemini לא עונה על הודעה כזאת. אפשר לנסח אחרת.",
   NETWORK: "אין חיבור לשירות. השיחה עובדת רק עם אינטרנט. כדאי לבדוק את החיבור ולנסות שוב.",
   NO_REPLY: "לא התקבלה תשובה. אפשר לנסח אחרת.",
@@ -26,15 +29,15 @@ export function errorText({ code, resetsAt }) {
   return resetsAt ? `${text} היא תתחדש בשעה ${time(resetsAt)}, ושאר האפליקציה ממשיכה לעבוד.` : text;
 }
 
-// chat: { message, coach, address, history }. השרת בודק הכול שוב.
-export async function send(user, { message, coach, address, history }) {
+// chat: { message, coach, address, history }. השרת בודק הכול שוב. scenario: רק מדף הבדיקה, ורק לחשבון בדיקה.
+export async function send(user, { message, coach, address, history, scenario }) {
   let response;
   try {
     response = await fetch(`${WORKER_URL}/message`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${await user.getIdToken()}` },
-      body: JSON.stringify({ message, coach, address, history }),
-      signal: AbortSignal.timeout(30_000),
+      body: JSON.stringify({ message, coach, address, history, scenario }),
+      signal: AbortSignal.timeout(40_000),
     });
     return { ...await response.json(), ok: response.ok };
   } catch {
