@@ -140,20 +140,27 @@ async function render({ quiet } = {}) {
 }
 
 // נתונים חדשים מהשרת. מסך של רישום פתוח לא נבנה מחדש, כדי לא לאבד הקלדה
+const snapshot = (data) => JSON.stringify([data.plan(), data.workouts(), data.loaded(), data.summary()]);
 async function refresh() {
-  const mine = store, before = mine && JSON.stringify([mine.plan(), mine.workouts(), mine.loaded()]);
+  const mine = store, before = mine && snapshot(mine);
   if (!mine) return;
   let failedNow = false;
   try { await mine.refresh(); } catch { failedNow = !mine.loaded(); }
   if (mine !== store || state !== "ready") return;
   if (failedNow && ["today", "workouts"].includes(path().split("/")[0])) return show(failed());
   const waitingFor = root.querySelector("h1") === null;
-  if (waitingFor || (["today", "workouts"].includes(path()) && JSON.stringify([mine.plan(), mine.workouts(), mine.loaded()]) !== before)) render({ quiet: !waitingFor });
+  if (waitingFor || (["today", "workouts"].includes(path()) && snapshot(mine) !== before)) render({ quiet: !waitingFor });
+}
+// סיכום חדש שנוצר בזמן שהאפליקציה הייתה פתוחה ברקע
+async function renewSummary() {
+  const mine = store, before = JSON.stringify(mine.summary());
+  await mine.refreshSummary();
+  if (mine === store && state === "ready" && path() === "today" && JSON.stringify(mine.summary()) !== before) render({ quiet: true });
 }
 // החיבור חזר, או חזרו לאפליקציה
 async function reconnect() {
   if (state !== "ready" || !store) return;
-  if (!profile?.partial) return store.sync();
+  if (!profile?.partial) { store.sync(); return renewSummary(); }
   try { const full = await loadProfile(user.uid); if (full) { profile = full; store.keepProfile(full); } } catch { return; }
   refresh();
 }

@@ -1,0 +1,62 @@
+name: Weekly summary
+
+# סיכום השבוע (AUT-01 עד AUT-04): סקריפט קבוע, בלי AI. לעולם לא מ-Pull Request.
+on:
+  schedule:
+    # שעות לא עגולות, כי בתחילת שעה GitHub עמוס ועלול לעכב ריצות או לוותר עליהן.
+    - cron: "43 5 * * 0"
+      timezone: "Asia/Jerusalem"
+    # גיבוי, אם הריצה הראשונה התפספסה. מעדכנת את אותו כרטיס.
+    - cron: "17 9 * * 0"
+      timezone: "Asia/Jerusalem"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-summary
+
+jobs:
+  run:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install
+        working-directory: agent
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # היומן הזה ציבורי. לא מדפיסים תוכן של Secret או של הנתונים (SAF-13).
+      # רק שני Secrets. בלי טוקן Claude, בלי מפתח Gemini ובלי יומנים (AUT-03).
+      - name: Save weekly summary
+        env:
+          AGENT_SERVICE_ACCOUNT: ${{ secrets.AGENT_SERVICE_ACCOUNT }}
+          AGENT_TEST_USERS: ${{ secrets.AGENT_TEST_USERS }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/agent-key.json
+          GOOGLE_CLOUD_PROJECT: liftn-app
+        run: |
+          for name in AGENT_SERVICE_ACCOUNT AGENT_TEST_USERS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The $name secret is missing. See docs/setup-agent.md"
+              exit 1
+            fi
+          done
+          umask 077
+          printf '%s' "$AGENT_SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          unset AGENT_SERVICE_ACCOUNT
+          if ! jq -e '.type == "service_account" and .client_email == "liftn-agent@liftn-app.iam.gserviceaccount.com"' "$GOOGLE_APPLICATION_CREDENTIALS" > /dev/null 2>&1; then
+            echo "::error::AGENT_SERVICE_ACCOUNT is not the complete liftn-agent key file. See docs/setup-agent.md"
+            exit 1
+          fi
+          node agent/weekly-summary.js
+
+      - name: Remove key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/agent-key.json"

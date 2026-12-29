@@ -3,12 +3,16 @@
 // AGENT_CALENDARS: מזהי יומני Google, באותו סדר. השורה הראשונה שייכת לחשבון 1.
 const lines = (text) => (text ?? "").split(/[\s,]+/).filter(Boolean);
 
-export function resolveAccount(testUsers, calendars, account) {
+export function testUserIds(testUsers) {
   const uids = lines(testUsers);
   if (uids.length === 0) throw new Error("NO_TEST_USERS");
   if (uids.some((uid) => !/^[A-Za-z0-9_-]{1,128}$/.test(uid))) throw new Error("BAD_TEST_USERS");
   if (new Set(uids).size !== uids.length) throw new Error("DUPLICATE_TEST_USERS");
+  return uids;
+}
 
+export function resolveAccount(testUsers, calendars, account) {
+  const uids = testUserIds(testUsers);
   const calendarIds = lines(calendars);
   if (calendarIds.length === 0) throw new Error("NO_CALENDARS");
   // רק יומן שנוצר במיוחד. היומן הראשי של חשבון Google הוא כתובת אימייל רגילה, ולכן נדחה.

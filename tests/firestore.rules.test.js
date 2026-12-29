@@ -268,6 +268,16 @@ test("זיכרון המאמן: הבעלים קוראת, ולא כותבת", asyn
   for (const db of [as("noa"), guest()]) await assertFails(getDoc(doc(db, path)));
 });
 
+test("סיכום השבוע: הבעלים קוראת, ורק האוטומציה כותבת (AUT-01)", async () => {
+  const path = "users/dana/weeklySummaries/2026-12-27";
+  await seed(path, { done: 1 });
+  await assertSucceeds(getDoc(doc(as("dana"), path)));
+  await assertFails(setDoc(doc(as("dana"), path), { done: 2 }));
+  await assertFails(setDoc(doc(as("dana"), "users/dana/weeklySummaries/2027-01-03"), { done: 2 }));
+  await assertFails(deleteDoc(doc(as("dana"), path)));
+  for (const db of [as("noa"), guest()]) { await assertFails(getDoc(doc(db, path))); await assertFails(setDoc(doc(db, path), { done: 2 })); }
+});
+
 // ---- אימונים ----
 const { plan: PLAN } = buildPlan({ days: [0, 1, 2, 3, 4, 5, 6], workoutTypes: ["gym"], gymDays: 7, goals: ["strength"], noTargets: false, pauseLoadChanges: false }, { experience: "some", since: "2027-01-01" });
 const PLAN_PATH = "users/dana/trainingPlan/current";
