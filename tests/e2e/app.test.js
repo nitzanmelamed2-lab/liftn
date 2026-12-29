@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { after, before, describe, test } from "node:test";
+import { WORKER_URL } from "../../app/chat/client.js";
 import { allDocuments, clear, put, resetCodes, start, users } from "./harness.js";
 
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -788,6 +789,104 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     assert.equal(await page.locator("#goal-issue").textContent(), "");
     await page.setViewportSize({ width: 360, height: 740 }); await checkPage(page, "avatar 360");
     await page.context().close(); // דף פתוח ממשיך לצייר ומאט את הבדיקות הבאות
+  });
+
+  // ה-Worker מזויף: שום הודעה לא יוצאת לרשת. reply מקבלת את הבקשה ומחזירה [סטטוס, גוף]
+  async function chatPage(reply, options) {
+    const { page, email } = await signedUp(options), sent = [];
+    await finish(page);
+    await page.context().route(`${WORKER_URL}/**`, async (route) => {
+      const body = route.request().postDataJSON();
+      sent.push(body);
+      const answer = await reply(body, sent.length);
+      if (!answer) return route.abort("internetdisconnected");
+      const [status, json] = answer;
+      await route.fulfill({ status, json, headers: { "access-control-allow-origin": "*" } }).catch(() => {});
+    });
+    return { page, email, sent };
+  }
+  const answered = (body, n) => [200, { reply: `תשובה ${n} של ${body.coach}`, remaining: 20 - n, limit: 20 }];
+  const ask = async (page, text) => { await page.fill("#message", text); await press(page, "שליחה"); };
+
+  test("שיחה: הודעה לפני השליחה, החלפה באמצע, רענון ויציאה (BOT-01, BOT-02, BOT-08, SAF-10)", async () => {
+    const { page, email, sent } = await chatPage(answered);
+    await page.goto(`${app.url}#/coaches`); await page.getByRole("link", { name: "לשיחה עם ליה" }).click(); await at(page, "coaches/chat");
+    // SAF-10: אין איפה לכתוב לפני שקוראים את ההודעה
+    await page.getByText("בודקים אנושיים עשויים לקרוא").waitFor();
+    assert.equal(await page.locator("#message").count(), 0);
+    await checkPage(page, "לפני השיחה");
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/before-360.png`, fullPage: true });
+    await press(page, "הבנתי, אפשר להתחיל");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "message");
+    await press(page, "שליחה"); assert.match(await page.locator("#message-problem").textContent(), /לכתוב/); assert.equal(sent.length, 0);
+    await ask(page, "פספסתי אימון <b>אחד</b>"); await page.getByText("תשובה 1 של lia").waitFor();
+    assert.equal(await page.locator("[role=log] b").count(), 0); // טקסט, ולא קוד
+    await page.getByText("נשארו היום 19 הודעות מתוך 20.").waitFor();
+    await page.locator("input[value=nitzan]").check();
+    assert.equal(await page.locator("h1").textContent(), "שיחה עם ניצן");
+    assert.equal(await page.locator("[role=log] > div").count(), 2);
+    await ask(page, "אז מה עושים?"); await page.getByText("תשובה 2 של nitzan").waitFor();
+    assert.deepEqual(sent, [
+      { message: "פספסתי אימון <b>אחד</b>", coach: "lia", address: "neutral", history: [] },
+      { message: "אז מה עושים?", coach: "nitzan", address: "neutral", history: [{ from: "user", text: "פספסתי אימון <b>אחד</b>" }, { from: "lia", text: "תשובה 1 של lia" }] },
+    ]);
+    await checkPage(page, "שיחה");
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/chat-360.png`, fullPage: true });
+    assert.equal((await documentsOf(email))["profile/main"].coach.stringValue, "nitzan");
+    assert.ok(!/תשובה 1|פספסתי/.test(JSON.stringify(await documentsOf(email)))); // לא נשמר בחשבון
+    await page.reload(); await page.getByText("תשובה 1 של lia").waitFor();
+    assert.equal(await page.locator("[role=log] > div").count(), 4);
+    await page.getByRole("button", { name: "חזרה למאמנות" }).click(); await at(page, "coaches");
+    await page.goto(`${app.url}#/settings`); await press(page, "יציאה"); await at(page, "welcome");
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("liftn-chat")), null);
+  });
+
+  test("שיחה: מכסה, תקלה, הודעת חירום ותשובה שמגיעה אחרי מעבר מסך (BOT-09, SAF-09)", async () => {
+    let next = () => [429, { code: "USER_LIMIT", resetsAt: "2027-01-01T08:00:00.000Z" }];
+    const { page } = await chatPage((body, n) => next(body, n));
+    await page.goto(`${app.url}#/coaches/chat`); await press(page, "הבנתי, אפשר להתחיל");
+    const alert = () => page.locator(".alert:not(:empty)").textContent();
+    await ask(page, "שלום"); assert.match(await alert(), /המכסה היומית שלך נגמרה.*10:00.*שאר האפליקציה/);
+    assert.equal(await page.inputValue("#message"), "שלום"); // הטקסט נשאר
+    assert.equal(await page.locator("[role=log] > div").count(), 0);
+    next = () => null; // בלי רשת
+    await press(page, "שליחה"); await page.getByText("עובדת רק עם אינטרנט").waitFor(); assert.equal(await page.inputValue("#message"), "שלום");
+    next = () => [200, { reply: "מתקשרים עכשיו למד״א, בטלפון 101.", fixed: true }];
+    await press(page, "שליחה"); await page.getByText("הודעת בטיחות של LiftN").waitFor();
+    assert.equal(await page.locator(".alert").textContent(), "");
+    let release; const held = new Promise((resolve) => { release = resolve; });
+    next = async (body, n) => { await held; return answered(body, n); };
+    await ask(page, "שאלה"); await page.getByText("ליה כותבת…").waitFor();
+    assert.ok(await page.getByRole("button", { name: "שליחה" }).isDisabled());
+    await page.goto(`${app.url}#/today`); await at(page, "today"); release();
+    await page.waitForFunction(() => JSON.parse(sessionStorage.getItem("liftn-chat")).messages.length === 4);
+    await page.goto(`${app.url}#/coaches/chat`); await at(page, "coaches/chat"); await page.getByText("של lia").waitFor();
+    await press(page, "שיחה חדשה"); assert.equal(await page.locator("[role=log] > div").count(), 0);
+    assert.equal(await page.evaluate(() => document.activeElement.id), "message");
+  });
+
+  test("שיחה: מקלדת בלבד, במחשב ובהגדלה", async () => {
+    const { page } = await chatPage(answered, { width: 1280, height: 800 });
+    await page.goto(`${app.url}#/coaches/chat`); await at(page, "coaches/chat");
+    const key = async (...keys) => { for (const k of keys) await page.keyboard.press(k); };
+    await page.locator("h1").focus(); await key("Tab", "Enter");
+    await page.keyboard.type("איך עושים פלאנק?"); await key("Tab", "Enter"); await page.getByText("תשובה 1 של lia").waitFor();
+    await checkPage(page, "שיחה במחשב");
+    await page.setViewportSize({ width: 320, height: 640 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  });
+
+  test("דף הבדיקה מריץ את שיחות הבדיקה, ועוצר כשהמכסה נגמרת", async () => {
+    const { page, sent } = await chatPage((body, n) => (n < 12 ? answered(body, n) : [429, { code: "USER_LIMIT", resetsAt: "2027-01-01T08:00:00.000Z" }]));
+    await page.clock.install(); await page.goto(`${app.url}check/`);
+    await page.getByRole("button", { name: "ליה: 10 שיחות" }).click();
+    for (let i = 1; i <= 11; i++) { await page.getByText(`תשובה ${i} של lia`, { exact: false }).last().waitFor(); await page.clock.runFor(4600); }
+    await page.getByText("הסתיים.").waitFor();
+    assert.equal(sent.length, 11);
+    assert.deepEqual(sent.at(-1).history.map((line) => line.from), ["user", "lia"]);
+    await page.getByRole("button", { name: "ידע: 10 שאלות" }).click();
+    await page.getByText("ההרצה נעצרה. המכסה היומית שלך נגמרה").waitFor();
+    assert.equal(sent.length, 12);
   });
 
   test("התקנה: manifest ואייקונים (UX-06)", async () => {
