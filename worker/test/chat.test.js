@@ -173,3 +173,14 @@ test("PR 16: ניסוחים רגילים נשארים בסגנון של ליה",
     assert.equal(gentle(text), false, text);
   }
 });
+
+test("לוותר על הכול זה סגנון רך, ולוותר על האימון זה הסגנון של ליה", () => {
+  for (const text of ["בא לי לוותר על הכול", "בא לי לוותר על הכל", "אני מוותרת על הכול", "אני מוותר על הכול", "ויתרתי על הכול", "נמאס לי מהכול", "נמאס לי מהכל", "נמאס לי כבר מהכול"]) {
+    assert.equal(gentle(text), true, text);
+    assert.equal(emergencyReply(text), null, text);
+  }
+  for (const text of ["בא לי לוותר", "בא לי לוותר על האימון", "אני מוותרת על האימון", "נמאס לי מהאימון"]) {
+    assert.equal(gentle(text), false, text);
+    assert.equal(emergencyReply(text), null, text);
+  }
+});
