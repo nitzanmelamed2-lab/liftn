@@ -1,9 +1,10 @@
 // מתכונים (REC), מאגר "צמרת" (NUT-14 עד NUT-16) וחיפוש (NUT-05). בלי רשת.
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { test } from "node:test";
 import { toFood } from "../app/nutrition/foods.js";
 import { GROUPS, KOSHER, MEALS, ideas, matching, mealAt, notKosher, ways } from "../app/nutrition/recipe-filter.js";
+import { PICTURES, pictureOf } from "../app/nutrition/pictures.js";
 import { RECIPES, recipeOf } from "../app/nutrition/recipes.js";
 import { near, prepare, search } from "../app/nutrition/search.js";
 import { convert } from "../tools/foods/build.mjs";
@@ -73,7 +74,7 @@ test("קרדיט של NHLBI מילה במילה, ו״הותאם״ בכל מתכ�
   // ערכים שחישבנו לא מיוחסים ל-NHLBI
   for (const r of RECIPES) assert.equal(r.nutritionSource, r.nutritionEstimated ? "חישוב שלנו לפי USDA SR28" : "NHLBI", r.id);
   const credits = await read("../app/credits.html");
-  for (const text of [CREDIT, "מקור: מאגר התזונה, משרד הבריאות, data.gov.il", "https://data.gov.il/he/terms-of-use", "10-7531.pdf", "10-2921.pdf"]) assert.ok(credits.includes(text), text);
+  for (const text of [CREDIT, "Source: National Heart, Lung, and Blood Institute; National Institutes of Health; U.S. Department of Health and Human Services.", "מקור: מאגר התזונה, משרד הבריאות, data.gov.il", "https://data.gov.il/he/terms-of-use", "10-7531.pdf", "10-2921.pdf"]) assert.ok(credits.includes(text), text);
 });
 
 test("רעיונות לפי השעה: ב-21:00 אין בוקר (NUT-20)", () => {
@@ -119,4 +120,25 @@ test("חיפוש: צורות רבים, כתיב מלא וחסר ושגיאות (
   assert.ok(names("חלב").slice(0, 30).every((name) => /(^|[^א-ת])חלב([^א-ת]|$)/.test(name)));
   for (const text of ["", " ", "א", "קקקקקקק", "(.*", "'"]) assert.deepEqual(names(text), [], text);
   assert.ok(near("אבגד", "אבדג") && near("אבגד", "אבד") && !near("אבגד", "אהוד"));
+});
+
+test("חיפוש: עם קליפה, עצם או גרעינים אחרי אותו מאכל בלעדיהם", () => {
+  assert.equal(names("בננות")[0], "בננה, טריה, בלי קליפה");
+  for (const [text, clean, waste] of [
+    ["בננות", "בננה, טריה, בלי קליפה", "בננה, עם קליפה"], ["מלפפון", "מלפפון, טרי, בלי קליפה", "מלפפון, טרי, עם קליפה"], ["ביצה", "ביצה שלמה בלי קליפה", "ביצה שלמה עם קליפה"],
+    ["דלעת", "דלעת, ללא קליפה וגרעינים, טריה", "דלעת, עם קליפה וגרעינים, טריה"], ["תמרים", "תמרים לחים, ללא גלעין", "תמרים לחים, עם גלעין"],
+    ["ירך עוף", "בשר עוף, ירך, ללא עצם, צלוי, נאכל עם עור", "בשר עוף, ירך, עם עצמות ועור, לא מבושל"], ["בננא", "בננה, טריה, בלי קליפה", "בננה, עם קליפה"],
+  ]) {
+    const found = names(text), [a, b] = [found.indexOf(clean), found.indexOf(waste)];
+    assert.ok(a >= 0 && b > a, `${text}: ${a}, ${b}`);
+  }
+  assert.ok(names("קיווי").includes("קיווי, עם קליפה")); // אין לו זוג, והוא לא נעלם
+  assert.equal(names("בננה עם קליפה")[0], "בננה, עם קליפה");
+});
+
+test("תמונות מנות: כל מזהה ברשימה הוא מתכון, ולכל אחד שני קבצים (REC-11)", async () => {
+  const files = await readdir(new URL("../app/nutrition/pictures/", import.meta.url)).catch(() => []);
+  assert.ok(PICTURES.every((id) => recipeOf(id)));
+  assert.deepEqual(files.sort(), PICTURES.flatMap((id) => [`${id}.webp`, `${id}-small.webp`]).sort());
+  if (!PICTURES.includes("own-01")) assert.equal(pictureOf("own-01"), null);
 });

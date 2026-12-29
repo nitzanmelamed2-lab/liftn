@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { promisify } from "node:util";
 import { lastFullWeekStart, todayInIsrael } from "../../app/workouts/log.js";
 import { WORKER_URL } from "../../app/chat/client.js";
+import { recipeOf } from "../../app/nutrition/recipes.js";
 import { allDocuments, clear, put, resetCodes, start, users } from "./harness.js";
 
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -693,7 +694,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.locator("summary").click(); await page.check('[value="ערב"]'); await page.check('[value="מהיר"]'); await page.check('[value="עתיר חלבון"]');
     await page.getByText("2 מתכונים", { exact: true }).waitFor(); assert.equal(await page.locator("li > a.row").count(), 2);
     await checkPage(page, "רשימת מתכונים"); assert.ok(!/קלוריות/.test(await page.locator("main").innerText()));
-    await page.locator('[data-key="own-13"]').click(); await at(page, "nutrition/recipes/own-13");
+    await page.locator('[data-key="own-13"]').click(); await at(page, "nutrition/recipes/own-13"); await page.getByRole("heading", { name: "מרכיבים" }).waitFor(); // הכתובת מתחלפת לפני המסך
     const own = await page.locator("main").innerText(); for (const text of ["פסטה טונה ועגבניות", "ערכים משוערים", "חישוב שלנו לפי USDA SR28", "520", "זו לא תעודת כשרות", "מתכון של LiftN"]) assert.ok(own.includes(text), text);
     await press(page, "חזרה"); await at(page, "nutrition/recipes"); await page.getByText("2 מתכונים", { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.dataset.key), "own-13");
@@ -724,6 +725,18 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await nutrition(page, "nutrition/foods/15"); await page.reload(); await page.getByRole("heading", { name: /^חלב 3%/ }).waitFor(); // כניסה ישירה, לפני שהמאגר נטען
     await page.goto(`${app.url}#/nutrition/foods/999999`); await at(page, "nutrition/foods");
     await logout(page); assert.ok(!JSON.stringify(await page.evaluate(() => [localStorage, sessionStorage])).includes("חלב"));
+  });
+
+  test("תמונות מנות: קטנה ברשימה, גדולה עם כיתוב, ואייקון כשאין או כשלא נטענה (REC-11)", async () => {
+    const { page } = await signedUp(); await finish(page);
+    // רשימה ותמונה מדומות: בינתיים אין תמונות במאגר
+    await page.route("**/nutrition/pictures.js", async (route) => route.fulfill({ contentType: "text/javascript", body: (await (await route.fetch()).text()).replace(/PICTURES = \[.*?\]/s, 'PICTURES = ["own-01", "own-02"]') }));
+    await page.route("**/nutrition/pictures/*.webp", (route) => (route.request().url().includes("own-01") ? route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="#777"/></svg>' }) : route.fulfill({ contentType: "image/webp", body: "x" })));
+    await nutrition(page, "nutrition/recipes"); await page.reload(); await page.locator('[data-key="own-01"] img').waitFor();
+    await page.locator('[data-key="own-02"] svg').first().waitFor(); assert.equal(await page.locator('[data-key="own-02"] img').count(), 0); assert.equal(await page.locator('[data-key="own-03"] .thumb svg').count(), 1);
+    assert.equal(await page.locator('[data-key="own-01"] img').evaluate((x) => x.getBoundingClientRect().width), 62);
+    await page.locator('[data-key="own-01"]').click(); await page.getByText("תמונת המחשה שנוצרה ב-AI").waitFor(); assert.ok(await page.locator("figure img").evaluate((x) => x.getBoundingClientRect().width > 300)); await checkPage(page, "מתכון עם תמונה");
+    for (const id of ["own-02", "own-03"]) { await nutrition(page, `nutrition/recipes/${id}`); await page.getByRole("heading", { name: recipeOf(id).name }).waitFor(); await page.locator("main > .thumb").waitFor(); assert.equal(await page.getByText("תמונת המחשה שנוצרה ב-AI").count(), 0, id); }
   });
 
   test("תזונה ב״ללא יעדים״: הערכים סגורים, ואין יעד או קלוריות במסך (SAF-02)", async () => {

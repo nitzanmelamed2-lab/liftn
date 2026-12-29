@@ -18,8 +18,16 @@ export function near(a, b) {
   return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
 }
 
+// "עם קליפה", "עם עצמות ועור": המשקל כולל חלק שלא אוכלים. מוצג אחרי אותו מאכל בלי הפסולת
+const WASTE = /(?<![א-ת])(עם|כולל|בלי|ללא) (?:עור ו|קליפה ו|גבעול(?:ים)? ו)?(?:קליפה|עצם|עצמות|גרעין|גרעינים|גלעין|גלעינים|חרצנים|ליבה|גבעול|גבעולים|פסולת)(?![א-ת])/;
+const FRESH = /(?<![א-ת])(?:טרי|טריה|טריים|טריות)(?![א-ת])/;
+function portion(name) {
+  const found = name.match(WASTE), before = (found ? name.slice(0, found.index) : name).replace(FRESH, "");
+  return { fresh: FRESH.test(name), waste: Boolean(found) && ["עם", "כולל"].includes(found[1]), same: tokens(before).map(stem).join(" ") };
+}
+
 const LEAST = 4; // אורך המילה שממנו מחפשים גם שגיאות
-export const prepare = (foods) => foods.map((food) => ({ food, words: tokens(food.name).map((word) => ({ word, base: stem(word) })) }));
+export const prepare = (foods) => foods.map((food) => ({ food, ...portion(food.name), words: tokens(food.name).map((word) => ({ word, base: stem(word) })) }));
 
 // ציון למילה אחת. נמוך יותר מתאים יותר, ו-null: לא מתאים
 function fit(query, { word, base }, loose) {
@@ -34,15 +42,28 @@ function fit(query, { word, base }, loose) {
 
 function find(index, query, loose) {
   const found = [];
-  for (const { food, words } of index) {
+  for (const item of index) {
+    const { food, words } = item;
     let score = 0;
     for (const part of query) {
       // מילה בתחילת השם חשובה יותר: "בננה, טריה" לפני "עוגת בננות"
       score += Math.min(...words.map((word, place) => { const points = fit(part, word, loose); return points === null ? Infinity : points + Math.min(place, 9); }));
     }
-    if (score < Infinity) found.push({ food, score, words: words.length });
+    if (score < Infinity) found.push({ ...item, score, words: words.length });
   }
-  return found.sort((a, b) => a.score - b.score || a.words - b.words || a.food.name.length - b.food.name.length || a.food.name.localeCompare(b.food.name, "he")).map((x) => x.food);
+  return wasteLast(found.sort((a, b) => a.score - b.score || b.fresh - a.fresh || a.words - b.words || a.food.name.length - b.food.name.length || a.food.name.localeCompare(b.food.name, "he"))).map((x) => x.food);
+}
+
+// שאר הסדר לא משתנה: מאכל עם פסולת רק מחכה עד שאותו מאכל בלעדיה מופיע
+function wasteLast(sorted) {
+  const last = new Map(), waiting = new Map(), result = [];
+  sorted.forEach((item, i) => { if (!item.waste) last.set(item.same, i); });
+  sorted.forEach((item, i) => {
+    if (item.waste && last.get(item.same) > i) return waiting.set(item.same, [...(waiting.get(item.same) ?? []), item]);
+    result.push(item);
+    if (!item.waste && last.get(item.same) === i) result.push(...(waiting.get(item.same) ?? []));
+  });
+  return result;
 }
 
 // close: לא נמצאה התאמה מדויקת, ואלה תוצאות דומות

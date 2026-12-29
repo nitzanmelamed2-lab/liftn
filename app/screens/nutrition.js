@@ -5,6 +5,7 @@ import { backButton, backTo, facts, go, headline, me, words } from "../ui/parts.
 import { todayInIsrael } from "../workouts/log.js";
 import { loadFoods, foodOf, searchFoods } from "../nutrition/foods.js";
 import { GROUPS, KOSHER, ideas, isEmpty, labels, matching, mealAt, notKosher, ways } from "../nutrition/recipe-filter.js";
+import { pictureOf } from "../nutrition/pictures.js";
 import { recipeOf } from "../nutrition/recipes.js";
 
 const HOME = "nutrition", RECIPES = "nutrition/recipes", FOODS = "nutrition/foods", PAGE = 30;
@@ -22,8 +23,25 @@ const careful = (profile) => Boolean(profile.partial || profile.noTargets !== fa
 const top = (...content) => el("div", { class: "topbar" }, ...content, me());
 const thumb = (name, tone = 0) => el("span", { class: "thumb", "data-tone": tone % 3 }, icon(name, 30));
 const out = (href, ...content) => el("a", { href, target: "_blank", rel: "noopener" }, ...content, el("span", { class: "sr-only" }, " (נפתח בלשונית חדשה)"));
+// תמונה אם יש, ואייקון אם אין או אם היא לא נטענה
+function dishThumb(recipe, tone) {
+  const box = thumb(ICONS[recipe.meal], tone), src = pictureOf(recipe.id, "small");
+  if (src) {
+    const drawn = box.firstChild, image = el("img", { src, alt: "", width: 62, height: 62, loading: "lazy", decoding: "async" });
+    image.addEventListener("error", () => image.replaceWith(drawn));
+    drawn.replaceWith(image);
+  }
+  return box;
+}
+function dishPicture(recipe) {
+  const src = pictureOf(recipe.id);
+  if (!src) return null;
+  const figure = el("figure", { class: "stack !gap-1.5" }, el("img", { class: "block w-full aspect-[4/3] object-cover rounded-card shadow-card", src, alt: "", width: 800, height: 600 }), el("figcaption", { class: "hint" }, "תמונת המחשה שנוצרה ב-AI"));
+  figure.firstChild.addEventListener("error", () => figure.replaceWith(thumb(ICONS[recipe.meal])));
+  return figure;
+}
 const minutes = (n) => `${n} דקות`;
-const recipeRow = (recipe, i) => el("li", {}, el("a", { class: "row", href: `#/${RECIPES}/${recipe.id}`, "data-key": recipe.id }, thumb(ICONS[recipe.meal], i), words(recipe.name, `${minutes(recipe.minutes)} · ${recipe.kosher}`), go()));
+const recipeRow = (recipe, i) => el("li", {}, el("a", { class: "row", href: `#/${RECIPES}/${recipe.id}`, "data-key": recipe.id }, dishThumb(recipe, i), words(recipe.name, `${minutes(recipe.minutes)} · ${recipe.kosher}`), go()));
 
 const VALUES = [["kcal", "קלוריות", ""], ["protein", "חלבון", " ג׳"], ["carbs", "פחמימות", " ג׳"], ["fat", "שומן", " ג׳"], ["fiber", "סיבים תזונתיים", " ג׳"]];
 const valueList = (values) => el("dl", { class: "stack !gap-1.5" }, VALUES.map(([key, name, unit]) => el("div", { class: "flex justify-between gap-4" }, el("dt", {}, name), el("dd", { class: "font-strong" }, typeof values[key] === "number" ? `${values[key]}${unit}` : "אין נתון"))));
@@ -86,6 +104,7 @@ function recipePage({ profile, back }, id) {
   if (!recipe) return null;
   const adapted = recipe.source === "NHLBI" && !recipe.nutritionEstimated && recipe.translated.includes("הותאם"), warning = notKosher(recipe);
   return el("main", { class: "page with-nav" }, top(backButton("חזרה", () => back(state.from === HOME ? HOME : RECIPES, id))),
+    dishPicture(recipe) ?? thumb(ICONS[recipe.meal]),
     el("h1", { tabindex: "-1" }, recipe.name),
     el("p", { class: "hint" }, [recipe.meal, ...recipe.styles].join(" · ")),
     facts([["timer", minutes(recipe.minutes), "זמן"], ["users", recipe.servings === 1 ? "מנה אחת" : `${recipe.servings} מנות`, "כמות"], ["fork-knife", recipe.kosher, "לפי המרכיבים"]]),
