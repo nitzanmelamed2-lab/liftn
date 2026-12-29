@@ -2,7 +2,9 @@
 // Interactions API הוא הממשק ש-Google ממליצה עליו: https://ai.google.dev/gemini-api/docs/interactions
 
 const URL = "https://generativelanguage.googleapis.com/v1/interactions";
-const TIMEOUT_MS = 20_000;
+export const TIMEOUT_MS = 20_000;
+// כולל שלבי החשיבה: https://ai.google.dev/gemini-api/docs/thinking#token-limits . אורך התשובה מוגבל בהוראות.
+const MAX_OUTPUT_TOKENS = 1500;
 const BLOCKED = new Set(["safety", "recitation", "language", "prohibited_content", "spii", "blocklist", "content_blocked"]);
 
 // הטקסט של Google לא מועבר לאתר, רק קוד משלנו.
@@ -19,7 +21,8 @@ function errorCode(status, { code, message = "" } = {}) {
   return "GEMINI_FAILED";
 }
 
-export async function askGemini({ instruction, input, model, apiKey }) {
+// debug: מספרים בלבד, בלי טקסט. index.js מחזיר אותם רק לחשבונות בדיקה.
+export async function askGemini({ instruction, input, model, apiKey, timeoutMs = TIMEOUT_MS }) {
   let response;
   let body;
   try {
@@ -31,15 +34,19 @@ export async function askGemini({ instruction, input, model, apiKey }) {
         system_instruction: instruction,
         input,
         store: false,
-        generation_config: { max_output_tokens: 600 },
+        generation_config: { max_output_tokens: MAX_OUTPUT_TOKENS, thinking_level: "minimal" },
       }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     body = await response.json();
-  } catch {
-    return { ok: false, code: "GEMINI_DOWN" };
+  } catch (error) {
+    // שלוש סיבות שונות, ולכל אחת קוד משלה: עבר הזמן, אין חיבור, או דף שגיאה בלי JSON
+    if (error?.name === "TimeoutError") return { ok: false, code: "GEMINI_TIMEOUT", debug: {} };
+    if (!response) return { ok: false, code: "GEMINI_NETWORK", debug: {} };
+    return { ok: false, code: "GEMINI_DOWN", debug: { status: response.status } };
   }
-  if (!response.ok || body.error) return { ok: false, code: errorCode(response.status, body.error) };
+  const debug = { status: response.status, thoughtTokens: body.usage?.total_thought_tokens, outputTokens: body.usage?.total_output_tokens };
+  if (!response.ok || body.error) return { ok: false, code: errorCode(response.status, body.error), debug };
 
   const reply = (body.steps ?? [])
     .filter((step) => step.type === "model_output")
@@ -48,6 +55,6 @@ export async function askGemini({ instruction, input, model, apiKey }) {
     .map((part) => part.text)
     .join("")
     .trim();
-  if (!reply) return { ok: false, code: "NO_REPLY" };
-  return { ok: true, reply, cut: body.status === "incomplete" };
+  if (!reply) return { ok: false, code: "NO_REPLY", debug };
+  return { ok: true, reply, cut: body.status === "incomplete", debug };
 }

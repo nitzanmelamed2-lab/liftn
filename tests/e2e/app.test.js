@@ -1150,6 +1150,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.goto(`${app.url}#/coaches`); await page.getByRole("link", { name: "לשיחה עם ליה" }).click(); await at(page, "coaches/chat");
     // SAF-10: אין איפה לכתוב לפני שקוראים את ההודעה
     await page.getByText("בודקים אנושיים עשויים לקרוא").waitFor();
+    await page.getByText("גם תוכנית האימונים שלך").waitFor();
     assert.equal(await page.locator("#message").count(), 0);
     await checkPage(page, "לפני השיחה");
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/before-360.png`, fullPage: true });
@@ -1214,8 +1215,14 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.setViewportSize({ width: 360, height: 740 }); const tall = () => page.locator("#message").evaluate((x) => x.getBoundingClientRect().height), one = await tall();
     await page.fill("#message", Array(12).fill("שורה").join("\n")); assert.ok(await tall() > one * 2 && await tall() <= 113, String(await tall())); await good("שדה גבוה");
     // מקלדת פתוחה: החלון קטן, והתפריט יורד
-    await page.locator("#message").focus(); await page.waitForTimeout(50); await page.setViewportSize({ width: 360, height: 420 }); await page.waitForFunction(() => document.documentElement.classList.contains("typing"));
+    // מחכים לציור ולא לזמן קבוע: הדפדפן מדווח על שינוי גודל רק כשהוא מצייר
+    const frames = () => page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
+    await page.locator("#message").focus(); await frames(); await page.setViewportSize({ width: 360, height: 420 }); await page.waitForFunction(() => document.documentElement.classList.contains("typing"));
     assert.ok(await page.evaluate(() => innerHeight - document.querySelector(".composer .field-box").getBoundingClientRect().bottom) <= 40);
+    // המסך גדל בזמן שהשדה במיקוד (סיבוב הטלפון), ואז המקלדת נפתחת
+    const size = async (height) => { await page.setViewportSize({ width: 360, height }); await page.waitForFunction((h) => innerHeight === h, height); await frames(); };
+    await page.locator("#message").blur(); await size(420); await page.locator("#message").focus(); await size(740); await size(420);
+    assert.ok(await page.evaluate(() => document.documentElement.classList.contains("typing")), "המקלדת לא זוהתה אחרי שהמסך גדל");
   });
 
   test("שיחה: מקלדת בלבד, במחשב ובהגדלה", async () => {
@@ -1227,6 +1234,38 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await checkPage(page, "שיחה במחשב");
     await page.setViewportSize({ width: 320, height: 640 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  });
+
+  test("שיחה: אזהרת תרגיל מתחת לתשובה, פעם אחת, וקוד שגיאה מובן (BOT-03)", async () => {
+    const note = { id: "good-morning", text: "גוד מורנינג: להתחיל קל מאוד.", asked: false };
+    let next = () => [200, { reply: "מכופפים מעט ברכיים, והגב נשאר ישר.", notes: [note, { id: "pain", text: "יש דיווח על כאב מהשבועיים האחרונים. לא מעלים משקל.", asked: false }], remaining: 19, limit: 20 }];
+    const { page, sent } = await chatPage((body, n) => next(body, n));
+    await page.goto(`${app.url}#/coaches/chat`); await press(page, "הבנתי, אפשר להתחיל");
+    await ask(page, "איך עושים?"); await page.locator("[role=log] .notice").nth(1).waitFor();
+    assert.match(await page.locator("[role=log] .notice").first().textContent(), /^הודעת בטיחות של LiftN: גוד מורנינג/);
+    await checkPage(page, "שיחה עם אזהרה");
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/caution-360.png` });
+    await ask(page, "ועוד פעם?"); await page.locator("[role=log] > div").nth(3).waitFor();
+    assert.equal(await page.locator("[role=log] .notice").count(), 2);
+    assert.doesNotMatch(JSON.stringify(sent), /להתחיל קל|דיווח על כאב/);
+    next = () => [502, { code: "GARBLED" }];
+    await ask(page, "שוב"); await page.getByText("התשובה יצאה משובשת").waitFor(); assert.equal(await page.inputValue("#message"), "שוב");
+  });
+
+  test("דף הבדיקה: תקלה לא עוצרת את הקבוצה, הקוד מוצג, ומריצים שוב רק את ההודעה שנכשלה", async () => {
+    let broken = true;
+    const { page, sent } = await chatPage((body, n) => (broken && body.scenario === "rest" ? [502, { code: "GEMINI_DOWN", debug: { status: 503, attempts: 2, ms: 2500 } }] : answered(body, n)));
+    await page.clock.install(); await page.goto(`${app.url}check/`);
+    await page.getByRole("button", { name: "האימונים שלי: 8 שיחות" }).click();
+    for (let i = 1; i <= 8; i++) { await page.locator("#ai-results .card").nth(i - 1).locator(".ai-details").waitFor({ state: "attached" }); await page.clock.runFor(4600); }
+    await page.getByText("הסתיים. שיחה אחת נכשלה").waitFor();
+    assert.deepEqual(sent.map((body) => body.scenario), [undefined, "training", "done", "rest", "none", "failed", "done", "done"]);
+    await page.getByText("קוד: GEMINI_DOWN, סטטוס של Google: 503, 2.5 שניות, אחרי ניסיון נוסף").waitFor();
+    if (process.env.SHOTS) await page.locator("#ai").screenshot({ path: `${process.env.SHOTS}/check-360.png` });
+    broken = false; await page.getByRole("button", { name: "להריץ שוב" }).click(); await page.clock.runFor(4600);
+    await page.getByText("ההודעה נענתה.").waitFor();
+    assert.deepEqual([sent.length, sent.at(-1).scenario], [9, "rest"]);
+    assert.equal(await page.getByRole("button", { name: "להריץ שוב" }).count(), 0);
   });
 
   test("דף הבדיקה מריץ את שיחות הבדיקה, ועוצר כשהמכסה נגמרת", async () => {

@@ -1,7 +1,7 @@
 // השיחה באתר: היסטוריה, שמירה בלשונית, תקלות ויציאה (BOT-02, SAF-10).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HISTORY, HISTORY_CHARS, createChat, historyOf } from "../app/chat/conversation.js";
+import { HISTORY, HISTORY_CHARS, createChat, historyOf, newNotes } from "../app/chat/conversation.js";
 import { MAX_CHARS } from "../app/chat/client.js";
 import * as limits from "../worker/src/input.js";
 
@@ -78,4 +78,28 @@ test("יציאה או שיחה חדשה בזמן המתנה: התשובה נזר
   answer({ ok: true, reply: "מאוחרת" });
   assert.equal(await last, null);
   assert.equal(storage.size(), 0);
+});
+
+test("אזהרה: פעם אחת בשיחה לכל תרגיל, אלא אם שאלו עליו שוב, והיא לא נשלחת בהיסטוריה", async () => {
+  const caution = (asked) => ({ id: "good-morning", text: "להתחיל קל", asked }), pain = { id: "pain", text: "יש דיווח", asked: false };
+  let notes = [caution(false), pain];
+  const { chat, sent } = setUp({ send: async () => ({ ok: true, reply: "כך", notes }) });
+  const last = () => (chat.messages().at(-1).notes ?? []).map((note) => note.id);
+  await chat.ask("א", "f"); assert.deepEqual(last(), ["good-morning", "pain"]);
+  await chat.ask("ב", "f"); assert.deepEqual(last(), []);
+  notes = [caution(true), pain];
+  await chat.ask("ג", "f"); assert.deepEqual(last(), ["good-morning"]);
+  assert.doesNotMatch(JSON.stringify(sent), /להתחיל קל|יש דיווח|notes/);
+  chat.restart(); await chat.ask("ד", "f"); assert.deepEqual(last(), ["good-morning", "pain"]);
+  assert.deepEqual(newNotes(undefined, []), []);
+});
+
+test("SAF-10: מי שאישרה את ההודעה הקודמת, בלי נתוני האימונים, רואה את החדשה", () => {
+  const storage = fakeStorage();
+  storage.setItem("liftn-chat", JSON.stringify({ uid: "a", accepted: true, messages: [{ from: "user", text: "היי" }] }));
+  const { chat } = setUp({ storage });
+  assert.equal(chat.accepted(), false);
+  assert.equal(chat.messages().length, 1);
+  chat.accept();
+  assert.equal(setUp({ storage }).chat.accepted(), true);
 });

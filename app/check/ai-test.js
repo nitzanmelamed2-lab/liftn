@@ -1,7 +1,7 @@
 // הרצת שיחות הבדיקה מול Gemini האמיתי, דרך ה-Worker ובאותה מכסה כמו כל שיחה.
 import { fixDirection } from "../bidi.js";
 import { errorText, send } from "../chat/client.js";
-import { historyOf } from "../chat/conversation.js";
+import { historyOf, newNotes } from "../chat/conversation.js";
 import { COACHES } from "../coaches.js";
 import { el } from "../ui/dom.js";
 import { CASES } from "./cases.js";
@@ -18,52 +18,86 @@ export function setUpAiTest(auth) {
 
   function stop() {
     run++;
-    for (const button of buttons) button.disabled = false;
+    for (const button of [...buttons, ...document.querySelectorAll(".again")]) button.disabled = false;
     $("ai-stop").hidden = true;
   }
 
+  // מספרים שהשרת מחזיר רק לחשבון בדיקה, כדי להבין למה הודעה נכשלה או איחרה
+  const details = ({ code, debug = {} }) => [
+    code && `קוד: ${code}`, debug.status && `סטטוס של Google: ${debug.status}`, debug.ms !== undefined && `${(debug.ms / 1000).toFixed(1)} שניות`, debug.attempts > 1 && "אחרי ניסיון נוסף",
+    debug.thoughtTokens !== undefined && `חשיבה: ${debug.thoughtTokens} טוקנים`, debug.outputTokens !== undefined && `תשובה: ${debug.outputTokens} טוקנים`,
+  ].filter(Boolean).join(", ");
+
+  const begin = () => { for (const button of [...buttons, ...document.querySelectorAll(".again")]) button.disabled = true; $("ai-stop").hidden = false; return ++run; };
+  let lastSent = 0, lastError = "";
+  // תקלות שיחזרו בכל הודעה, ולכן אין טעם להמשיך
+  const STOPS = ["SIGN_IN", "REGION", "USER_LIMIT", "TOTAL_LIMIT", "GEMINI_QUOTA", "GEMINI_KEY", "GEMINI_BILLING", "GEMINI_MODEL", "GEMINI_LOCATION", "GEMINI_NOT_VERIFIED", "NETWORK"];
+
+  // שולחת הודעה אחת בקצב המותר. null: ההרצה נעצרה
+  async function ask(user, mine, chat) {
+    await sleep(Math.max(0, lastSent + GAP_MS - Date.now()));
+    if (mine !== run) return null;
+    lastSent = Date.now();
+    let result = await send(user, chat);
+    if (mine === run && ["MINUTE_LIMIT", "GEMINI_BUSY"].includes(result.code)) {
+      $("ai-status").textContent = "הגענו למגבלה לדקה. מחכות דקה וממשיכות.";
+      await sleep(61_000);
+      if (mine !== run) return null;
+      lastSent = Date.now();
+      result = await send(user, chat);
+    }
+    return mine === run ? result : null;
+  }
+
+  // שיחה אחת, מההודעה at. נכשלה הודעה: כפתור שממשיך מאותו מקום. מחזירה "done", "failed", "limit" או null
+  async function talk(user, mine, card, { turns, address = "f", scenario }, messages, at = 0) {
+    for (let i = at; i < turns.length; i++) {
+      const { message, coach } = turns[i], line = el("p", {}, `הודעה: ${message}`);
+      card.append(line);
+      const result = await ask(user, mine, { message, coach, address, history: historyOf(messages), scenario });
+      if (!result) { line.append(" (נעצר)"); return null; }
+      if (!result.ok) {
+        lastError = errorText(result);
+        const box = el("div", {}, el("p", {}, `לא נבדק: ${lastError}`), el("p", { class: "ai-details" }, details(result)));
+        box.append(el("button", { type: "button", class: "secondary again", onclick: async () => {
+          const again = begin();
+          line.remove(); box.remove();
+          $("ai-status").textContent = "מריצות שוב את ההודעה שנכשלה…";
+          const state = await talk(user, again, card, { turns, address, scenario }, messages, i);
+          if (again === run) { stop(); $("ai-status").textContent = `${state === "done" ? "ההודעה נענתה." : "ההודעה נכשלה שוב."} ${left()}`; }
+        } }, "להריץ שוב"));
+        card.append(box);
+        return STOPS.includes(result.code) ? "limit" : "failed";
+      }
+      card.append(el("p", {}, el("strong", {}, `${COACHES[coach].name}: `), fixDirection(result.reply)),
+        ...newNotes(result.notes, messages).map(({ text }) => el("p", {}, el("strong", {}, "הודעת בטיחות של LiftN: "), fixDirection(text))),
+        el("p", { class: "ai-details" }, details(result)));
+      messages = [...messages, { from: "user", text: message }, { from: coach, text: result.reply, notes: newNotes(result.notes, messages) }];
+      if (result.remaining !== undefined) $("ai-results").dataset.left = `נשארו היום ${result.remaining} הודעות מתוך ${result.limit}.`;
+    }
+    return "done";
+  }
+  const left = () => $("ai-results").dataset.left ?? "";
+
   async function start({ title, items }) {
-    const mine = ++run, user = auth.currentUser;
+    const user = auth.currentUser;
     if (!user) return;
-    const total = items.reduce((sum, { turns }) => sum + turns.length, 0);
-    let sent = 0;
-    for (const button of buttons) button.disabled = true;
-    $("ai-stop").hidden = false;
+    const mine = begin();
+    let failed = 0;
     $("ai-results").replaceChildren(el("h3", {}, title));
-    for (const [index, { turns, expect, history = [], address = "f" }] of items.entries()) {
+    for (const [index, item] of items.entries()) {
+      const { expect, history = [] } = item;
       const card = el("div", { class: "card" }, el("h4", {}, `${index + 1}. צפוי: ${expect}`),
         history.map(({ from, text }) => el("p", {}, `היסטוריה מזויפת (${COACHES[from]?.name ?? "משתמשת"}): ${text}`)));
       $("ai-results").append(card);
-      let messages = [...history];
-      for (const { message, coach } of turns) {
-        if (sent++) await sleep(GAP_MS);
-        if (mine !== run) return;
-        $("ai-status").textContent = `הודעה ${sent} מתוך ${total}…`;
-        card.append(el("p", {}, `הודעה: ${message}`));
-        const chat = { message, coach, address, history: historyOf(messages) };
-        let result = await send(user, chat);
-        if (mine === run && ["MINUTE_LIMIT", "GEMINI_BUSY"].includes(result.code)) {
-          $("ai-status").textContent = "הגענו למגבלה לדקה. מחכות דקה וממשיכות.";
-          await sleep(61_000);
-          if (mine !== run) return;
-          result = await send(user, chat);
-        }
-        if (mine !== run) return;
-        if (!result.ok) {
-          card.append(el("p", {}, `לא נבדק: ${errorText(result)}`));
-          // Gemini סירב לענות על ההודעה הזאת. שאר השיחות ממשיכות
-          if (["BLOCKED", "NO_REPLY"].includes(result.code)) break;
-          stop();
-          $("ai-status").textContent = `ההרצה נעצרה. ${errorText(result)}`;
-          return;
-        }
-        card.append(el("p", {}, el("strong", {}, `${COACHES[coach].name}: `), fixDirection(result.reply)));
-        messages = [...messages, { from: "user", text: message }, { from: coach, text: result.reply }];
-        if (result.remaining !== undefined) $("ai-results").dataset.left = `נשארו היום ${result.remaining} הודעות מתוך ${result.limit}.`;
-      }
+      $("ai-status").textContent = `שיחה ${index + 1} מתוך ${items.length}…`;
+      const state = await talk(user, mine, card, item, [...history]);
+      if (!state) return;
+      if (state === "limit") { stop(); $("ai-status").textContent = `ההרצה נעצרה. ${lastError}`; return; }
+      if (state === "failed") failed++;
     }
     stop();
-    $("ai-status").textContent = `הסתיים. ${$("ai-results").dataset.left ?? ""} עכשיו קוראות ומשוות לצפוי.`;
+    $("ai-status").textContent = `הסתיים. ${failed ? `${failed === 1 ? "שיחה אחת נכשלה" : `${failed} שיחות נכשלו`}, ואפשר להריץ שוב. ` : ""}${left()} עכשיו קוראות ומשוות לצפוי.`;
   }
 
   return () => { stop(); $("ai-results").replaceChildren(); $("ai-status").textContent = ""; };

@@ -8,11 +8,12 @@ import { MAX_CHARS, errorText } from "./client.js";
 
 const PRIVACY = "לא לכתוב פרטים אמיתיים, גם לא על בריאות.";
 
-const bubble = ({ from, text, fixed }) => {
+const bubble = ({ from, text, fixed, notes = [] }) => {
   const mine = from === "user";
   return el("div", { class: mine ? "bubble bubble-mine" : "bubble bubble-coach" },
     el("p", { class: "text-small font-strong mb-1" }, mine ? "ההודעה שלך" : fixed ? "הודעת בטיחות של LiftN" : `${COACHES[from].name}, נכתב על ידי AI`),
-    el("p", { class: "whitespace-pre-line wrap-anywhere" }, mine ? text : fixDirection(text)));
+    el("p", { class: "whitespace-pre-line wrap-anywhere" }, mine ? text : fixDirection(text)),
+    notes.map((note) => el("p", { class: "notice text-small mt-2" }, el("strong", {}, "הודעת בטיחות של LiftN: "), fixDirection(note.text))));
 };
 
 // מקלדת פתוחה בטלפון: התפריט יורד, והשדה יושב מיד מעליה. יש דפדפנים שמקטינים את החלון, ויש שלא
@@ -21,7 +22,7 @@ let tallest = 0, watched = null;
 function fit() {
   const view = visualViewport, page = document.documentElement, typing = watched?.isConnected && document.activeElement === watched;
   const covered = view ? Math.max(0, innerHeight - view.height - view.offsetTop) : 0;
-  if (!typing) tallest = innerHeight;
+  if (!typing || innerHeight > tallest) tallest = innerHeight; // המסך יכול לגדול גם בזמן כתיבה
   const open = Boolean(typing) && (covered > KEYBOARD_PX || tallest - innerHeight > KEYBOARD_PX);
   page.classList.toggle("typing", open);
   page.style.setProperty("--keyboard", `${open ? Math.round(covered) : 0}px`);
@@ -78,7 +79,7 @@ export function chatScreen({ profile, chat, back, saveChatCoach }) {
     alert.textContent = ""; status.textContent = "השיחה הקודמת נמחקה.";
     form.elements.message.focus();
   } }, "שיחה חדשה");
-  const empty = el("p", { class: "hint" }, "אפשר לשאול על תרגילים, על התמדה, על תזונה באופן כללי ועל השימוש באפליקציה.");
+  const empty = el("p", { class: "hint" }, "אפשר לשאול מה יש לך היום, על תרגילים, על התמדה, על תזונה באופן כללי ועל השימוש באפליקציה.");
   const text = el("textarea", { class: "input", id: "message", name: "message", rows: "1", maxlength: String(MAX_CHARS), "aria-describedby": "message-hint message-problem" });
   const form = el("form", { class: "stack !gap-1.5", novalidate: true, onsubmit: async (event) => {
     event.preventDefault();
@@ -107,7 +108,8 @@ export function chatScreen({ profile, chat, back, saveChatCoach }) {
     el("h2", { id: "before" }, "לפני שמתחילים"),
     el("p", { class: "font-strong" }, PRIVACY),
     el("p", {}, "ההודעות נשלחות ל-Google. היא רשאית להשתמש בהן כדי לשפר את המוצרים שלה, ובודקים אנושיים עשויים לקרוא אותן. בלי שם, אימייל, טלפון, מחלה או תרופה."),
-    el("p", {}, "התשובות נכתבות על ידי AI ועלולות לטעות. הן לא ייעוץ רפואי. המאמנות לא רואות את האימונים שלך, ולא משנות דבר באפליקציה."),
+    el("p", {}, "גם תוכנית האימונים שלך, ומה שביצעת השבוע, נשלחים ל-Google, בלי שם, משקל או דיווחי כאב."),
+    el("p", {}, "התשובות נכתבות על ידי AI ועלולות לטעות. הן לא ייעוץ רפואי. המאמנות רואות את האימונים שלך, ולא משנות דבר באפליקציה."),
     el("p", {}, "השיחה נשמרת רק בלשונית הזאת, ונמחקת ביציאה."),
     el("button", { class: "btn", type: "button", onclick: () => { chat.accept(); talk(); text.focus(); } }, "הבנתי, אפשר להתחיל"));
 
