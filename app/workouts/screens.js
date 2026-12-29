@@ -1,13 +1,13 @@
 // מסכי האימונים: התוכנית, אימון, רישום, החלפה ודיווח כאב (WRK-01 עד WRK-05, WRK-08, WRK-09).
 import { el, icon } from "../ui/dom.js";
 import { busy, choices, readNumber, selectField, showProblems } from "../ui/form.js";
-import { backTo, coachOf, facts, go as goIcon, headline, hero, minutesRing, screen as heroScreen, splitName, words } from "../ui/parts.js";
+import { backTo, coachOf, facts, go as goIcon, headline, hero, me, minutesRing, screen as heroScreen, splitName, words } from "../ui/parts.js";
 import { pop } from "../ui/motion.js";
 import { thumb } from "../ui/thumbs.js";
 import { speak } from "../onboarding/flow.js";
 import { EXERCISES, GROUPS } from "./exercises.js";
 import { equipment, focusOf } from "./facts.js";
-import { ACTIVITY_NAMES, DAYS, answersChanged, buildPlan, canStepUp, exerciseMinutes, missingAnswers, needsExperience, rebuildPlan } from "./plan.js";
+import { answersChanged, buildPlan, canStepUp, exerciseMinutes, missingAnswers, needsExperience, rebuildPlan } from "./plan.js";
 import {
   LIMITS, MIN_OPTIONS, PAIN_AREAS, PAIN_DAYS, alternatives, finishWorkout, hasContent, hurts, isIncrease, painNow, previousSet, previousSets,
   setCount, startWorkout, swapIn, todayInIsrael, weightChanges,
@@ -15,8 +15,8 @@ import {
 import { needsRest } from "./rest.js";
 import { restBox } from "./rest-box.js";
 
-export { DAYS };
-export const ACTIVITIES = { yoga: [ACTIVITY_NAMES.yoga, "flower-lotus"], "home-pilates": [ACTIVITY_NAMES["home-pilates"], "house-line"], machines: [ACTIVITY_NAMES.machines, "person-simple-tai-chi"] };
+export const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+export const ACTIVITIES = { yoga: ["יוגה", "flower-lotus"], "home-pilates": ["פילאטיס בבית", "house-line"], machines: ["פילאטיס מכשירים", "person-simple-tai-chi"] };
 const TODAY = () => todayInIsrael();
 const showDate = (date) => new Date(date).toLocaleDateString("he-IL", { timeZone: "UTC", weekday: "long", day: "numeric", month: "numeric" });
 
@@ -48,7 +48,7 @@ const restText = (e) => `מנוחה ${e.restSec} שניות`;
 const areaNames = (areas) => areas.map((area) => PAIN_AREAS[area]?.[0] ?? "אזור אחר").join(", ");
 export const painText = (areas, say) => `דיווחת על כאב (${areaNames(areas)}). ${say("כדאי לעצור ולא לאמץ את האזור, ולפנות לאיש או אשת מקצוע לפני שאת ממשיכה.", "כדאי לעצור ולא לאמץ את האזור, ולפנות לאיש או אשת מקצוע לפני שאתה ממשיך.", "כדאי לעצור ולא לאמץ את האזור, ולפנות לאיש או אשת מקצוע לפני שממשיכים.")}`;
 
-const page = (title, back, ...content) => el("main", { class: "page with-nav" }, el("div", { class: "topbar" }, back), el("h1", { tabindex: "-1" }, title), ...content);
+const page = (title, back, ...content) => el("main", { class: "page with-nav" }, el("div", { class: "topbar" }, back, me()), el("h1", { tabindex: "-1" }, title), ...content);
 
 const STATUS = {
   saved: ["cloud-check", "נשמר"], waiting: ["cloud-slash", "נשמר בטלפון, מחכה לחיבור"],
@@ -181,7 +181,7 @@ export function session({ profile, store, go }, sessionId) {
     el("div", { class: "inside" }, guidance(e.exerciseId))),
     e.weightKg > 0 && el("p", { class: "hint px-4 pb-3" }, `בפעם הקודמת: עד ${e.weightKg} ק״ג`),
     hurts(e, pain) && el("p", { class: "notice mx-2 mb-2" }, `דווח כאב באזור הזה (${areaNames(pain.areas)}). לא מעלים בו עומס.`));
-  return heroScreen({ head: hero("details", coachOf(profile), backTo("#/workouts", "לתוכנית")) },
+  return heroScreen({ head: hero("details", coachOf(profile), backTo("#/workouts", "לתוכנית"), me()) },
     intro(item.name, `יום ${DAYS[item.weekday]}${item.start ? `, ${item.start}` : ""}.`, "מתחילים ב-5 דקות חימום."),
     facts([["clock", `${item.minutes} דקות`, "משך משוער"], ["stack", count(item.exercises.reduce((sum, e) => sum + e.sets, 0), "סט אחד", "סטים"), "סך הכול"], tools && ["barbell", tools, "ציוד"], focus && ["target", focus, "מיקוד"]]),
     warmUp(item.exercises[0]),
@@ -203,8 +203,9 @@ function editor({ store, id, today, redraw }) {
     current,
     change(next, text, focus, undone) {
       const before = current();
-      save(next); redraw(focus);
+      save(next);
       offerUndo(text, () => { undone?.(); save(before); redraw(focus); });
+      redraw(focus); // אחרי ההודעה, כדי שהגלילה תתחשב במקום שלה
     },
   };
 }
@@ -233,7 +234,7 @@ export function logging({ profile, store, go, draw }, id) {
       words(nameOf(e), detail, !active && e.sets.map((set) => setText(e.exerciseId, set))),
       el("span", { class: "count" }, target ? `${sets} מתוך ${target}` : String(sets), el("span", {}, sets === 1 && !target ? "סט" : "סטים"))));
   };
-  return heroScreen({ head: hero("details", coachOf(profile), backTo("#/workouts", "לתוכנית")) },
+  return heroScreen({ head: hero("details", coachOf(profile), backTo("#/workouts", "לתוכנית"), me()) },
     intro(workout.name, `${showDate(workout.date)}.`, active ? "האימון פתוח." : workout.status === "missed" ? "לא נרשמו סטים." : `בוצע. ${count(setCount(workout), "נרשם סט אחד", "סטים נרשמו")}.`),
     syncStatus(store), painNotice(workout, say), rest && rest.root,
     active && workout.exercises[0] && warmUp(workout.exercises[0]),
@@ -243,6 +244,9 @@ export function logging({ profile, store, go, draw }, id) {
 }
 
 const STEP_KG = 2.5;
+// מה שהוקלד ועוד לא נשמר, כדי שיציאה לפרופיל או לתרגיל אחר לא תמחק אותו. בזיכרון בלבד
+const typed = new Map();
+export const forgetTyped = () => typed.clear();
 export function exercise({ profile, store, draw }, id, exerciseId) {
   if (!store.workout(id)?.exercises.some((e) => e.exerciseId === exerciseId)) return null;
   const today = TODAY(), rest = restBox(id), body = el("div", { class: "stack" }), foot = el("div", { class: "dock" });
@@ -252,6 +256,9 @@ export function exercise({ profile, store, draw }, id, exerciseId) {
   const { current, change } = editor({ store, id, today, redraw });
   const withSets = (sets) => { const workout = current(); return { ...workout, exercises: workout.exercises.map((e) => (e.exerciseId === exerciseId ? { ...e, sets } : e)) }; };
 
+  const typedKey = (at) => `${id}/${exerciseId}/${at}`;
+  const keepTyped = (form, at) => { if (editing === null) typed.set(typedKey(at), [weightName, repsName].map((name) => form.elements[name]?.value)); };
+
   function submit(event, e, at, previous) {
     event.preventDefault();
     const form = event.target, old = editing !== null, weightKg = load ? readNumber(form, weightName) ?? 0 : 0, reps = readNumber(form, repsName), problems = {};
@@ -260,6 +267,7 @@ export function exercise({ profile, store, draw }, id, exerciseId) {
     if (!showProblems(form, problems)) return;
     const set = { reps, weightKg: Math.round(weightKg * 100) / 100 }, fromField = document.activeElement?.tagName === "INPUT";
     const next = withSets(old ? e.sets.map((s, i) => (i === at ? set : s)) : [...e.sets, set]);
+    if (!old) typed.delete(typedKey(at));
     editing = null; extra = false;
     const risky = hurts(e, painNow(store.workouts(), today)) && isIncrease(set, previous);
     // נשארו סטים: המיקוד נשאר ברישום. הסתיימו: עובר לכפתור שלמטה
@@ -268,6 +276,7 @@ export function exercise({ profile, store, draw }, id, exerciseId) {
     if (old) return;
     pop(body.querySelector(`[data-key="${exerciseId}-edit-${at}"] .tick`));
     if (needsRest(current(), exerciseId)) rest.start({ exerciseId, set: at, sec: e.target.restSec }); else rest.stop();
+    showNow(); // הטיימר שהופיע הזיז את השורה
   }
   function remove(e, at) {
     editing = null;
@@ -283,6 +292,7 @@ export function exercise({ profile, store, draw }, id, exerciseId) {
     const press = (by) => {
       const now = input.valueAsNumber || 0;
       input.value = Math.round(Math.min(LIMITS.weightKg[1], Math.max(0, now + by)) * 100) / 100 || "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
       heard.textContent = input.value ? `${input.value} ק״ג` : "בלי משקל";
     };
     const button = (name, by, text) => el("button", { class: "btn-square", type: "button", "aria-label": text, "data-key": `${exerciseId}-${name}`, onclick: () => press(by) }, icon(name, 24));
@@ -294,13 +304,14 @@ export function exercise({ profile, store, draw }, id, exerciseId) {
 
   function setsForm(e, active, previous) {
     const at = editing ?? e.sets.length, old = e.sets[editing], wanted = e.target?.sets ?? Infinity, goal = e.target && amount(exerciseId, e.target.reps);
+    const kept = old ? undefined : typed.get(typedKey(at));
     const writing = old || (active && (e.sets.length < wanted || extra)), lastId = `${exerciseId}-last`;
     const no = (i) => el("span", { class: "no" }, el("span", { class: "sr-only" }, "סט "), String(i + 1));
     const done = (set, i) => el("li", {}, el("button", { class: "set set-done", type: "button", "data-key": `${exerciseId}-edit-${i}`, onclick: () => { editing = i; redraw(load ? weightName : repsName); } },
       no(i), el("span", { class: "what" }, setText(exerciseId, set)), el("span", { class: "sr-only" }, " בוצע. תיקון"), el("span", { class: "tick" }, icon("check", 26))));
     const now = () => {
       const input = el("input", { class: "input", type: "number", inputmode: "numeric", step: "any", autocomplete: "off", id: repsName, name: repsName, "aria-describedby": `${lastId} ${goal ? `${repsName}-goal ` : ""}${repsName}-problem`, "data-key": repsName });
-      input.value = old?.reps ?? "";
+      input.value = old?.reps ?? kept?.[1] ?? "";
       return el("li", {}, el("div", { class: "set set-now" }, no(at),
         el("div", { class: "field-box" }, input), el("span", { class: "what" }, el("label", { for: repsName }, label), goal && el("span", { class: "goal", id: `${repsName}-goal` }, `היעד: ${goal}`)),
         el("button", { class: "btn", type: "submit", "data-key": saveName }, old ? "שמירת התיקון" : ["שמירה", el("span", { class: "sr-only" }, ` של סט ${at + 1}`)])),
@@ -311,11 +322,14 @@ export function exercise({ profile, store, draw }, id, exerciseId) {
     const rows = e.sets.map((set, i) => (i === editing ? now() : done(set, i)));
     if (writing && !old) rows.push(now());
     if (active && e.target) for (let i = rows.length; i < wanted; i++) rows.push(el("li", { class: "set set-next" }, no(i), el("span", { class: "what" }, `היעד: ${goal}`)));
-    return el("form", { class: "stack !gap-3", novalidate: true, onsubmit: (event) => submit(event, e, at, previous) },
-      writing && load && weightBox(old ? old.weightKg || undefined : e.sets.at(-1)?.weightKg || undefined, lastId),
+    return el("form", { class: "stack !gap-3", novalidate: true, oninput: (event) => keepTyped(event.currentTarget, at), onsubmit: (event) => submit(event, e, at, previous) },
+      writing && load && weightBox(old ? old.weightKg || undefined : kept?.[0] ?? (e.sets.at(-1)?.weightKg || undefined), lastId),
       rows.length > 0 && el("ol", { class: "sets" }, rows),
       active && !writing && el("button", { class: "btn-text self-start", type: "button", "data-key": `${exerciseId}-extra`, onclick: () => { extra = true; redraw(load ? weightName : repsName); } }, icon("plus", 22), "עוד סט"));
   }
+
+  // ההודעה עם "ביטול" יושבת למטה. השורה שרושמים בה נשארת מעליה
+  const showNow = () => body.querySelector(".set-now, .sets > :last-child")?.scrollIntoView({ block: "nearest" });
 
   function redraw(focus) {
     if (!body.isConnected && focus) return draw(); // "ביטול" אחרי שעברו למסך אחר
@@ -334,8 +348,9 @@ export function exercise({ profile, store, draw }, id, exerciseId) {
       e.replacedBy && el("p", { class: "notice" }, `הוחלף ב${EXERCISES[e.replacedBy]?.name ?? "תרגיל אחר"}. הסטים שנרשמו נשמרו.`),
       sore && active && el("p", { class: "notice" }, `דווח כאב באזור הזה (${areaNames(pain.areas)}). לא מעלים בו עומס, ואפשר לדלג על התרגיל.`),
       above && el("p", { class: "alert" }, "נרשם יותר מהפעם הקודמת, באזור שדווח בו כאב. הרישום נשמר. עדיף להוריד עומס, ולפנות לאיש או אשת מקצוע."),
-      setsForm(e, active, previous),
-      workout.status === "in_progress" && rest.root, syncStatus(store),
+      // מעל הרישום, כדי שהכפתור שלמטה לא יסתיר אותו (WRK-12)
+      workout.status === "in_progress" && rest.root,
+      setsForm(e, active, previous), syncStatus(store),
       more(`${exerciseId}-guide`, "איך עושים את התרגיל", guidance(exerciseId)),
       active && EXERCISES[exerciseId] && el("a", { class: "btn btn-outline", href: `#/workouts/log/${id}/swap/${exerciseId}`, "data-key": `${exerciseId}-swap` }, icon("swap", 22), "החלפת התרגיל"),
       recentEnough(workout, today) && painLink(id)].filter(Boolean));
@@ -343,10 +358,11 @@ export function exercise({ profile, store, draw }, id, exerciseId) {
     const to = (x) => `#/workouts/log/${id}/exercise/${x.exerciseId}`, before = list[place - 1], after = list[place + 1];
     foot.replaceChildren(...[before && el("a", { class: "btn-square", href: to(before), "aria-label": `לתרגיל הקודם: ${nameOf(before)}` }, icon("arrow-right", 24)),
       el("a", { class: "btn", "data-key": "onward", href: after ? to(after) : `#/workouts/log/${id}` }, after ? "לתרגיל הבא" : "לסקירת האימון")].filter(Boolean));
+    if (focus) showNow();
     if (focus) (document.querySelector(`[data-key="${focus}"]`) ?? document.querySelector("h1"))?.focus({ preventScroll: focus !== "title" && focus !== weightName && focus !== repsName });
   }
   redraw();
-  return heroScreen({ head: hero("exercise", coachOf(profile), backTo(`#/workouts/log/${id}`, "חזרה לסקירת האימון")) }, body, foot);
+  return heroScreen({ head: hero("exercise", coachOf(profile), backTo(`#/workouts/log/${id}`, "חזרה לסקירת האימון"), me()) }, body, foot);
 }
 
 // ---- החלפה (WRK-05) ----

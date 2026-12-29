@@ -379,7 +379,7 @@ export function step({ name, draft, editing, update, go, back, finish, show, lea
 
   return el("main", { class: "page" },
     el("div", { class: "topbar min-h-12" },
-      at > 0 || editing ? el("button", { class: "btn-square", type: "button", "aria-label": at > 0 ? "חזרה לשאלה הקודמת" : "חזרה להגדרות", onclick: () => (at > 0 ? back(steps[at - 1]) : leave()) }, icon("arrow-right", 24)) : el("span", { class: "size-12" }),
+      at > 0 || editing ? el("button", { class: "btn-square", type: "button", "aria-label": at > 0 ? "חזרה לשאלה הקודמת" : "חזרה לפרופיל", onclick: () => (at > 0 ? back(steps[at - 1]) : leave()) }, icon("arrow-right", 24)) : el("span", { class: "size-12" }),
       el("p", { class: "hint", id: "step-count" }, `שלב ${at + 1} מתוך ${steps.length}`)),
     el("div", { class: "steps", role: "progressbar", "aria-label": "התקדמות בשאלון", "aria-valuemin": "0", "aria-valuemax": steps.length, "aria-valuenow": at + 1, "aria-valuetext": `שלב ${at + 1} מתוך ${steps.length}` },
       el("span", { style: `width: ${((at + 1) / steps.length) * 100}%` })),

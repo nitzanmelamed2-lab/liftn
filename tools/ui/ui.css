@@ -52,7 +52,7 @@
 
 @layer base {
   /* כפתור קבוע או תפריט לא מסתירים שדה פעיל */
-  html { scroll-padding-bottom: 8rem; -webkit-text-size-adjust: 100%; }
+  html { scroll-padding-bottom: calc(8rem + var(--toast, 0rem)); -webkit-text-size-adjust: 100%; }
   body { @apply bg-bg text-text font-sans text-body font-body min-h-dvh; line-height: 1.45; }
   h1 { @apply text-title font-title wrap-anywhere; line-height: 1.1; }
   h2 { @apply text-heading font-strong leading-snug; }
@@ -70,13 +70,14 @@
   .screen { @apply mx-auto w-full max-w-[34rem] min-h-dvh flex flex-col; }
   .sheet { @apply relative z-1 grow bg-bg px-[18px] pt-4 pb-8 flex flex-col gap-3.5; margin-top: -30px; border-radius: var(--round-sheet) var(--round-sheet) 0 0; }
   .sheet > h2:not(:first-child), .page > h2, .part > h2 { @apply mt-1; }
-  .with-nav, .with-nav > .sheet { padding-bottom: calc(7.25rem + env(safe-area-inset-bottom)); }
+  .with-nav, .with-nav > .sheet { padding-bottom: calc(7.25rem + var(--toast, 0rem) + env(safe-area-inset-bottom)); }
   .screen.with-nav { padding-bottom: 0; }
   .part { @apply flex flex-col gap-3; }
   .topbar { @apply flex items-center justify-between gap-4; }
-  .headline { @apply flex flex-wrap items-center gap-x-3 gap-y-1; }
+  .headline { @apply relative flex flex-wrap items-center gap-x-3 gap-y-1; }
+  .headline:has(> .me) { @apply min-h-11.5; padding-inline-end: 58px; }
+  .headline > .me { @apply absolute top-0 end-0; }
   .headline > h1 { @apply grow; }
-  .headline > .gear { @apply -ms-1 -me-2; }
   .headline > h1.long { font-size: 1.6875rem; }
   .card { @apply box p-4.5; }
   .card.lilac { background: linear-gradient(100deg, var(--lilac-from), var(--lilac-to)); }
@@ -110,8 +111,7 @@
   .hero-today .words > p { @apply font-medium; max-width: 44cqi; }
   .hero-today h1 + p { @apply mt-1.5; }
   .hero-today .words > .btn { @apply mt-3.5 min-h-12.5; }
-  .hero-today .gear { @apply text-on-dark; }
-  .hero .gear { @apply absolute z-1; left: 14px; top: calc(14px + env(safe-area-inset-top)); }
+  .hero .me { @apply absolute z-1; left: 18px; top: calc(18px + env(safe-area-inset-top)); }
   /* טקסט מוגדל: המאמנת למעלה והטקסט מתחתיה, ולא עליה */
   @container (max-width: 17rem) {
     .hero-today > .in { @apply gap-3; }
@@ -190,15 +190,27 @@
   .btn-text:hover, .btn:hover { @apply underline underline-offset-4; }
   .btn-round, .btn-square { @apply inline-flex items-center justify-center size-11.5 shrink-0 text-text cursor-pointer no-underline; border-radius: 15px; }
   .btn-square { background: var(--surface); }
+  /* הכניסה לפרופיל. עיגול, כדי שלא ייראה כמו כפתור החזרה */
+  .me { @apply inline-flex items-center justify-center size-11.5 shrink-0 rounded-full bg-surface text-action shadow-card cursor-pointer no-underline; }
+  .me:hover { outline: 2px solid currentColor; outline-offset: -2px; }
   .btn-round:hover, .btn-square:hover { outline: 2px solid currentColor; outline-offset: -2px; }
   @media (prefers-reduced-motion: no-preference) {
     .btn, .btn-round, .btn-square, .btn-text, a.row { transition: transform 0.15s; }
     .btn:active, .btn-round:active, .btn-square:active, .btn-text:active, a.row:active { transform: scale(0.96); }
   }
   /* הכפתור שנשאר למטה, מעל התוכן */
-  .dock { @apply sticky z-2 mt-auto flex gap-2.5; bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .dock { @apply sticky z-2 mt-auto flex gap-2.5; padding-top: var(--toast, 0rem); bottom: calc(20px + env(safe-area-inset-bottom)); }
+  /* רקע אטום, כדי שלא יראו טקסט חתוך סביב הכפתור ומתחתיו */
+  .dock::before { content: ""; @apply absolute -z-1 -inset-x-[18px] pointer-events-none; top: -8px; bottom: calc(-32px - env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) calc(100% - 8px), transparent); }
+  .with-nav::after { content: ""; @apply fixed z-9 inset-x-0 bottom-0 bg-bg pointer-events-none; height: calc(20px + 2rem + env(safe-area-inset-bottom)); }
   .dock > .btn { @apply grow; }
   .dock > .btn-square { @apply size-14.5 shadow-button; }
+
+  /* מקלדת פתוחה או חלון נמוך: הכפתור חוזר למקומו בסוף הדף, ולא מכסה את השדות */
+  @media (max-height: 30rem) {
+    .dock { position: relative; bottom: auto; }
+    :root:has(.dock) .toast { bottom: 0.75rem; }
+  }
 
   /* טפסים */
   .field { @apply flex flex-col gap-1.5; }
@@ -295,15 +307,17 @@
   .set-next { @apply text-muted; border: 1.5px dashed var(--outline); }
 
   /* טיימר המנוחה */
-  .rest { @apply burgundy flex flex-wrap items-center gap-2.5 px-3.5 py-3; border-radius: 22px; scroll-margin-bottom: 7rem; }
+  .rest { @apply burgundy flex flex-wrap items-center gap-2.5 px-3.5 py-3; border-radius: 22px; }
   .rest .dial { @apply bg-transparent; width: 3.5rem; height: 3.5rem; font-variant-numeric: tabular-nums; }
   .rest .dial .track { stroke: var(--ring-dark-track); }
   .rest .dial .arc { stroke: var(--ring-dark); }
   .rest > .words { @apply grow basis-[3.25rem] min-w-0 leading-snug; }
   .rest button { @apply min-h-11 px-2 font-strong text-small cursor-pointer; border-radius: 12px; background: var(--fill-soft); }
 
-  /* "ביטול" ל-6 שניות. למעלה, כדי לא להסתיר את השדות ואת כפתור השמירה */
-  .toast { @apply fixed inset-x-3 z-20 min-h-14 mx-auto max-w-[32rem] flex items-center gap-3 rounded-button shadow-nav bg-surface text-text font-medium ps-5 pe-2 py-1; top: calc(0.75rem + env(safe-area-inset-top)); }
+  /* "ביטול" ל-6 שניות. למטה, מעל הכפתור הקבוע או התפריט. כל עוד היא מוצגת, --toast מפנה לה מקום */
+  :root:has(.toast:not(:empty)) { --toast: 4.75rem; }
+  .toast { @apply fixed inset-x-[18px] z-20 min-h-14 mx-auto max-w-[32rem] flex items-center gap-3 rounded-button shadow-nav bg-surface text-text font-medium ps-5 pe-2 py-1; bottom: calc(20px + env(safe-area-inset-bottom)); }
+  :root:has(.nav, .dock) .toast { bottom: calc(20px + 4.75rem + env(safe-area-inset-bottom)); }
   .toast:empty { display: none; }
 
   .credits dt { @apply font-strong mt-4; }
@@ -317,6 +331,7 @@
   .figures { @apply rounded-card shadow-card bg-surface overflow-hidden; }
   .figures > .names { @apply grid grid-cols-2 text-center py-2; }
   .stage { @apply relative h-[42dvh] min-h-64 max-h-[30rem]; background: var(--studio); }
+  .loading { min-height: 42dvh; }
   .stage > canvas { @apply block size-full; touch-action: pan-y; cursor: grab; }
   .stage > canvas:active { cursor: grabbing; }
   .stage > .over { @apply absolute inset-0 flex flex-col items-center justify-center gap-2 p-5 text-center; }
@@ -379,18 +394,23 @@
   .coach .mine { @apply burgundy inline-flex items-center gap-2 min-h-12 px-4 font-strong rounded-button; }
 
   /* השיחה: רק ההודעות נגללות. שדה הכתיבה צמוד למטה, מעל התפריט */
-  .chat { @apply mx-auto w-full max-w-[34rem] fixed inset-x-0 top-0 flex flex-col px-[18px] gap-2.5; padding-top: calc(0.75rem + env(safe-area-inset-top)); bottom: calc(20px + 4.4rem + env(safe-area-inset-bottom)); }
+  .chat { @apply mx-auto w-full max-w-[34rem] fixed inset-x-0 top-0 flex flex-col px-[18px] gap-2.5; padding-top: calc(0.75rem + env(safe-area-inset-top)); bottom: calc(20px + 4.4rem + var(--toast, 0rem) + env(safe-area-inset-bottom)); container-type: inline-size; }
   .chat .log { @apply grow min-h-0 overflow-y-auto overscroll-contain flex flex-col gap-3 -mx-[18px] px-[18px] py-2; }
   .chat .composer { @apply shrink-0 flex flex-col gap-1.5 pb-2; }
   .chat .composer .field-box { @apply items-end p-1 ps-3; }
   .chat h1 { @apply grow text-heading; }
+  .chat .topbar { @apply gap-2; }
+  .chat .again { @apply px-1.5; }
+  /* צר: השם כבר כתוב בבחירת המאמנת, ולכן "שיחה חדשה" מקבלת את המקום */
+  @container (max-width: 22rem) { .chat .topbar:has(.again:not([hidden])) .with { @apply sr-only; } }
+  @container (max-width: 17rem) { .chat .topbar { @apply flex-wrap; } .chat .again { @apply order-last; } }
   .chat .composer textarea { @apply min-h-0 py-2.5 resize-none; line-height: 1.4; max-height: 7rem; field-sizing: content; }
   .chat .send { @apply size-11 min-h-11 p-0 shrink-0 shadow-none; border-radius: 13px; }
   .chat .coaches { @apply grid grid-cols-2 gap-2; }
   .chat .coaches .choice { @apply min-h-12 py-1 px-1.5; }
   .chat .coaches .face { @apply size-9; }
   /* המקלדת פתוחה: התפריט יורד, והשדה מעל המקלדת */
-  .typing .nav { display: none; }
+  .typing .nav, .typing .toast { display: none; }
   .typing .chat { bottom: var(--keyboard, 0px); }
   /* חלון נמוך או טקסט מוגדל: כל המסך נגלל, והשדה עדיין צמוד למטה */
   @media (max-height: 30rem) {
@@ -404,6 +424,8 @@
   .bubble-coach { @apply me-8; }
 
   @media (min-width: 60rem) {
+    .with-nav::after { display: none; }
+    :root:has(.nav) .toast { bottom: 20px; }
     .page.with-nav { @apply pb-10 pt-8 max-w-[62rem] px-10; }
     .shell:has(.nav) { padding-inline-start: 14rem; }
     .screen { @apply max-w-[62rem] p-8; }

@@ -3,6 +3,7 @@ import { COACHES, coachFace } from "../coaches.js";
 import { fixDirection } from "../bidi.js";
 import { el, icon } from "../ui/dom.js";
 import { choice, showProblems } from "../ui/form.js";
+import { backButton, me } from "../ui/parts.js";
 import { MAX_CHARS, errorText } from "./client.js";
 
 const PRIVACY = "לא לכתוב פרטים אמיתיים, גם לא על בריאות.";
@@ -21,7 +22,7 @@ let tallest = 0, watched = null;
 function fit() {
   const view = visualViewport, page = document.documentElement, typing = watched?.isConnected && document.activeElement === watched;
   const covered = view ? Math.max(0, innerHeight - view.height - view.offsetTop) : 0;
-  if (!typing) tallest = innerHeight;
+  if (!typing || innerHeight > tallest) tallest = innerHeight; // המסך יכול לגדול גם בזמן כתיבה
   const open = Boolean(typing) && (covered > KEYBOARD_PX || tallest - innerHeight > KEYBOARD_PX);
   page.classList.toggle("typing", open);
   page.style.setProperty("--keyboard", `${open ? Math.round(covered) : 0}px`);
@@ -42,7 +43,7 @@ export function chatScreen({ profile, chat, back, saveChatCoach }) {
   const title = el("h1", { tabindex: "-1" });
   const nameNow = () => COACHES[chat.coach].name;
   const top = el("div", { class: "stack !gap-2.5" });
-  const setTitle = () => { title.textContent = `שיחה עם ${nameNow()}`; document.title = `${title.textContent} | LiftN`; };
+  const setTitle = () => { title.replaceChildren("שיחה", el("span", { class: "with" }, ` עם ${nameNow()}`)); document.title = `${title.textContent} | LiftN`; };
 
   const picker = el("fieldset", { class: "coaches-box" }, el("legend", { class: "sr-only" }, "עם מי מדברים?"),
     el("div", { class: "coaches" }, Object.entries(COACHES).map(([key, { name }]) => choice({
@@ -73,7 +74,7 @@ export function chatScreen({ profile, chat, back, saveChatCoach }) {
   chat.onchange = () => { if (title.isConnected) draw(); };
 
   const submit = el("button", { class: "btn send", type: "submit", "aria-label": "שליחה" }, icon("paper-plane-tilt", 24));
-  const again = el("button", { class: "btn-text", type: "button", onclick: () => {
+  const again = el("button", { class: "btn-text again", type: "button", onclick: () => {
     chat.restart(); drawn = 0; draw();
     alert.textContent = ""; status.textContent = "השיחה הקודמת נמחקה.";
     form.elements.message.focus();
@@ -107,12 +108,12 @@ export function chatScreen({ profile, chat, back, saveChatCoach }) {
     el("h2", { id: "before" }, "לפני שמתחילים"),
     el("p", { class: "font-strong" }, PRIVACY),
     el("p", {}, "ההודעות נשלחות ל-Google. היא רשאית להשתמש בהן כדי לשפר את המוצרים שלה, ובודקים אנושיים עשויים לקרוא אותן. בלי שם, אימייל, טלפון, מחלה או תרופה."),
-    el("p", {}, "גם תוכנית האימונים שלך, ומה שביצעת בשבועיים האחרונים, נשלחים ל-Google, בלי שם, משקל או דיווחי כאב."),
+    el("p", {}, "גם תוכנית האימונים שלך, ומה שביצעת השבוע, נשלחים ל-Google, בלי שם, משקל או דיווחי כאב."),
     el("p", {}, "התשובות נכתבות על ידי AI ועלולות לטעות. הן לא ייעוץ רפואי. המאמנות רואות את האימונים שלך, ולא משנות דבר באפליקציה."),
     el("p", {}, "השיחה נשמרת רק בלשונית הזאת, ונמחקת ביציאה."),
     el("button", { class: "btn", type: "button", onclick: () => { chat.accept(); talk(); text.focus(); } }, "הבנתי, אפשר להתחיל"));
 
-  top.append(el("div", { class: "topbar" }, el("button", { class: "btn-square", type: "button", "aria-label": "חזרה למאמנות", onclick: () => back("coaches") }, icon("arrow-right", 24)), title, again));
+  top.append(el("div", { class: "topbar" }, backButton("חזרה למאמנות", () => back("coaches")), title, again, me()));
   setTitle();
   again.hidden = true;
   if (chat.accepted()) { talk(); requestAnimationFrame(toEnd); } else scroll.replaceChildren(agree);

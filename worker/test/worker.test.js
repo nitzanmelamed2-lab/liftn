@@ -345,7 +345,8 @@ test("כאב שמור: סגנון זהיר והודעה בקוד, בלי שהא�
 
 test("קריאה שנכשלה: השיחה עובדת, ו-Gemini יודע שאין נתונים", async () => {
   const auth = await token("no-read");
-  for (const broken of [() => Response.json({}, { status: 403 }), () => Response.json({}, { status: 500 }), () => new Response("<html>"), (path) => (path.endsWith(":runQuery") ? Response.json({}, { status: 503 }) : noData(path))]) {
+  const denied = () => Response.json([], { status: 403 }); // גוף תקין, אבל הקריאה נדחתה
+  for (const broken of [denied, (path) => (path.endsWith(":runQuery") ? denied() : noData(path)), (path) => (path.endsWith(":runQuery") ? noData(path) : denied()), () => Response.json({}, { status: 403 }), () => Response.json({}, { status: 500 }), () => new Response("<html>"), (path) => (path.endsWith(":runQuery") ? Response.json({}, { status: 503 }) : noData(path))]) {
     firestore = broken; toGemini = [];
     assert.equal((await send(auth)).status, 200);
     assert.match(toGemini[0].body.input, /הקריאה נכשלה/);
@@ -377,4 +378,21 @@ test("אזהרת תרגיל ו\"עוצרים ונחים\" בתשובה עצמה"
   assert.match(notes[0].text, /להתחיל קל מאוד.*לא מתאים כשיש כאב בגב/);
   gemini = ok("אנחנו עוצרים נשימה.");
   assert.equal((await send(auth, { body: { message: "אני מותשת" } })).reply, "אנחנו עוצרים ונחים.");
+});
+
+test("הודעה אישית אחרונה: גם לה יש ניסיון נוסף", async () => {
+  const worker = await start({ USER_LIMIT: 1 });
+  try {
+    gemini = series(ok("ورדי"), ok("לרדת לאט"));
+    const result = await send(await token("last-one"), { worker });
+    assert.deepEqual([result.status, result.reply, result.remaining], [200, "לרדת לאט", 0]);
+  } finally { await worker.dispose(); }
+});
+
+test("הדוגמה על החמצה מגיעה ל-Gemini רק כשכתבו על כך", async () => {
+  const auth = await token("missed");
+  await send(auth, { body: { coach: "lia", message: "אכלתי פיצה ועוגה" } });
+  assert.doesNotMatch(toGemini[0].body.system_instruction, /מתי משלימות/);
+  await send(auth, { body: { coach: "lia", message: "פספסתי אימון" } });
+  assert.match(toGemini[1].body.system_instruction, /מתי משלימות/);
 });

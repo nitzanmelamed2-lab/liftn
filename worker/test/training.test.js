@@ -1,7 +1,8 @@
 // הסיכום שנשלח ל-Gemini (BOT-04, SAF-16), בלי רשת. ההרשאות נבדקות מול האמולטור ב-tests/training.rules.test.js.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { buildPlan } from "../../app/workouts/plan.js";
+import { ACTIVITY_NAMES, DAYS, buildPlan } from "../../app/workouts/plan.js";
 import { askGemini } from "../src/gemini.js";
 import { SCENARIOS, cautionOf, pretend, summarize } from "../src/training.js";
 
@@ -14,6 +15,12 @@ const workout = (date, more = {}) => ({ date, sessionId: plan.sessions[0].sessio
 const sum = (more, now = TUESDAY) => summarize({ ok: true, plan, workouts: [], ...more }, now);
 // יום בשבוע של 27.12.2026 עד 2.1.2027
 const dayAt = (weekday) => at(new Date(Date.UTC(2026, 11, 27 + weekday, 10)).toISOString());
+
+test("שמות הימים והפעילויות זהים לאלה שבמסך האימונים", () => {
+  const screens = readFileSync(new URL("../../app/workouts/screens.js", import.meta.url), "utf8");
+  assert.ok(screens.includes(`DAYS = ${JSON.stringify(DAYS).replaceAll(",", ", ")}`));
+  for (const [id, name] of Object.entries(ACTIVITY_NAMES)) assert.match(screens, new RegExp(`"?${id}"?: \\["${name}"`));
+});
 
 test("יום אימון: שם, תרגילים, סטים, חזרות ומנוחה, והאימון הבא", () => {
   const result = sum({}, dayAt(gym[0]));

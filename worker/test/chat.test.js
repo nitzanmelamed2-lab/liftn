@@ -20,7 +20,7 @@ test("כל 24 התרגילים נמצאים בבסיס הידע, עם ביצוע
   for (const { name, how, breath, cues, mistakes, caution } of Object.values(EXERCISES)) {
     for (const text of [`### ${name} (`, ...how, breath, ...cues, ...mistakes, caution ?? ""]) assert.ok(KNOWLEDGE.includes(text), `${name}: ${text}`);
   }
-  assert.doesNotMatch(KNOWLEDGE, /undefined|NaN/);
+  assert.doesNotMatch(KNOWLEDGE, /undefined|NaN|<<<<|>>>>|====/);
 });
 
 test("זמני המנוחה מהתוכנית, ו-48 שעות בין אימונים", () => {

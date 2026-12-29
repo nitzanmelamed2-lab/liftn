@@ -30,6 +30,7 @@ export function sessionName(sessionId) {
   const { names } = SESSIONS[kind];
   return letter ? names[LETTERS.indexOf(letter)] : names[0].split(",")[0];
 }
+// אותם שמות כמו ב-screens.js, ש-Worker לא יכול לייבא. בדיקה מוודאת שהם זהים
 export const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 export const ACTIVITY_NAMES = { yoga: "יוגה", "home-pilates": "פילאטיס בבית", machines: "פילאטיס מכשירים" };
 const ACTIVITIES = Object.keys(ACTIVITY_NAMES);
