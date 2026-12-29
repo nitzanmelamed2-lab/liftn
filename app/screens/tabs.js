@@ -2,14 +2,14 @@
 import { el, icon } from "../ui/dom.js";
 import { logo } from "../ui/logo.js";
 import { busy } from "../ui/form.js";
-import { coachOf, gear, headline, hero, screen, splitName } from "../ui/parts.js";
+import { coachOf, headline, hero, me, screen, splitName } from "../ui/parts.js";
 import { COACHES, coachFace, coachLine, coachPhoto } from "../coaches.js";
 import { speak } from "../onboarding/flow.js";
 import { painNow, todayInIsrael, upcoming, weekDays } from "../workouts/log.js";
 import { ACTIVITIES, DAYS, planRow, week } from "../workouts/screens.js";
 import { summaryCard } from "./summary.js";
 
-const TABS = [["today", "house", "היום"], ["workouts", "barbell", "אימונים"], ["nutrition", "fork-knife", "תזונה"], ["progress", "chart-bar", "התקדמות"], ["coaches", "user", "המאמנות"]];
+const TABS = [["today", "house", "היום"], ["workouts", "barbell", "אימונים"], ["nutrition", "fork-knife", "תזונה"], ["progress", "chart-bar", "התקדמות"], ["coaches", "chats", "המאמנות"]];
 
 // הלשונית הפעילה מתרחבת ומציגה את השם. לשאר יש שם לקורא מסך
 export const nav = (current) => el("nav", { class: "nav", "aria-label": "ניווט ראשי" }, el("ul", {}, TABS.map(([path, name, text]) => el("li", {},
@@ -39,7 +39,7 @@ function todayHero(profile, { small, name, lines, button, when }) {
   const [title, sub] = splitName(name);
   return hero("today", coachOf(profile), logo("small", 5.6),
     el("div", { class: "words" }, el("p", { class: when === "today" && "sr-only" }, small), el("h1", { tabindex: "-1", class: title.length > LONG && "long" }, title),
-      sub && el("p", {}, sub), lines.map((line) => el("p", {}, line)), button && el("a", { class: "btn btn-light", href: button.href }, button.text)), gear());
+      sub && el("p", {}, sub), lines.map((line) => el("p", {}, line)), button && el("a", { class: "btn btn-light", href: button.href }, button.text)), me());
 }
 
 // הברכה, ומתחתיה המשפט של המאמנת בכתב יד. מי שצריכה להיזהר לא מקבלת משפט (coaches.js)
@@ -75,7 +75,7 @@ export function today({ profile, store }) {
     ahead(store, date));
 }
 
-const notBuilt = (title) => ({ profile }) => screen({ head: hero("today", coachOf(profile), logo("small", 5.6), el("div", { class: "words" }, el("h1", { tabindex: "-1", class: title.length > 6 && "long" }, title)), gear()), nav: true },
+const notBuilt = (title) => ({ profile }) => screen({ head: hero("today", coachOf(profile), logo("small", 5.6), el("div", { class: "words" }, el("h1", { tabindex: "-1", class: title.length > 6 && "long" }, title)), me()), nav: true },
   el("div", { class: "card" }, el("p", {}, "המסך הזה עוד לא נבנה.")));
 export const workouts = (context) => week(context);
 export const nutrition = notBuilt("תזונה");

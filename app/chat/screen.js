@@ -3,6 +3,7 @@ import { COACHES, coachFace } from "../coaches.js";
 import { fixDirection } from "../bidi.js";
 import { el, icon } from "../ui/dom.js";
 import { choice, showProblems } from "../ui/form.js";
+import { backButton, me } from "../ui/parts.js";
 import { MAX_CHARS, errorText } from "./client.js";
 
 const PRIVACY = "לא לכתוב פרטים אמיתיים, גם לא על בריאות.";
@@ -41,7 +42,7 @@ export function chatScreen({ profile, chat, back, saveChatCoach }) {
   const title = el("h1", { tabindex: "-1" });
   const nameNow = () => COACHES[chat.coach].name;
   const top = el("div", { class: "stack !gap-2.5" });
-  const setTitle = () => { title.textContent = `שיחה עם ${nameNow()}`; document.title = `${title.textContent} | LiftN`; };
+  const setTitle = () => { title.replaceChildren("שיחה", el("span", { class: "with" }, ` עם ${nameNow()}`)); document.title = `${title.textContent} | LiftN`; };
 
   const picker = el("fieldset", { class: "coaches-box" }, el("legend", { class: "sr-only" }, "עם מי מדברים?"),
     el("div", { class: "coaches" }, Object.entries(COACHES).map(([key, { name }]) => choice({
@@ -72,7 +73,7 @@ export function chatScreen({ profile, chat, back, saveChatCoach }) {
   chat.onchange = () => { if (title.isConnected) draw(); };
 
   const submit = el("button", { class: "btn send", type: "submit", "aria-label": "שליחה" }, icon("paper-plane-tilt", 24));
-  const again = el("button", { class: "btn-text", type: "button", onclick: () => {
+  const again = el("button", { class: "btn-text again", type: "button", onclick: () => {
     chat.restart(); drawn = 0; draw();
     alert.textContent = ""; status.textContent = "השיחה הקודמת נמחקה.";
     form.elements.message.focus();
@@ -110,7 +111,7 @@ export function chatScreen({ profile, chat, back, saveChatCoach }) {
     el("p", {}, "השיחה נשמרת רק בלשונית הזאת, ונמחקת ביציאה."),
     el("button", { class: "btn", type: "button", onclick: () => { chat.accept(); talk(); text.focus(); } }, "הבנתי, אפשר להתחיל"));
 
-  top.append(el("div", { class: "topbar" }, el("button", { class: "btn-square", type: "button", "aria-label": "חזרה למאמנות", onclick: () => back("coaches") }, icon("arrow-right", 24)), title, again));
+  top.append(el("div", { class: "topbar" }, backButton("חזרה למאמנות", () => back("coaches")), title, again, me()));
   setTitle();
   again.hidden = true;
   if (chat.accepted()) { talk(); requestAnimationFrame(toEnd); } else scroll.replaceChildren(agree);

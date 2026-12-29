@@ -6,15 +6,13 @@ import { auth } from "../firebase.js";
 import { deleteAllData } from "../data.js";
 import { el } from "../ui/dom.js";
 import { busy, field, showProblems } from "../ui/form.js";
-import { backTo, go, words } from "../ui/parts.js";
-import { logo } from "../ui/logo.js";
+import { backButton, backTo, go, me, words } from "../ui/parts.js";
 import { passwordError } from "./errors.js";
 
 const row = (href, title, text) => el("a", { class: "row plain", href }, words(title, text), go());
 const DIALOG = "card m-auto max-w-[24rem] w-[calc(100%-2.5rem)] text-text";
-const head = (title) => el("div", { class: "headline" }, el("h1", { tabindex: "-1" }, title), logo("small", 5.6));
 
-export function settings({ user, profile, store }) {
+export function settings({ user, profile, store, back }) {
   const alert = el("p", { class: "alert", role: "alert" }), leave = async (button) => {
     try { await busy(button, async () => { await signOut(auth); }); } catch { alert.textContent = "היציאה לא הצליחה. אפשר לנסות שוב."; }
   };
@@ -24,7 +22,7 @@ export function settings({ user, profile, store }) {
       el("p", {}, "חלק מהאימונים שמורים רק בטלפון הזה, ויימחקו ביציאה. כדאי להתחבר לאינטרנט ולנסות שוב."),
       el("button", { class: "btn", value: "stay" }, "להישאר"), el("button", { class: "btn btn-outline", value: "leave" }, "לצאת ולמחוק את הרישום")));
   return el("main", { class: "page with-nav" },
-    head("הגדרות"),
+    el("div", { class: "headline" }, backButton("חזרה לפרופיל", () => back("profile")), el("h1", { tabindex: "-1" }, "הגדרות"), me()),
     el("p", {}, "מחובר החשבון ", el("bdi", { class: "font-strong wrap-anywhere" }, user.email)),
     profile.noTargets && el("p", { class: "notice" }, "החשבון עובד בלי יעדי משקל וקלוריות."),
     el("div", { class: "stack" },
@@ -59,7 +57,7 @@ export function deleteAccount({ user, store, setNotice }) {
   });
 
   return el("main", { class: "page with-nav" },
-    el("div", { class: "topbar" }, backTo("#/settings", "חזרה להגדרות")), el("h1", { tabindex: "-1" }, "מחיקת החשבון"),
+    el("div", { class: "topbar" }, backTo("#/settings", "חזרה להגדרות"), me()), el("h1", { tabindex: "-1" }, "מחיקת החשבון"),
     el("div", { class: "card stack" },
       el("p", {}, "יימחקו החשבון וכל מה ששמור בו: התשובות לשאלון, יעדים, שקילות, אימונים, הצעות וזיכרון המאמן."),
       el("p", {}, "אירועים שכבר נכתבו ליומן Google של חשבון בדיקה לא נמחקים.")),
