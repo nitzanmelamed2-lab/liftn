@@ -286,7 +286,7 @@ export function exercise({ profile, store, draw }, id, exerciseId) {
       heard.textContent = input.value ? `${input.value} ק״ג` : "בלי משקל";
     };
     const button = (name, by, text) => el("button", { class: "btn-square", type: "button", "aria-label": text, "data-key": `${exerciseId}-${name}`, onclick: () => press(by) }, icon(name, 24));
-    return el("div", { class: "stack !gap-1.5" }, el("div", { class: "kg" }, button("minus", -STEP_KG, `פחות ${STEP_KG} ק״ג`),
+    return el("div", { class: "weigh stack !gap-1.5" }, el("div", { class: "kg" }, button("minus", -STEP_KG, `פחות ${STEP_KG} ק״ג`),
       el("div", { class: "field" }, el("div", { class: "field-box" }, input), el("label", { for: weightName }, el("span", { class: "sr-only" }, "משקל ב"), "ק״ג")),
       button("plus", STEP_KG, `עוד ${STEP_KG} ק״ג`)), heard,
     el("p", { class: "problem", id: `${weightName}-problem` }), el("p", { class: "hint text-center" }, `רושמים: ${load}. שדה ריק: בלי משקל.`));

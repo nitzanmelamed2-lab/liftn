@@ -143,7 +143,7 @@
   .thumb[data-tone="1"] { background: linear-gradient(160deg, var(--thumb-lilac-1), var(--thumb-lilac-2)); }
   .thumb[data-tone="2"] { background: linear-gradient(160deg, var(--thumb-peach-1), var(--thumb-peach-2)); }
   .thumb > img { @apply size-full object-cover; }
-  .face.big { width: 4.5rem; height: 4.5rem; }
+  .face.big { width: min(4.5rem, 20vw); height: min(4.5rem, 20vw); }
   .face { @apply size-11 shrink-0 rounded-full object-cover; background: linear-gradient(160deg, var(--thumb-pink-1), var(--thumb-pink-2)); }
 
   /* טבעת. שני חצאים שמסתובבים, כדי שהמילוי יהיה transform בלבד */
@@ -223,7 +223,7 @@
   /* הקלט האמיתי שקוף ומכסה את כל התיבה. כך מקלדת, קורא מסך ולחיצה עובדים כרגיל */
   .choice { @apply box relative flex items-center gap-2.5 min-h-14.5 px-2.5 py-2 cursor-pointer font-medium; }
   .choice > input, .day > input { @apply absolute inset-0 size-full cursor-pointer; opacity: 0; }
-  .choice > .text { @apply grow min-w-0; }
+  .choice > .text { @apply grow min-w-0 wrap-anywhere; }
   .choice > .mark { @apply inline-flex items-center justify-center size-7 me-1 shrink-0; }
   .choice > .mark > svg { visibility: hidden; }
   .choice:has([type="checkbox"]:not(:checked)) > .mark { border: 2px solid var(--outline); border-radius: 9px; }
@@ -264,10 +264,15 @@
 
   /* רישום סט. המשקל גדול, והסטים מתחתיו: בוצע, נוכחי, ועוד לא הגיע */
   .kg { @apply flex items-center justify-between gap-2 px-4 py-3; border-radius: 24px; background: linear-gradient(120deg, var(--rose-from), var(--rose-to)); }
+  .weigh { container-type: inline-size; }
+  @container (max-width: 17rem) {
+    .kg { @apply flex-wrap; }
+    .kg > .field { @apply order-first basis-full; }
+  }
   .kg > .btn-square { @apply size-13; touch-action: manipulation; }
   .kg > .field { @apply items-center gap-1 min-w-0; }
-  .kg .field-box { @apply p-0 min-h-0 w-[9.5rem] max-w-full; }
-  .kg .input { @apply text-center font-strong w-full min-h-0 h-[4rem] p-0; font-size: var(--size-weight); line-height: 1; }
+  .kg .field-box { @apply p-0 min-h-0 w-[10.75rem] max-w-full; }
+  .kg .input { @apply text-center font-strong w-full min-h-0 h-[4rem] p-0; font-size: min(var(--size-weight), 25cqi); line-height: 1; }
   .kg .input::placeholder { @apply text-muted; opacity: 1; }
   .exercise-title { @apply flex flex-wrap items-end justify-between gap-x-4 gap-y-1; }
   .exercise-title > div { @apply min-w-0; }
@@ -346,7 +351,8 @@
   .nav a[aria-current] { @apply text-on-dark; }
   .nav .spot { @apply burgundy absolute inset-0; border-radius: 17px; transform-origin: 0 0; }
   @container (max-width: 17rem) {
-    .nav li:has([aria-current]) { flex-grow: 2.4; }
+    .nav li:has([aria-current]) { flex: 0 0 auto; }
+    .nav a[aria-current] { @apply px-1.5; }
     .nav a[aria-current] { @apply flex-col gap-0 text-small; }
   }
 
@@ -356,7 +362,7 @@
   .welcome .hero .cut + .cut { left: auto; right: 5%; }
 
   /* כרטיסי המאמנות */
-  .coach { @apply relative overflow-hidden flex p-5; min-height: 336px; border-radius: var(--round-hero); container-type: inline-size; }
+  .coach { @apply relative overflow-hidden flex flex-wrap p-5; min-height: 336px; border-radius: var(--round-hero); container-type: inline-size; }
   .coach[data-coach="lia"] { background: linear-gradient(200deg, var(--lia-card-1), var(--lia-card-2)); }
   .coach[data-coach="nitzan"] { background: linear-gradient(200deg, var(--nitzan-card-1), var(--nitzan-card-2)); }
   .coach > img { @apply absolute max-w-none; width: min(64%, 15rem); left: -1%; top: 14px; }
@@ -364,6 +370,10 @@
   .coach > div { @apply relative w-[45%] flex flex-col items-start gap-2; }
   .coach .choose { @apply mt-auto flex flex-col items-start gap-2; width: max-content; max-width: calc(100cqi - 2.5rem); }
   .coach h2 { font-size: 2.25rem; line-height: 1; }
+  @container (max-width: 17rem) {
+    .coach.coach > img { @apply static object-cover object-top; width: 9rem; height: 11rem; }
+    .coach > div { @apply w-full; }
+  }
   .coach .btn { @apply min-h-12 px-4 text-body; }
   .coach .mine { @apply burgundy inline-flex items-center gap-2 min-h-12 px-4 font-strong rounded-button; }
 
@@ -386,6 +396,8 @@
     .chat .coaches, .chat .group-label { display: none; }
     .chat .composer textarea { max-height: 4rem; }
   }
+  .chat .coaches-box { container-type: inline-size; }
+  @container (max-width: 17rem) { .chat .coaches .face { display: none; } .chat .coaches .mark { @apply size-5 me-0; } }
   .bubble { @apply box p-3.5; }
   .bubble-mine { @apply lilac ms-8; }
   .bubble-coach { @apply me-8; }

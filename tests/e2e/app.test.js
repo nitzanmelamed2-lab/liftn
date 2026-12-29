@@ -496,6 +496,112 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await press(page, "סיום האימון"); await synced(page); assert.equal((await workoutsOf(email))[0].exercises[0].exerciseId, "squat");
   });
 
+  // ---- טיימר המנוחה (WRK-12) ----
+  const restKept = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("liftn-rest")));
+  test("טיימר: מתחיל אחרי סט, נשאר מדויק ברענון ובמעבר מסך, ולא חוסם רישום (WRK-12)", async () => {
+    const { page, email } = await started(), box = page.locator("section[aria-label=מנוחה]"), timer = page.getByRole("timer");
+    await page.evaluate(() => { window.buzz = 0; navigator.vibrate = () => { window.buzz++; return true; }; });
+    assert.equal(await box.count(), 0);
+    await saveSet(page, "goblet-squat", 10, 8); await box.getByText("לנשום ולהתרווח").waitFor();
+    const first = await restKept(page);
+    assert.deepEqual([first.total, first.exerciseId, first.set], [120, "goblet-squat", 0]);
+    assert.match(await timer.textContent(), /^(2:00|1:5\d)$/);
+    await checkPage(page, "מנוחה");
+    // ביטול של הסט עוצר, ותיקון לא מתחיל מחדש
+    await press(page, "ביטול"); assert.equal(await box.count(), 0); assert.equal(await restKept(page), null);
+    await saveSet(page, "goblet-squat", 10, 8); const kept = await restKept(page);
+    await page.getByRole("button", { name: /סט 1.*בוצע\. תיקון/ }).click(); await page.fill("#goblet-squat-reps", "9"); await press(page, "שמירת התיקון");
+    assert.equal((await restKept(page)).endsAt, kept.endsAt);
+    // תרגיל אחר, הסקירה ורענון: אותה שעת סיום
+    await page.getByRole("link", { name: "לתרגיל הבא" }).click(); await box.waitFor(); await overview(page); await box.waitFor();
+    await page.reload(); await box.waitFor(); assert.equal((await restKept(page)).endsAt, kept.endsAt);
+    await press(page, "עוד 15 שניות"); assert.equal((await restKept(page)).endsAt, kept.endsAt + 15000);
+    // הסוף: הודעה ורטט אחד
+    await page.evaluate(() => { window.buzz = 0; navigator.vibrate = () => { window.buzz++; return true; }; const rest = JSON.parse(localStorage["liftn-rest"]); rest.endsAt = Date.now() + 1500; localStorage["liftn-rest"] = JSON.stringify(rest); });
+    await open(page, "goblet-squat"); await box.getByText("אפשר להמשיך לסט הבא").waitFor(); await page.waitForTimeout(600);
+    assert.equal(await page.evaluate(() => window.buzz), 1);
+    await press(page, "לסגור"); assert.equal(await box.count(), 0);
+    // דילוג, ומחיקת הסט שהתחיל את המנוחה
+    await saveSet(page, "goblet-squat", 10, 8); await press(page, "לדלג"); assert.equal(await restKept(page), null);
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), "H1");
+    await saveSet(page, "goblet-squat", 10, 7); await box.waitFor();
+    await page.getByRole("button", { name: /סט 3.*בוצע\. תיקון/ }).click(); await press(page, "מחיקת הסט"); assert.equal(await box.count(), 0);
+    // לא נשמר בחשבון
+    await synced(page); assert.ok(!/endsAt|restBox|liftn-rest/.test(JSON.stringify(await documentsOf(email))));
+    await saveSet(page, "goblet-squat", 10, 7); await box.waitFor(); await synced(page); await logout(page);
+    assert.equal(await page.evaluate(() => localStorage.length), 0);
+  });
+
+  test("טיימר: לא מתחיל אחרי הסט האחרון של התרגיל האחרון (WRK-12)", async () => {
+    const { page } = await started(), box = page.locator("section[aria-label=מנוחה]");
+    await saveSet(page, "dead-bug", null, 8); await box.waitFor(); await saveSet(page, "dead-bug", null, 8); await box.waitFor();
+    await saveSet(page, "dead-bug", null, 8); await page.getByText("סט 3 נשמר").waitFor(); assert.equal(await box.count(), 0);
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "לסקירת האימון");
+    await press(page, "עוד סט"); await saveSet(page, "dead-bug", null, 8); assert.equal(await box.count(), 0);
+    // הסט האחרון של תרגיל שאינו האחרון: יש מנוחה
+    for (let i = 0; i < 3; i++) await saveSet(page, "seated-row", 20, 8);
+    await box.waitFor(); await overview(page); await press(page, "סיום האימון"); assert.equal(await box.count(), 0); assert.equal(await restKept(page), null);
+  });
+
+  test("המשקל: פלוס ומינוס של 2.5, הקלדה, ובלי הצעה (WRK-03)", async () => {
+    const { page } = await started(), weight = () => page.inputValue("#goblet-squat-weight");
+    await press(page, "פחות 2.5 ק״ג"); assert.equal(await weight(), "");
+    await press(page, "עוד 2.5 ק״ג"); await press(page, "עוד 2.5 ק״ג"); assert.equal(await weight(), "5");
+    await page.fill("#goblet-squat-weight", "11.25"); await press(page, "עוד 2.5 ק״ג"); assert.equal(await weight(), "13.75");
+    await page.fill("#goblet-squat-weight", "299"); await press(page, "עוד 2.5 ק״ג"); assert.equal(await weight(), "300");
+    assert.equal(await page.inputValue("#goblet-squat-reps"), ""); // היעד כתוב, ולא ממלאים לבד
+    await page.getByText("היעד: 8 חזרות").first().waitFor();
+  });
+
+  test("ביקור אחד עם חיבור: הפונטים, שתי המאמנות והתנועה נפתחים גם בלי חיבור (UX-05)", async () => {
+    const { page } = await planned({ worker: true });
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; }); await page.reload(); await page.waitForTimeout(1500);
+    await app.disconnect(page); await page.goto(`${app.url}#/today`); await page.reload(); await page.locator(".hero .cut").waitFor();
+    const found = await page.evaluate(async () => {
+      const paths = ["ui/fonts/google-sans-400-700.woff2", "ui/fonts/gveret-levin-400.woff2", "vendor/motion.js", ...["lia", "nitzan"].flatMap((c) => [`ui/photos/${c}-cutout.webp`, `ui/photos/thumb-${c}-upper.webp`, `ui/photos/thumb-${c}-legs.webp`])];
+      const missing = []; for (const path of paths) if (!(await fetch(path).catch(() => null))?.ok) missing.push(path);
+      await Promise.all([document.fonts.load("16px 'Google Sans'"), document.fonts.load("16px 'Gveret Levin'")]);
+      return [missing, document.fonts.check("16px 'Google Sans'"), document.fonts.check("16px 'Gveret Levin'"), document.querySelector(".hero .cut").naturalWidth > 0];
+    });
+    assert.deepEqual(found, [[], true, true, true]);
+  });
+
+  test("המשפט של המאמנת: אין משפט כשיש כאב או בלי יעדים (BOT-06, SAF-05)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email), line = page.locator(".hand");
+    await page.goto(`${app.url}#/today`); await line.waitFor();
+    await put(`users/${uid}/workouts/x1`, { date: { stringValue: todayInIsrael() }, sessionId: { stringValue: "full-a" }, name: { stringValue: "כל הגוף" }, status: { stringValue: "done" }, exercises: { arrayValue: {} }, pain: { arrayValue: { values: [{ mapValue: { fields: { area: { stringValue: "knee" } } } }] } } });
+    await page.reload(); await page.locator(".week .done").waitFor(); assert.equal(await line.count(), 0);
+    const other = await signedUp(); await finish(other.page, { safety: "yes" }); await other.page.locator(".say").waitFor();
+    assert.equal(await other.page.locator(".hand").count(), 0);
+  });
+
+  test("תנועה: עובדת, והמסך זמין מיד. בהפחתת תנועה שום דבר לא זז (UX-10)", async () => {
+    for (const motion of [true, false]) {
+      const page = await app.open({ motion }); await fillSignup(page, { email: newEmail() }); await finish(page);
+      await page.evaluate(() => { const real = Element.prototype.animate; window.moved = []; Element.prototype.animate = function (frames, ...rest) { window.moved.push(...Object.keys(Array.isArray(frames) ? frames[0] : frames)); return real.call(this, frames, ...rest); }; });
+      await page.locator(".nav a").nth(4).click(); await at(page, "coaches"); await page.locator(".nav a").first().click(); await at(page, "today");
+      const moved = [...new Set(await page.evaluate(() => window.moved))].filter((x) => !["easing", "composite", "offset"].includes(x)).sort();
+      assert.deepEqual(moved, motion ? ["opacity", "transform"] : []);
+      await page.locator(".hero .cut").waitFor(); await page.waitForTimeout(motion ? 700 : 0);
+      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(".sheet, .cut, .spot")].map((x) => [getComputedStyle(x).opacity, getComputedStyle(x).transform])), [["1", "none"], ["1", "none"], ["1", "none"]]);
+    }
+  });
+
+  test("כל מסך בגופן של 200%, ברוחב 360 ו-390: בלי גלילה לרוחב ובלי טקסט חתוך (UX-10)", async () => {
+    const { page } = await started(), log = (await page.evaluate(() => location.hash.slice(2))), base = log.split("/exercise")[0];
+    await saveSet(page, "goblet-squat", 102.25, 10);
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 780 });
+      for (const path of ["today", "workouts", "workouts/session/full-a", log, base, `${base}/pain`, "nutrition", "progress", "coaches", "settings", "start/schedule", "start/coach"]) {
+        await page.goto(`${app.url}#/${path}`); await at(page, path); await page.locator("h1").waitFor();
+        await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; }); await page.waitForTimeout(60);
+        const bad = await page.evaluate(() => [document.documentElement.scrollWidth > innerWidth && "גלילה לרוחב", ...[...document.querySelectorAll("main *, .nav *")].filter((x) => x.childNodes.length && [...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && x.checkVisibility() && !x.closest(".sr-only, .label")).filter((x) => { const r = x.getBoundingClientRect(); return r.width > 2 && (r.left < -1 || r.right > innerWidth + 1); }).map((x) => x.outerHTML.slice(0, 120))].filter(Boolean));
+        assert.deepEqual(bad, [], `${width}: ${path}`);
+        await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+      }
+    }
+  });
+
   // ---- סיכום השבוע (AUT-01, AUT-02, AUT-04) ----
   // הסקריפט האמיתי של האוטומציה, מול אותו אמולטור
   const runSummary = (uid, event) => promisify(execFile)(process.execPath, ["agent/weekly-summary.js"], { env: { PATH: process.env.PATH, FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080", GOOGLE_CLOUD_PROJECT: "demo-liftn", AGENT_TEST_USERS: uid, GITHUB_EVENT_NAME: event, GITHUB_RUN_ATTEMPT: "1" } });
@@ -925,6 +1031,22 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.goto(`${app.url}#/coaches/chat`); await at(page, "coaches/chat"); await page.getByText("של lia").waitFor();
     await press(page, "שיחה חדשה"); assert.equal(await page.locator("[role=log] > div").count(), 0);
     assert.equal(await page.evaluate(() => document.activeElement.id), "message");
+  });
+
+  test("שיחה: שדה הכתיבה והשליחה צמודים למטה, מעל התפריט, בכל גובה (BOT-01)", async () => {
+    const { page } = await chatPage((body, n) => [200, { reply: "שורה ארוכה של תשובה. ".repeat(20), remaining: 20 - n, limit: 20 }]);
+    await page.goto(`${app.url}#/coaches/chat`); await press(page, "הבנתי, אפשר להתחיל");
+    const places = () => page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), field = r(".composer .field-box"), nav = r(".nav"), send = r(".send"); return { gap: nav.top - field.bottom, send: send.top >= field.top && send.bottom <= field.bottom, wide: document.documentElement.scrollWidth <= innerWidth, still: document.documentElement.scrollHeight <= innerHeight, warned: r("#message-hint").height > 0 }; });
+    const good = async (name) => { const p = await places(); assert.ok(p.gap >= 0 && p.gap <= 32 && p.send && p.wide && p.still && p.warned, `${name}: ${JSON.stringify(p)}`); };
+    await good("ריק");
+    for (let i = 0; i < 3; i++) { await ask(page, `שאלה ${i}`); await page.locator("[role=log] > div").nth(i * 2 + 1).waitFor(); }
+    for (const [width, height] of [[360, 740], [390, 844], [360, 560], [360, 420]]) { await page.setViewportSize({ width, height }); await good(`${width}×${height}`); }
+    // השדה גדל עד 4 שורות
+    await page.setViewportSize({ width: 360, height: 740 }); const tall = () => page.locator("#message").evaluate((x) => x.getBoundingClientRect().height), one = await tall();
+    await page.fill("#message", Array(12).fill("שורה").join("\n")); assert.ok(await tall() > one * 2 && await tall() <= 113, String(await tall())); await good("שדה גבוה");
+    // מקלדת פתוחה: החלון קטן, והתפריט יורד
+    await page.locator("#message").focus(); await page.waitForTimeout(50); await page.setViewportSize({ width: 360, height: 420 }); await page.waitForFunction(() => document.documentElement.classList.contains("typing"));
+    assert.ok(await page.evaluate(() => innerHeight - document.querySelector(".composer .field-box").getBoundingClientRect().bottom) <= 40);
   });
 
   test("שיחה: מקלדת בלבד, במחשב ובהגדלה", async () => {

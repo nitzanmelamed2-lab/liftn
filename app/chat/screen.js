@@ -43,7 +43,7 @@ export function chatScreen({ profile, chat, back, saveChatCoach }) {
   const top = el("div", { class: "stack !gap-2.5" });
   const setTitle = () => { title.textContent = `שיחה עם ${nameNow()}`; document.title = `${title.textContent} | LiftN`; };
 
-  const picker = el("fieldset", {}, el("legend", { class: "sr-only" }, "עם מי מדברים?"),
+  const picker = el("fieldset", { class: "coaches-box" }, el("legend", { class: "sr-only" }, "עם מי מדברים?"),
     el("div", { class: "coaches" }, Object.entries(COACHES).map(([key, { name }]) => choice({
       name: "chat-coach", key, chosen: key === chat.coach, text: name,
       lead: el("img", { src: coachFace(key), alt: "", class: "face" }),
