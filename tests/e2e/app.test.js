@@ -56,6 +56,8 @@ async function logout(page) { await page.goto(`${app.url}#/settings`); await pre
 // שני סוגי הבעיות שמפריעים להשתמש: נגישות וגלילה לרוחב
 async function checkPage(page, name) {
   await page.addScriptTag({ path: AXE });
+  // בסוף הדף הכפתור הקבוע יושב מתחת לתוכן, ולא מעליו
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   const found = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" | ")}`));
   assert.deepEqual(found, [], name);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: גלילה לרוחב`);
@@ -65,7 +67,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
   test("הרשמה, שאלון, רענון, יציאה וכניסה", async () => {
     const { page, email } = await signedUp();
     await finish(page);
-    assert.match(await heading(page), /נועה/);
+    await page.locator("main").getByText("נועה").waitFor();
     const saved = await documentsOf(email), profile = saved["profile/main"];
     assert.deepEqual(Object.keys(profile).sort(), ["acceptedDemo", "age", "coach", "days", "goals", "gymDays", "heightCm", "nickname", "noTargets", "onboarded", "pauseLoadChanges", "sex", "updatedAt", "workoutTypes"]);
     assert.equal(Object.keys(saved).filter((path) => path.startsWith("goals/")).length, 1);
@@ -283,7 +285,16 @@ describe("האפליקציה", { concurrency: 4 }, () => {
 
   // ---- אימונים ----
   const card = (page, id) => page.locator(`[data-exercise="${id}"]`);
-  const saveSet = async (page, id, weight, reps) => { if (weight !== null) await page.fill(`#${id}-weight`, String(weight)); await page.fill(`#${id}-reps`, String(reps)); await card(page, id).getByRole("button", { name: /^שמירת/ }).click(); };
+  // כל תרגיל במסך משלו. מהסקירה עוברים בלחיצה על השורה
+  const open = async (page, id) => {
+    const now = await page.evaluate(() => location.hash), base = now.split("/").slice(0, 4).join("/");
+    if (now.endsWith(`/exercise/${id}`)) return;
+    if (now !== base) { await page.goto(`${app.url}${base}`); await at(page, base.slice(2)); }
+    await card(page, id).getByRole("link").click(); await page.locator(`[data-key="${id}-title"]`).waitFor();
+  };
+  const overview = async (page) => { const path = (await page.evaluate(() => location.hash)).split("/").slice(1, 4).join("/"); await page.goto(`${app.url}#/${path}`); await at(page, path); };
+  const main = (page) => page.locator("main");
+  const saveSet = async (page, id, weight, reps) => { await open(page, id); if (weight !== null) await page.fill(`#${id}-weight`, String(weight)); await page.fill(`#${id}-reps`, String(reps)); await main(page).getByRole("button", { name: /^שמיר(ה של|ת)/ }).click(); };
   const synced = (page) => page.getByText("נשמר", { exact: true }).waitFor();
   const workoutsOf = async (email) => Object.entries(await documentsOf(email)).filter(([path]) => path.startsWith("workouts/")).map(([, d]) => plain({ mapValue: { fields: d } }));
   const plain = (v) => (v.mapValue ? Object.fromEntries(Object.entries(v.mapValue.fields ?? {}).map(([k, x]) => [k, plain(x)])) : v.arrayValue ? (v.arrayValue.values ?? []).map(plain) : Object.values(v)[0]);
@@ -297,8 +308,8 @@ describe("האפליקציה", { concurrency: 4 }, () => {
   }
   async function started(options) {
     const made = await planned(options);
-    await made.page.getByRole("link", { name: /כל הגוף, דגש על סקוואט/ }).click();
-    await press(made.page, "להתחיל את האימון"); await made.page.locator("[data-exercise]").first().waitFor();
+    await made.page.getByRole("link", { name: /כל הגוף.*דגש על סקוואט/ }).click();
+    await press(made.page, "להתחיל את האימון"); await made.page.locator(".set-now").waitFor();
     return made;
   }
 
@@ -309,11 +320,11 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     assert.match(await page.locator("#experience-problem").textContent(), /לבחור תשובה/);
     await checkPage(page, "שאלת ניסיון");
     await page.check("[name=experience][value=new]"); await press(page, "בניית התוכנית");
-    await page.getByRole("link", { name: /יום ראשון: כל הגוף, דגש על סקוואט/ }).waitFor();
-    await page.getByRole("link", { name: /יום רביעי: כל הגוף, דגש על ישבן/ }).click();
-    await page.getByRole("heading", { name: "כל הגוף, דגש על ישבן" }).waitFor();
+    await page.getByRole("link", { name: /כל הגוף יום ראשון, דגש על סקוואט/ }).waitFor();
+    await page.getByRole("link", { name: /כל הגוף יום רביעי, דגש על ישבן/ }).click();
+    await page.getByText(/דגש על ישבן\. יום רביעי/).waitFor();
     const text = await page.locator("main").textContent();
-    assert.match(text, /1\. היפ ת'ראסט.*2 סטים × 8 חזרות.*מנוחה 120 שניות/); // מתחילה: 2 סטים
+    assert.match(text, /היפ ת'ראסט.*2 סטים × 8 חזרות.*מנוחה 120 שניות/); // מתחילה: 2 סטים
     assert.match(text, /5 דקות של תנועה קלה/);
     await page.getByText("איך עושים את התרגיל").first().click();
     for (const part of ["ביצוע", "נשימה", "דגשים", "טעויות נפוצות"]) await page.getByRole("heading", { name: part }).first().waitFor();
@@ -333,7 +344,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     for (const step of ["types", "gym", "pain", "coach"]) await answer(page, step);
     await at(page, "today"); await page.goto(`${app.url}#/workouts`);
     await page.getByText("התשובות בשאלון השתנו").waitFor(); await page.getByRole("link", { name: /יום ראשון/ }).waitFor();
-    await press(page, "עדכון התוכנית"); await page.getByRole("link", { name: /יום שני: כל הגוף, דגש על סקוואט/ }).waitFor();
+    await press(page, "עדכון התוכנית"); await page.getByRole("link", { name: /כל הגוף יום שני, דגש על סקוואט/ }).waitFor();
   });
 
   test("ימים של יוגה ופילאטיס מופיעים, ובלי ימים אין תוכנית מומצאת", async () => {
@@ -348,39 +359,47 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await answer(page, "schedule", async () => { await page.check('[name=days][value="1"]'); await page.check('[name=days][value="4"]'); });
     for (const step of ["types", "pain", "coach"]) await answer(page, step);
     await at(page, "today"); await page.goto(`${app.url}#/workouts`); await press(page, "בניית התוכנית");
-    await page.getByText("יום שני: יוגה").waitFor(); await page.getByText("יום חמישי: פילאטיס מכשירים").waitFor();
+    await page.getByText("יום שני, הסרטונים עוד לא חוברו").waitFor(); await page.getByText("יום חמישי, אימון בסטודיו").waitFor();
     await checkPage(page, "בלי חדר כושר");
   });
 
   test("אימון מלא: רישום, תיקון, מחיקה, ״ביטול״, סיום ו״בפעם הקודמת״ (WRK-03, WRK-04, UX-01)", async () => {
     const { page, email } = await started();
-    assert.match(await card(page, "goblet-squat").textContent(), /עוד אין רישום קודם\. כדאי לבחור משקל קל ונוח/);
+    assert.match(await main(page).textContent(), /עוד אין רישום קודם\. כדאי לבחור משקל קל ונוח/);
     assert.equal(await page.inputValue("#goblet-squat-weight"), ""); // לא מציעים מספר
     await saveSet(page, "goblet-squat", 12.5, "");
     assert.match(await page.locator("#goblet-squat-reps-problem").textContent(), /מספר שלם/);
     await saveSet(page, "goblet-squat", 12.5, 10);
-    await card(page, "goblet-squat").getByText("12.5 ק״ג, 10 חזרות").waitFor();
+    await main(page).getByText("12.5 ק״ג × 10 חזרות").waitFor();
     // מקלדת: Enter שומר, והמיקוד נשאר בשדה (UX-04)
     await page.fill("#goblet-squat-reps", "8"); await page.keyboard.press("Enter");
-    await card(page, "goblet-squat").getByText("12.5 ק״ג, 8 חזרות").waitFor();
+    await main(page).getByText("12.5 ק״ג × 8 חזרות").waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.id), "goblet-squat-weight");
     // "ביטול" מחזיר במדויק
     await press(page, "ביטול");
-    assert.equal(await card(page, "goblet-squat").getByText("12.5 ק״ג, 8 חזרות").count(), 0);
+    assert.equal(await main(page).getByText("12.5 ק״ג × 8 חזרות").count(), 0);
     await saveSet(page, "goblet-squat", 14, 9);
-    await page.getByRole("button", { name: "תיקון סט 2, סקוואט גביע" }).click();
+    await page.getByRole("button", { name: /סט 2.*בוצע\. תיקון/ }).click();
     assert.equal(await page.inputValue("#goblet-squat-weight"), "14");
     await page.fill("#goblet-squat-weight", "13"); await press(page, "שמירת התיקון");
-    await card(page, "goblet-squat").getByText("13 ק״ג, 9 חזרות").waitFor();
-    await page.getByRole("button", { name: "מחיקת סט 1, סקוואט גביע" }).click();
+    await main(page).getByText("13 ק״ג × 9 חזרות").waitFor();
+    await page.getByRole("button", { name: /סט 1.*בוצע\. תיקון/ }).click(); await press(page, "מחיקת הסט");
     await page.getByText("סט 1 נמחק.").waitFor(); await press(page, "ביטול");
-    await card(page, "goblet-squat").getByText("12.5 ק״ג, 10 חזרות").waitFor();
+    await main(page).getByText("12.5 ק״ג × 10 חזרות").waitFor();
     // בלי משקל, ולכל צד
-    await saveSet(page, "seated-row", "", 10); await card(page, "seated-row").getByText("בלי משקל, 10 חזרות").waitFor();
+    await saveSet(page, "seated-row", "", 10); await main(page).getByText("בלי משקל, 10 חזרות").waitFor();
     assert.equal(await page.locator("#dead-bug-weight").count(), 0);
-    await saveSet(page, "dead-bug", null, 8); await card(page, "dead-bug").getByText("8 חזרות לכל צד", { exact: true }).waitFor();
+    await saveSet(page, "dead-bug", null, 8); await main(page).getByText("8 חזרות לכל צד", { exact: true }).waitFor();
     await checkPage(page, "רישום");
-    await page.reload(); await card(page, "dead-bug").getByText("8 חזרות לכל צד", { exact: true }).waitFor(); // רענון באמצע
+    await page.reload(); await main(page).getByText("8 חזרות לכל צד", { exact: true }).waitFor(); // רענון באמצע
+    // הסקירה: כמה סטים מתוך כמה, ומעבר לתרגיל הבא ולקודם
+    await overview(page);
+    assert.deepEqual(await page.locator("[data-exercise] .count").allTextContents(), ["2 מתוך 3סטים", "0 מתוך 3סטים", "0 מתוך 3סטים", "1 מתוך 3סטים", "0 מתוך 3סטים", "1 מתוך 3סטים"]);
+    await checkPage(page, "סקירה");
+    await open(page, "goblet-squat"); assert.equal(await page.getByRole("link", { name: /לתרגיל הקודם/ }).count(), 0);
+    await page.getByRole("link", { name: "לתרגיל הבא" }).click(); await page.getByRole("heading", { name: "לחיצת חזה עם משקולות" }).waitFor();
+    await page.getByRole("link", { name: "לתרגיל הקודם: סקוואט גביע" }).click(); await page.getByRole("heading", { name: "סקוואט גביע" }).waitFor();
+    await open(page, "dead-bug"); await page.getByRole("link", { name: "לסקירת האימון", exact: true }).click(); await page.getByText("האימון פתוח").waitFor();
     await press(page, "סיום האימון"); await page.getByText(/בוצע\. 4 סטים נרשמו/).waitFor(); await synced(page);
     const [saved] = await workoutsOf(email);
     assert.equal(saved.status, "done");
@@ -388,29 +407,30 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const plan = async () => plain({ mapValue: { fields: (await documentsOf(email))["trainingPlan/current"] } });
     await page.waitForTimeout(300); assert.equal(Number((await plan()).sessions[0].exercises[0].weightKg), 13); // מה שבוצע
     // בפעם הבאה
-    await page.goto(`${app.url}#/workouts`); await page.getByRole("link", { name: /יום ראשון: כל הגוף, דגש על סקוואט/ }).click(); await press(page, "להתחיל את האימון");
-    await card(page, "goblet-squat").getByText("בפעם הקודמת: 12.5 ק״ג, 10 חזרות").waitFor();
-    await press(page, "ביטול האימון"); await at(page, "workouts");
+    await page.goto(`${app.url}#/workouts`); await page.getByRole("link", { name: /כל הגוף יום ראשון, דגש על סקוואט/ }).click(); await press(page, "להתחיל את האימון");
+    await main(page).getByText("בפעם הקודמת: 12.5 ק״ג × 10 חזרות").waitFor();
+    await overview(page); await press(page, "ביטול האימון"); await at(page, "workouts");
     assert.equal((await workoutsOf(email)).length, 1);
   });
 
   test("פלאנק בשניות, והחלפה אחרי סט: הסט נשאר (WRK-05)", async () => {
     const { page, email } = await started();
     await saveSet(page, "seated-row", 30, 10);
-    await card(page, "seated-row").getByRole("link", { name: "החלפת התרגיל" }).click();
+    await main(page).getByRole("link", { name: "החלפת התרגיל" }).click();
     await page.locator("[name=to]").first().waitFor();
     assert.deepEqual((await page.locator("[name=to]").evaluateAll((all) => all.map((x) => x.value))).sort(), ["dumbbell-row", "lat-pulldown"]);
     await press(page, "החלפה"); assert.match(await page.locator("#to-problem").textContent(), /לבחור תרגיל/);
     await checkPage(page, "החלפה");
     await page.check("[value=dumbbell-row]"); await page.check("[value=always]"); await press(page, "החלפה");
-    await card(page, "dumbbell-row").waitFor();
+    await page.getByRole("heading", { name: "חתירה עם משקולת" }).waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.textContent), "חתירה עם משקולת");
-    assert.match(await card(page, "seated-row").textContent(), /הוחלף בחתירה עם משקולת.*30 ק״ג, 10 חזרות/);
-    assert.match(await card(page, "dumbbell-row").textContent(), /2 סטים × 8 חזרות לכל צד/);
+    assert.match(await main(page).textContent(), /2 סטים × 8 חזרות לכל צד/);
+    await open(page, "seated-row"); assert.match(await main(page).textContent(), /הוחלף בחתירה עם משקולת.*30 ק״ג × 10 חזרות/);
+    await open(page, "dead-bug");
     // דד באג לפלאנק
-    await card(page, "dead-bug").getByRole("link", { name: "החלפת התרגיל" }).click(); await page.check("[value=plank]"); await page.check("[value=today]"); await press(page, "החלפה");
-    assert.equal(await card(page, "dead-bug").count(), 0);
-    await saveSet(page, "plank", null, 25); await card(page, "plank").getByText("25 שניות", { exact: true }).waitFor(); await synced(page);
+    await main(page).getByRole("link", { name: "החלפת התרגיל" }).click(); await page.check("[value=plank]"); await page.check("[value=today]"); await press(page, "החלפה");
+    await page.getByRole("heading", { name: "פלאנק" }).waitFor(); await overview(page); assert.equal(await card(page, "dead-bug").count(), 0);
+    await saveSet(page, "plank", null, 25); await main(page).getByText("25 שניות", { exact: true }).waitFor(); await synced(page);
     const [saved] = await workoutsOf(email), plan = plain({ mapValue: { fields: (await documentsOf(email))["trainingPlan/current"] } });
     assert.deepEqual(saved.exercises.filter((e) => e.sets.length).map((e) => [e.exerciseId, Number(e.sets[0].reps)]), [["seated-row", 10], ["plank", 25]]);
     assert.deepEqual(plan.sessions[0].exercises.map((e) => e.exerciseId), ["goblet-squat", "dumbbell-bench-press", "romanian-deadlift", "dumbbell-row", "shoulder-press", "dead-bug"]);
@@ -418,25 +438,25 @@ describe("האפליקציה", { concurrency: 4 }, () => {
 
   test("כאב: הפניה לאיש מקצוע, אזהרה מעל הפעם הקודמת, ו״ביטול״ (WRK-09, SAF-05)", async () => {
     const { page, email } = await started();
-    await saveSet(page, "goblet-squat", 10, 10); await press(page, "סיום האימון"); await synced(page);
-    await page.goto(`${app.url}#/workouts`); await page.getByRole("link", { name: /יום ראשון: כל הגוף, דגש על סקוואט/ }).click(); await press(page, "להתחיל את האימון");
+    await saveSet(page, "goblet-squat", 10, 10); await overview(page); await press(page, "סיום האימון"); await synced(page);
+    await page.goto(`${app.url}#/workouts`); await page.getByRole("link", { name: /כל הגוף יום ראשון, דגש על סקוואט/ }).click(); await press(page, "להתחיל את האימון");
     const report = async (area) => { await page.getByRole("link", { name: "דיווח על כאב" }).click(); await page.locator("[name=area]").first().waitFor(); await page.check(`[value=${area}]`); await press(page, "שמירת הדיווח"); await page.getByText("הדיווח נשמר.").waitFor(); };
     await report("back"); await press(page, "ביטול");
     assert.equal(await page.getByText("דיווחת על כאב").count(), 0);
     await report("knee"); await page.getByText(/דיווחת על כאב \(ברך\).*לפנות לאיש או אשת מקצוע/).waitFor();
     await saveSet(page, "goblet-squat", 12, 10);
-    await card(page, "goblet-squat").getByText(/נרשם יותר מהפעם הקודמת.*הרישום נשמר/).waitFor();
-    await saveSet(page, "dumbbell-bench-press", 12, 10); assert.equal(await card(page, "dumbbell-bench-press").getByText("דווח כאב").count(), 0);
+    await main(page).getByText(/נרשם יותר מהפעם הקודמת.*הרישום נשמר/).waitFor();
+    await saveSet(page, "dumbbell-bench-press", 12, 10); assert.equal(await main(page).getByText("דווח כאב").count(), 0);
     await checkPage(page, "אימון עם כאב");
-    await press(page, "סיום האימון"); await synced(page); await page.waitForTimeout(300);
+    await overview(page); await press(page, "סיום האימון"); await synced(page); await page.waitForTimeout(300);
     const saved = (await workoutsOf(email)).find((w) => w.pain.length), plan = plain({ mapValue: { fields: (await documentsOf(email))["trainingPlan/current"] } });
     assert.deepEqual([saved.pain, saved.exercises[0].sets[0].weightKg], [[{ area: "knee" }], "12"]);
     assert.deepEqual(plan.sessions[0].exercises.slice(0, 2).map((e) => e.weightKg), ["10", "12"]); // בברך לא עולה
     // כאב בגב: גוד מורנינג לא מוצע
-    const options = async () => { await page.goto(`${app.url}#/workouts`); await page.getByRole("link", { name: /יום רביעי: כל הגוף, דגש על ישבן/ }).click(); await press(page, "להתחיל את האימון"); await card(page, "hip-thrust").getByRole("link", { name: "החלפת התרגיל" }).click(); await page.locator("[name=to]").first().waitFor(); return page.locator("[name=to]").evaluateAll((all) => all.map((x) => x.value)); };
+    const options = async () => { await page.goto(`${app.url}#/workouts`); await page.getByRole("link", { name: /כל הגוף יום רביעי, דגש על ישבן/ }).click(); await press(page, "להתחיל את האימון"); await page.getByRole("heading", { name: "היפ ת'ראסט" }).waitFor(); await main(page).getByRole("link", { name: "החלפת התרגיל" }).click(); await page.locator("[name=to]").first().waitFor(); return page.locator("[name=to]").evaluateAll((all) => all.map((x) => x.value)); };
     assert.ok((await options()).includes("good-morning")); await page.getByText("קל מאוד").waitFor();
-    await page.getByRole("link", { name: "לאימון" }).click(); await report("back");
-    await card(page, "hip-thrust").getByRole("link", { name: "החלפת התרגיל" }).click(); await page.locator("[name=to]").first().waitFor();
+    await page.getByRole("link", { name: "לאימון" }).click(); await report("back"); await open(page, "hip-thrust");
+    await main(page).getByRole("link", { name: "החלפת התרגיל" }).click(); await page.locator("[name=to]").first().waitFor();
     assert.equal(await page.locator("[value=good-morning]").count(), 0);
   });
 
@@ -447,11 +467,11 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await app.disconnect(page);
     await saveSet(page, "goblet-squat", 10, 9); await page.getByText("נשמר בטלפון, מחכה לחיבור").waitFor();
     await page.reload(); // האפליקציה נפתחת בלי רשת
-    await card(page, "goblet-squat").getByText("10 ק״ג, 9 חזרות").waitFor();
+    await main(page).getByText("10 ק״ג × 9 חזרות").waitFor();
     await saveSet(page, "goblet-squat", 10, 8);
-    await card(page, "romanian-deadlift").getByRole("link", { name: "החלפת התרגיל" }).click(); await page.locator("[name=to]").first().waitFor();
+    await open(page, "romanian-deadlift"); await main(page).getByRole("link", { name: "החלפת התרגיל" }).click(); await page.locator("[name=to]").first().waitFor();
     assert.equal(await page.locator("[value=good-morning]").count(), 0); // בלי חיבור לא ידוע אם יש כאב
-    await page.goto(`${app.url}#/today`); await page.getByText("אימון פתוח").waitFor(); assert.match(await heading(page), /נועה/);
+    await page.goto(`${app.url}#/today`); await page.getByText("אימון פתוח").waitFor(); assert.match(await main(page).textContent(), /נועה/);
     // השאלון צריך חיבור
     await page.goto(`${app.url}#/start/name`); await page.getByRole("heading", { name: "הנתונים לא נטענו" }).waitFor();
     // יציאה: אזהרה לפני שהרישום נמחק
@@ -471,9 +491,117 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const text = (stringValue) => ({ stringValue }), int = (integerValue) => ({ integerValue }), list = (...values) => ({ arrayValue: { values } }), map = (fields) => ({ mapValue: { fields } });
     await put(`users/${await uidOf(email)}/trainingPlan/current`, { name: text("x"), sessions: list(map({ sessionId: text("lower"), name: text("פלג גוף תחתון"), weekday: int(0), start: text("18:00"), minutes: int(60), exercises: list(map({ exerciseId: text("squat"), name: text("סקוואט"), region: text("lower"), sets: int(3), reps: int(10), weightKg: int(40), restSec: int(90) })) })) });
     await page.reload(); await page.goto(`${app.url}#/workouts`); await page.getByText("לא נבנתה מהשאלון").waitFor();
-    await page.getByRole("link", { name: /פלג גוף תחתון/ }).click(); await page.getByText("אין עוד הנחיות").waitFor();
-    await press(page, "להתחיל את האימון"); await saveSet(page, "squat", 40, 10); await synced(page);
+    await page.getByRole("link", { name: /פלג גוף תחתון/ }).click(); await page.getByText("איך עושים").click(); await page.getByText("אין עוד הנחיות").waitFor();
+    await press(page, "להתחיל את האימון"); await saveSet(page, "squat", 40, 10); await synced(page); await overview(page);
     await press(page, "סיום האימון"); await synced(page); assert.equal((await workoutsOf(email))[0].exercises[0].exerciseId, "squat");
+  });
+
+  // ---- טיימר המנוחה (WRK-12) ----
+  const restKept = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("liftn-rest")));
+  test("טיימר: מתחיל אחרי סט, נשאר מדויק ברענון ובמעבר מסך, ולא חוסם רישום (WRK-12)", async () => {
+    const { page, email } = await started(), box = page.locator("section[aria-label=מנוחה]"), timer = page.getByRole("timer");
+    await page.evaluate(() => { window.buzz = 0; navigator.vibrate = () => { window.buzz++; return true; }; });
+    assert.equal(await box.count(), 0);
+    await saveSet(page, "goblet-squat", 10, 8); await box.getByText("לנשום ולהתרווח").waitFor();
+    const first = await restKept(page);
+    assert.deepEqual([first.total, first.exerciseId, first.set], [120, "goblet-squat", 0]);
+    assert.match(await timer.textContent(), /^(2:00|1:5\d)$/);
+    await checkPage(page, "מנוחה");
+    // ביטול של הסט עוצר, ותיקון לא מתחיל מחדש
+    await press(page, "ביטול"); assert.equal(await box.count(), 0); assert.equal(await restKept(page), null);
+    await saveSet(page, "goblet-squat", 10, 8); const kept = await restKept(page);
+    await page.getByRole("button", { name: /סט 1.*בוצע\. תיקון/ }).click(); await page.fill("#goblet-squat-reps", "9"); await press(page, "שמירת התיקון");
+    assert.equal((await restKept(page)).endsAt, kept.endsAt);
+    // תרגיל אחר, הסקירה ורענון: אותה שעת סיום
+    await page.getByRole("link", { name: "לתרגיל הבא" }).click(); await box.waitFor(); await overview(page); await box.waitFor();
+    await page.reload(); await box.waitFor(); assert.equal((await restKept(page)).endsAt, kept.endsAt);
+    await press(page, "עוד 15 שניות"); assert.equal((await restKept(page)).endsAt, kept.endsAt + 15000);
+    // הסוף: הודעה ורטט אחד
+    await page.evaluate(() => { window.buzz = 0; navigator.vibrate = () => { window.buzz++; return true; }; const rest = JSON.parse(localStorage["liftn-rest"]); rest.endsAt = Date.now() + 1500; localStorage["liftn-rest"] = JSON.stringify(rest); });
+    await open(page, "goblet-squat"); await box.getByText("אפשר להמשיך לסט הבא").waitFor(); await page.waitForTimeout(600);
+    assert.equal(await page.evaluate(() => window.buzz), 1);
+    await press(page, "לסגור"); assert.equal(await box.count(), 0);
+    // דילוג, ומחיקת הסט שהתחיל את המנוחה
+    await saveSet(page, "goblet-squat", 10, 8); await press(page, "לדלג"); assert.equal(await restKept(page), null);
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), "H1");
+    await saveSet(page, "goblet-squat", 10, 7); await box.waitFor();
+    await page.getByRole("button", { name: /סט 3.*בוצע\. תיקון/ }).click(); await press(page, "מחיקת הסט"); assert.equal(await box.count(), 0);
+    // לא נשמר בחשבון
+    await synced(page); assert.ok(!/endsAt|restBox|liftn-rest/.test(JSON.stringify(await documentsOf(email))));
+    await saveSet(page, "goblet-squat", 10, 7); await box.waitFor(); await synced(page); await logout(page);
+    assert.equal(await page.evaluate(() => localStorage.length), 0);
+  });
+
+  test("טיימר: לא מתחיל אחרי הסט האחרון של התרגיל האחרון (WRK-12)", async () => {
+    const { page } = await started(), box = page.locator("section[aria-label=מנוחה]");
+    await saveSet(page, "dead-bug", null, 8); await box.waitFor(); await saveSet(page, "dead-bug", null, 8); await box.waitFor();
+    await saveSet(page, "dead-bug", null, 8); await page.getByText("סט 3 נשמר").waitFor(); assert.equal(await box.count(), 0);
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "לסקירת האימון");
+    await press(page, "עוד סט"); await saveSet(page, "dead-bug", null, 8); assert.equal(await box.count(), 0);
+    // הסט האחרון של תרגיל שאינו האחרון: יש מנוחה
+    for (let i = 0; i < 3; i++) await saveSet(page, "seated-row", 20, 8);
+    await box.waitFor(); await overview(page); await press(page, "סיום האימון"); assert.equal(await box.count(), 0); assert.equal(await restKept(page), null);
+  });
+
+  test("המשקל: פלוס ומינוס של 2.5, הקלדה, ובלי הצעה (WRK-03)", async () => {
+    const { page } = await started(), weight = () => page.inputValue("#goblet-squat-weight");
+    await press(page, "פחות 2.5 ק״ג"); assert.equal(await weight(), "");
+    await press(page, "עוד 2.5 ק״ג"); await press(page, "עוד 2.5 ק״ג"); assert.equal(await weight(), "5");
+    await page.fill("#goblet-squat-weight", "11.25"); await press(page, "עוד 2.5 ק״ג"); assert.equal(await weight(), "13.75");
+    await page.fill("#goblet-squat-weight", "299"); await press(page, "עוד 2.5 ק״ג"); assert.equal(await weight(), "300");
+    assert.equal(await page.inputValue("#goblet-squat-reps"), ""); // היעד כתוב, ולא ממלאים לבד
+    await page.getByText("היעד: 8 חזרות").first().waitFor();
+  });
+
+  test("ביקור אחד עם חיבור: הפונטים, שתי המאמנות והתנועה נפתחים גם בלי חיבור (UX-05)", async () => {
+    const { page } = await planned({ worker: true });
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; }); await page.reload(); await page.waitForTimeout(1500);
+    await app.disconnect(page); await page.goto(`${app.url}#/today`); await page.reload(); await page.locator(".hero .cut").waitFor();
+    const found = await page.evaluate(async () => {
+      const paths = ["ui/fonts/google-sans-400-700.woff2", "ui/fonts/gveret-levin-400.woff2", "vendor/motion.js", ...["lia", "nitzan"].flatMap((c) => [`ui/photos/${c}-cutout.webp`, `ui/photos/thumb-${c}-upper.webp`, `ui/photos/thumb-${c}-legs.webp`])];
+      const missing = []; for (const path of paths) if (!(await fetch(path).catch(() => null))?.ok) missing.push(path);
+      await Promise.all([document.fonts.load("16px 'Google Sans'"), document.fonts.load("16px 'Gveret Levin'")]);
+      return [missing, document.fonts.check("16px 'Google Sans'"), document.fonts.check("16px 'Gveret Levin'"), document.querySelector(".hero .cut").naturalWidth > 0];
+    });
+    assert.deepEqual(found, [[], true, true, true]);
+  });
+
+  test("המשפט של המאמנת: אין משפט כשיש כאב או בלי יעדים (BOT-06, SAF-05)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email), line = page.locator(".hand");
+    await page.goto(`${app.url}#/today`); await line.waitFor();
+    await put(`users/${uid}/workouts/x1`, { date: { stringValue: todayInIsrael() }, sessionId: { stringValue: "full-a" }, name: { stringValue: "כל הגוף" }, status: { stringValue: "done" }, exercises: { arrayValue: {} }, pain: { arrayValue: { values: [{ mapValue: { fields: { area: { stringValue: "knee" } } } }] } } });
+    await page.reload(); await page.locator(".week .done").waitFor(); assert.equal(await line.count(), 0);
+    const other = await signedUp(); await finish(other.page, { safety: "yes" }); await other.page.locator(".say").waitFor();
+    assert.equal(await other.page.locator(".hand").count(), 0);
+  });
+
+  test("תנועה: עובדת, והמסך זמין מיד. בהפחתת תנועה שום דבר לא זז (UX-10)", async () => {
+    for (const motion of [true, false]) {
+      const page = await app.open({ motion }); await fillSignup(page, { email: newEmail() }); await finish(page);
+      await page.evaluate(() => { const real = Element.prototype.animate; window.moved = []; Element.prototype.animate = function (frames, ...rest) { window.moved.push(...Object.keys(Array.isArray(frames) ? frames[0] : frames)); return real.call(this, frames, ...rest); }; });
+      await page.locator(".nav a").nth(4).click(); await at(page, "coaches"); await page.locator(".nav a").first().click(); await at(page, "today");
+      const moved = [...new Set(await page.evaluate(() => window.moved))].filter((x) => !["easing", "composite", "offset"].includes(x)).sort();
+      assert.deepEqual(moved, motion ? ["opacity", "transform"] : []);
+      await page.locator(".hero .cut").waitFor(); await page.waitForTimeout(motion ? 700 : 0);
+      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(".sheet, .cut, .spot")].map((x) => [getComputedStyle(x).opacity, getComputedStyle(x).transform])), [["1", "none"], ["1", "none"], ["1", "none"]]);
+    }
+  });
+
+  test("כל מסך בגופן של 200%, ברוחב 360 ו-390: בלי גלילה לרוחב ובלי טקסט חתוך (UX-10)", async () => {
+    const { page } = await started(), log = (await page.evaluate(() => location.hash.slice(2))), base = log.split("/exercise")[0];
+    await saveSet(page, "goblet-squat", 102.25, 10);
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 780 });
+      for (const path of ["today", "workouts", "workouts/session/full-a", log, base, `${base}/pain`, "nutrition", "progress", "coaches", "settings", "start/schedule", "start/coach"]) {
+        await page.goto(`${app.url}#/${path}`); await at(page, path); await page.locator("h1").waitFor();
+        // בגודל רגיל אף מילה בכותרת לא נשברת באמצע
+        assert.deepEqual(await page.evaluate(() => { const text = document.querySelector("h1").firstChild, range = document.createRange(); return [...text.data.matchAll(/\S+/g)].filter((m) => { range.setStart(text, m.index); range.setEnd(text, m.index + m[0].length); return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1; }).map((m) => m[0]); }), [], `${width}: ${path}, כותרת`);
+        await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; }); await page.waitForTimeout(60);
+        const bad = await page.evaluate(() => [document.documentElement.scrollWidth > innerWidth && "גלילה לרוחב", ...[...document.querySelectorAll("main *, .nav *")].filter((x) => x.childNodes.length && [...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && x.checkVisibility() && !x.closest(".sr-only, .label")).filter((x) => { const r = x.getBoundingClientRect(); return r.width > 2 && (r.left < -1 || r.right > innerWidth + 1); }).map((x) => x.outerHTML.slice(0, 120))].filter(Boolean));
+        assert.deepEqual(bad, [], `${width}: ${path}`);
+        await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+      }
+    }
   });
 
   // ---- סיכום השבוע (AUT-01, AUT-02, AUT-04) ----
@@ -520,7 +648,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
       const { page } = await started({ width, height }), log = await page.evaluate(() => location.hash.slice(2));
       await saveSet(page, "goblet-squat", 100.25, 10); await page.locator("details").first().evaluate((d) => { d.open = true; });
       await checkPage(page, "רישום");
-      const paths = ["today", "workouts", "workouts/session/full-a", log, `${log}/swap/goblet-squat`, `${log}/pain`];
+      const paths = ["today", "workouts", "workouts/session/full-a", log, log.split("/exercise")[0], `${log.split("/exercise")[0]}/swap/goblet-squat`, `${log.split("/exercise")[0]}/pain`];
       for (const path of paths) { await page.goto(`${app.url}#/${path}`); await at(page, path); await checkPage(page, path); }
       await page.setViewportSize({ width: Math.max(320, width / 2), height: height / 2 });
       for (const path of paths) { await page.goto(`${app.url}#/${path}`); await at(page, path); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `200%: ${path}`); }
@@ -549,7 +677,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
 
   test("מקלדת בלבד: הרשמה וצעד בשאלון, והמיקוד עובר לכותרת", async () => {
     const page = await app.open(), type = async (text) => { await page.keyboard.press("Tab"); await page.keyboard.type(text); };
-    await page.locator(".duo").waitFor(); await page.goto(`${app.url}#/signup`);
+    await page.locator(".welcome").waitFor(); await page.goto(`${app.url}#/signup`);
     await page.waitForFunction(() => document.activeElement.tagName === "H1");
     await type("30"); await type(newEmail()); await type(PASSWORD);
     await page.keyboard.press("Tab"); await page.keyboard.press("Space"); await page.keyboard.press("Enter");
@@ -585,7 +713,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.click("[type=submit]"); await page.locator("#password-problem:not(:empty)").waitFor();
     const wrong = await frame("password");
     assert.equal(calm[0], "none");
-    assert.deepEqual([active[0], active[1], wrong[0]], ["solid", "3px", "solid"]);
+    assert.deepEqual([active[0], active[1], wrong[0]], ["solid", "2px", "solid"]);
     assert.notEqual(active[2], wrong[2]);
     assert.equal(await page.getAttribute("#password", "aria-invalid"), "true");
     assert.match(await page.getAttribute("#password", "aria-describedby"), /password-problem/);
@@ -905,6 +1033,22 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.goto(`${app.url}#/coaches/chat`); await at(page, "coaches/chat"); await page.getByText("של lia").waitFor();
     await press(page, "שיחה חדשה"); assert.equal(await page.locator("[role=log] > div").count(), 0);
     assert.equal(await page.evaluate(() => document.activeElement.id), "message");
+  });
+
+  test("שיחה: שדה הכתיבה והשליחה צמודים למטה, מעל התפריט, בכל גובה (BOT-01)", async () => {
+    const { page } = await chatPage((body, n) => [200, { reply: "שורה ארוכה של תשובה. ".repeat(20), remaining: 20 - n, limit: 20 }]);
+    await page.goto(`${app.url}#/coaches/chat`); await press(page, "הבנתי, אפשר להתחיל");
+    const places = () => page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), field = r(".composer .field-box"), nav = r(".nav"), send = r(".send"); return { gap: nav.top - field.bottom, send: send.top >= field.top && send.bottom <= field.bottom, wide: document.documentElement.scrollWidth <= innerWidth, still: document.documentElement.scrollHeight <= innerHeight, warned: r("#message-hint").height > 0 }; });
+    const good = async (name) => { const p = await places(); assert.ok(p.gap >= 0 && p.gap <= 32 && p.send && p.wide && p.still && p.warned, `${name}: ${JSON.stringify(p)}`); };
+    await good("ריק");
+    for (let i = 0; i < 3; i++) { await ask(page, `שאלה ${i}`); await page.locator("[role=log] > div").nth(i * 2 + 1).waitFor(); }
+    for (const [width, height] of [[360, 740], [390, 844], [360, 560], [360, 420]]) { await page.setViewportSize({ width, height }); await good(`${width}×${height}`); }
+    // השדה גדל עד 4 שורות
+    await page.setViewportSize({ width: 360, height: 740 }); const tall = () => page.locator("#message").evaluate((x) => x.getBoundingClientRect().height), one = await tall();
+    await page.fill("#message", Array(12).fill("שורה").join("\n")); assert.ok(await tall() > one * 2 && await tall() <= 113, String(await tall())); await good("שדה גבוה");
+    // מקלדת פתוחה: החלון קטן, והתפריט יורד
+    await page.locator("#message").focus(); await page.waitForTimeout(50); await page.setViewportSize({ width: 360, height: 420 }); await page.waitForFunction(() => document.documentElement.classList.contains("typing"));
+    assert.ok(await page.evaluate(() => innerHeight - document.querySelector(".composer .field-box").getBoundingClientRect().bottom) <= 40);
   });
 
   test("שיחה: מקלדת בלבד, במחשב ובהגדלה", async () => {

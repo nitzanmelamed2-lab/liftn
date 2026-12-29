@@ -5,8 +5,10 @@ import { painIn } from "../agent/limits.js";
 import { EXERCISES, GROUPS } from "../app/workouts/exercises.js";
 import { answersChanged, buildPlan, canStepUp, groupOf, MAX_MINUTES, missingAnswers, rebuildPlan, tooClose, weeklySets } from "../app/workouts/plan.js";
 import {
-  alternatives, applyChange, finishWorkout, hurts, isIncrease, nextUp, PAIN_AREAS, PAIN_DAYS, painNow, previousSet, previousSets, setCount, startWorkout, swapIn, swapInPlan, weightChanges,
+  alternatives, applyChange, finishWorkout, hurts, isIncrease, nextUp, PAIN_AREAS, PAIN_DAYS, painNow, previousSet, previousSets, setCount, startWorkout, swapIn, swapInPlan, weightChanges, upcoming, weekDays,
 } from "../app/workouts/log.js";
+import { equipment, focusOf } from "../app/workouts/facts.js";
+import { addTime, clock, needsRest, partLeft, secondsLeft, startRest } from "../app/workouts/rest.js";
 
 const some = { experience: "some", since: "2027-01-01" }, fresh = { ...some, experience: "new" };
 const person = (extra) => ({ noTargets: false, pauseLoadChanges: false, workoutTypes: ["gym"], ...extra });
@@ -216,4 +218,36 @@ test("האימון הבא", () => {
   assert.deepEqual([nextUp(plan, [], TODAY).sessionId, nextUp(plan, [], TODAY).in], ["full-a", 0]);
   assert.equal(nextUp(plan, [{ date: TODAY, status: "done", sessionId: "full-a" }], TODAY).type, "yoga");
   assert.equal(nextUp({ sessions: [], activities: [] }, [], TODAY), null);
+});
+
+test("טיימר המנוחה: לפי שעת הסיום (WRK-12)", () => {
+  const rest = startRest({ workoutId: "w", exerciseId: "plank", set: 0, sec: 90 }, 1000);
+  assert.deepEqual([secondsLeft(rest, 1000), secondsLeft(rest, 46_000), secondsLeft(rest, 500_000)], [90, 45, 0]);
+  assert.deepEqual([partLeft(rest, 1000), partLeft(rest, 46_000), partLeft(rest, 91_000)], [1, 0.5, 0]);
+  assert.equal(secondsLeft(addTime(rest, 46_000), 46_000), 60); assert.equal(secondsLeft(addTime(rest, 200_000), 200_000), 15);
+  assert.deepEqual([clock(84), clock(5), clock(0)], ["1:24", "0:05", "0:00"]);
+});
+test("מנוחה: לא אחרי הסט האחרון של התרגיל האחרון, ולא כשאין זמן בתוכנית (WRK-12)", () => {
+  const e = (exerciseId, done, more = {}) => ({ exerciseId, sets: Array(done).fill({}), target: { sets: 3, reps: 8, restSec: 90 }, ...more }), w = (...exercises) => ({ status: "in_progress", exercises });
+  assert.equal(needsRest(w(e("a", 3), e("b", 0)), "a"), true);
+  assert.equal(needsRest(w(e("a", 0), e("b", 2)), "b"), true);
+  assert.equal(needsRest(w(e("a", 0), e("b", 3)), "b"), false);
+  assert.equal(needsRest(w(e("a", 3), e("b", 3)), "a"), false); // הכול בוצע, לא לפי הסדר
+  assert.equal(needsRest(w(e("a", 3), e("b", 1, { replacedBy: "c" })), "a"), false);
+  assert.equal(needsRest(w(e("a", 1, { target: { sets: 3, reps: 8 } }), e("b", 0)), "a"), false);
+  assert.equal(needsRest({ ...w(e("a", 1), e("b", 0)), status: "done" }, "a"), false);
+});
+test("ימי השבוע והאימונים הבאים", () => {
+  const plan = { sessions: [{ sessionId: "a", weekday: 0 }, { sessionId: "b", weekday: 3 }], activities: [{ type: "yoga", weekday: 5 }] };
+  const days = weekDays(plan, [{ date: "2026-12-27", status: "done", sessionId: "a" }], "2026-12-28");
+  assert.deepEqual([days[0].date, days[6].date], ["2026-12-27", "2027-01-02"]);
+  assert.deepEqual(days.map((d) => d.state), ["done", "", "", "planned", "", "planned", ""]);
+  assert.equal(weekDays(plan, [], "2026-12-28")[0].state, ""); // עבר בלי רישום לא מסומן כפספוס
+  assert.deepEqual(upcoming(plan, [], "2026-12-28").map((x) => x.in), [2, 4, 6]);
+});
+test("ציוד ומיקוד נגזרים מהתרגילים, ובלי ניחוש", () => {
+  const of = (...ids) => ids.map((exerciseId) => ({ exerciseId }));
+  assert.deepEqual([equipment(of("goblet-squat", "hip-thrust", "leg-curl")), focusOf(of("goblet-squat", "dead-bug"))], ["משקולות, מוט, מכונות", "רגליים וישבן"]);
+  assert.deepEqual([equipment(of("plank")), focusOf(of("plank")), focusOf(of("bench-press", "seated-row"))], ["בלי ציוד", "בטן", "חזה, גב"]);
+  assert.deepEqual([equipment(of("squat")), focusOf(of("goblet-squat", "squat"))], [null, null]);
 });

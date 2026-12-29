@@ -1,9 +1,12 @@
 // פתיחת האפליקציה בלי אינטרנט (UX-05). עם חיבור תמיד נטענת הגרסה החדשה, והעותק משמש רק כשאין רשת.
-const CACHE = "liftn-1", WAIT_MS = 5000;
+const CACHE = "liftn-2", WAIT_MS = 5000;
 const FIREBASE = "https://www.gstatic.com/firebasejs/";
 const HOME = new URL("./", self.location).href;
 // הדמויות כבדות, ודף הבדיקה עובד רק עם חיבור
-const SKIP = ["avatar/model/", "vendor/", "check/", "sw.js"].map((path) => HOME + path);
+const SKIP = ["avatar/model/", "vendor/three.js", "check/", "sw.js"].map((path) => HOME + path);
+// נשמרים כבר בביקור הראשון, גם אם עוד לא הוצגו: פונטים, מאמנות ותמונות קטנות
+const LOOKS = ["ui/fonts/google-sans-400-700.woff2", "ui/fonts/gveret-levin-400.woff2", "ui/brand/liftn-logo-small.svg",
+  ...["lia", "nitzan"].flatMap((coach) => [`${coach}-cutout`, `thumb-${coach}-upper`, `thumb-${coach}-legs`]).map((name) => `ui/photos/${name}.webp`)].map((path) => HOME + path);
 const ours = (url) => url.startsWith(FIREBASE) || (url.startsWith(HOME) && !SKIP.some((path) => url.startsWith(path)));
 const keyOf = (request) => (request.mode === "navigate" ? new URL(request.url).origin + new URL(request.url).pathname : request.url);
 
@@ -16,7 +19,7 @@ self.addEventListener("activate", (event) => event.waitUntil((async () => {
 // הקבצים שנטענו לפני שהקובץ הזה התחיל לעבוד
 self.addEventListener("message", (event) => event.waitUntil((async () => {
   const cache = await caches.open(CACHE);
-  await Promise.all([...new Set(event.data)].filter(ours).map(async (url) => {
+  await Promise.all([...new Set([...event.data, ...LOOKS])].filter(ours).map(async (url) => {
     if (await cache.match(url)) return;
     const response = await fetch(url).catch(() => null);
     if (response?.ok) await cache.put(url, response);

@@ -21,19 +21,27 @@ test("צבעים וגופנים מוגדרים רק ב-theme.css", () => {
   }
 });
 
+// בכל מעבר צבע נבדקים שני הקצוות
+const PAPER = ["bg", "surface", "field", "pink-from", "pink-to", "lilac-from", "lilac-to", "week-from", "week-to", "note", "done"];
+const SHEETS = ["details-1", "details-2", "details-3", "exercise-1", "exercise-2", "exercise-3", "lia-card-1", "lia-card-2", "nitzan-card-1", "nitzan-card-2", "rose-from", "rose-to"];
+const DARK = ["fill-from", "fill-to", "fill-soft", "lia-1", "lia-2", "lia-3", "nitzan-1", "nitzan-2", "nitzan-3"];
+const check = (pairs, least) => { for (const [mark, under] of pairs) assert.ok(between(mark, under) >= least, `${mark} על ${under}: ${between(mark, under).toFixed(2)}`); };
+
 test("ניגודיות של טקסט: 4.5 לפחות", () => {
-  const pairs = [
-    ...["bg", "surface", "soft", "calm", "box-from", "box-to"].flatMap((under) => [["text", under], ["text-muted", under]]),
-    ...["bg", "surface", "soft", "box-from", "box-to"].map((under) => ["action", under]), // לא על calm: שם 4.16
-    ["on-action", "fill-from"], ["on-action", "fill-to"], ["on-dark", "deep"], ["deep", "surface"], ["error", "surface"], ["error", "bg"], ["text", "studio"],
-  ];
-  for (const [text, under] of pairs) assert.ok(between(text, under) >= 4.5, `${text} על ${under}: ${between(text, under).toFixed(2)}`);
+  check([
+    ...[...PAPER, ...SHEETS].flatMap((under) => [["text", under], ["text-muted", under]]),
+    ...PAPER.map((under) => ["action", under]), ...DARK.map((under) => ["on-dark", under]),
+    ["on-light", "light-from"], ["on-light", "light-to"], ["on-light", "surface"], ["text", "studio"],
+    ...["bg", "surface", "field", "pink-from", "pink-to"].map((under) => ["error", under]),
+  ], 4.5);
 });
 
 test("ניגודיות של מסגרות וסימנים: 3 לפחות", () => {
-  for (const [mark, under] of [["outline", "bg"], ["outline", "surface"], ["action", "bg"], ["outline", "box-to"], ["accent", "surface"], ["text", "bg"], ["error", "bg"], ["action", "badge"], ["on-action", "fill-badge"], ["fill-from", "box-to"]]) {
-    assert.ok(between(mark, under) >= 3, `${mark} על ${under}: ${between(mark, under).toFixed(2)}`);
-  }
+  check([
+    ...["bg", "surface", "field", "pink-from", "pink-to", "lilac-from", "rose-from"].map((under) => ["outline", under]),
+    ...["bg", "surface", "done", "pink-from", "week-from", "ring-track"].map((under) => ["action", under]),
+    ["ring-dark", "fill-from"], ["ring-dark", "fill-to"], ["ring-dark", "ring-dark-track"], ["on-dark", "action"], ["text", "bg"], ["text", "done"],
+  ], 3);
 });
 
 test("הקבצים שנוצרים מהעיצוב מעודכנים", () => {

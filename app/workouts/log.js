@@ -97,10 +97,22 @@ export function weightChanges(plan, workout, pain) {
 export const applyChange = (plan, change) => (change.type === "swap" ? swapInPlan(plan, change.sessionId, change.from, change.to, change.weightKg)
   : { ...plan, sessions: plan.sessions.map((s) => ({ ...s, exercises: s.exercises.map((e) => (e.exerciseId === change.exerciseId ? { ...e, weightKg: change.weightKg } : e)) })) });
 
-// האימון או הפעילות הבאים. in: בעוד כמה ימים
-export function nextUp(plan, workouts, today) {
+// האימונים והפעילויות הבאים, לפי הסדר. in: בעוד כמה ימים
+export function upcoming(plan, workouts, today) {
   const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
   const done = new Set(workouts.filter((w) => w.date === today && w.status === "done").map((w) => w.sessionId));
   return [...plan.sessions, ...(plan.activities ?? [])].map((x) => ({ ...x, in: (x.weekday - weekday + 7) % 7 }))
-    .map((x) => (x.in === 0 && done.has(x.sessionId) ? { ...x, in: 7 } : x)).sort((a, b) => a.in - b.in)[0] ?? null;
+    .map((x) => (x.in === 0 && done.has(x.sessionId) ? { ...x, in: 7 } : x)).sort((a, b) => a.in - b.in);
+}
+export const nextUp = (plan, workouts, today) => upcoming(plan, workouts, today)[0] ?? null;
+
+// ימי השבוע הנוכחי, מראשון עד שבת. עבר שלא בוצע לא מסומן: זה לא מסך של פספוסים
+export function weekDays(plan, workouts, today) {
+  const planned = new Set([...(plan?.sessions ?? []), ...(plan?.activities ?? [])].map((x) => x.weekday)), start = new Date(`${today}T00:00:00Z`);
+  start.setUTCDate(start.getUTCDate() - start.getUTCDay());
+  return Array.from({ length: 7 }, (_, weekday) => {
+    const at = new Date(start); at.setUTCDate(start.getUTCDate() + weekday);
+    const date = at.toISOString().slice(0, 10), done = workouts.some((w) => w.date === date && w.status === "done");
+    return { date, weekday, now: date === today, state: done ? "done" : date >= today && planned.has(weekday) ? "planned" : "" };
+  });
 }

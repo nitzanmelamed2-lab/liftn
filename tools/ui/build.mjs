@@ -1,10 +1,11 @@
 // npm run build:ui: יוצר את מה שנגזר מהעיצוב. מקורות: app/theme.css, app/ui/brand/ ו-tools/ui/ui.css.
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { buildSync } from "esbuild";
 import sharp from "sharp";
 
 const root = new URL("../../", import.meta.url).pathname;
-const read = (path) => readFileSync(root + path, "utf8");
+const read = (path) => (existsSync(root + path) ? readFileSync(root + path, "utf8") : "");
 
 // --check: בדיקה בלבד, בלי לשנות קבצים
 const check = process.argv.includes("--check");
@@ -20,19 +21,24 @@ const token = (name) => read("app/theme.css").match(new RegExp(`--${name}:\\s*([
 save("app/ui.css", execFileSync(process.execPath, [`${root}node_modules/@tailwindcss/cli/dist/index.mjs`, "-i", "tools/ui/ui.css", "--minify"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
 
 // 2. אייקונים: רק אלה שבשימוש
-const ICONS = ["house", "barbell", "bowl-food", "chart-line-up", "chats", "gear", "arrow-right", "caret-left", "check",
+const ICONS = ["house", "barbell", "fork-knife", "chart-bar", "chats", "gear", "arrow-right", "caret-left", "check",
   "cake", "envelope-simple", "lock-simple", "user", "ruler", "scales", "percent", "target", "shield-check",
   "gender-female", "gender-male", "check-circle", "x-circle", "trend-down", "trend-up", "equals", "calendar-check",
   "armchair", "person-simple-walk", "person-simple-run", "person-simple-tai-chi", "house-line", "flower-lotus",
   "arrow-up", "arrow-down", "arrows-down-up", "caret-down", "hair-dryer", "palette",
-  "timer", "repeat", "swap", "trash", "pencil-simple", "first-aid", "play", "cloud-check", "cloud-slash"];
+  "timer", "repeat", "swap", "trash", "pencil-simple", "first-aid", "play", "cloud-check", "cloud-slash",
+  "clock", "stack", "plus", "minus", "paper-plane-tilt"];
 const paths = ICONS.map((name) => {
-  const svg = readFileSync(`${root}node_modules/@phosphor-icons/core/assets/light/${name}-light.svg`, "utf8");
+  const svg = readFileSync(`${root}node_modules/@phosphor-icons/core/assets/regular/${name}.svg`, "utf8");
   return `  "${name}": "${svg.match(/<path d="([^"]+)"/)[1]}",`;
 });
-save("app/ui/icons.js", `// נוצר ב-npm run build:ui. Phosphor Light, רישיון MIT: icons-LICENSE.txt\nexport const ICONS = {\n${paths.join("\n")}\n};\n`);
+save("app/ui/icons.js", `// נוצר ב-npm run build:ui. Phosphor, רישיון MIT: icons-LICENSE.txt\nexport const ICONS = {\n${paths.join("\n")}\n};\n`);
 
-// 3. התקנה למסך הבית
+// 3. Motion: רק הפונקציה animate, ארוזה לקובץ אחד במאגר
+const motion = buildSync({ stdin: { contents: 'export { animate } from "motion/mini";', resolveDir: root }, bundle: true, minify: true, format: "esm", write: false, legalComments: "none" }).outputFiles[0].text;
+save("app/vendor/motion.js", `// נוצר ב-npm run build:ui. Motion ${JSON.parse(read("node_modules/motion/package.json")).version}, רישיון MIT: motion-LICENSE.txt\n${motion}`);
+
+// 4. התקנה למסך הבית
 save("app/manifest.webmanifest", `${JSON.stringify({
   id: "/", name: "LiftN", short_name: "LiftN", lang: "he", dir: "rtl", start_url: "/", scope: "/", display: "standalone",
   description: "אימונים, תזונה והתקדמות. הדגמה לימודית.",

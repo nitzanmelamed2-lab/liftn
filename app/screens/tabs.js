@@ -2,68 +2,99 @@
 import { el, icon } from "../ui/dom.js";
 import { logo } from "../ui/logo.js";
 import { busy } from "../ui/form.js";
-import { COACHES, coachPhoto } from "../coaches.js";
-import { nextUp, todayInIsrael } from "../workouts/log.js";
-import { ACTIVITIES, DAYS, week } from "../workouts/screens.js";
+import { coachOf, gear, headline, hero, screen, splitName } from "../ui/parts.js";
+import { COACHES, coachFace, coachLine, coachPhoto } from "../coaches.js";
+import { speak } from "../onboarding/flow.js";
+import { painNow, todayInIsrael, upcoming, weekDays } from "../workouts/log.js";
+import { ACTIVITIES, DAYS, planRow, week } from "../workouts/screens.js";
 import { summaryCard } from "./summary.js";
 
-const TABS = [["today", "house", "היום"], ["workouts", "barbell", "אימונים"], ["nutrition", "bowl-food", "תזונה"], ["progress", "chart-line-up", "התקדמות"], ["coaches", "chats", "המאמנות"]];
+const TABS = [["today", "house", "היום"], ["workouts", "barbell", "אימונים"], ["nutrition", "fork-knife", "תזונה"], ["progress", "chart-bar", "התקדמות"], ["coaches", "user", "המאמנות"]];
 
-export const nav = (current) => el("nav", { class: "nav", "aria-label": "ניווט ראשי" },
-  TABS.map(([path, name, text]) => el("a", { href: `#/${path}`, "aria-current": path === current && "page" }, el("span", { class: "tab" }, icon(name)), el("span", {}, text))));
-
-const topbar = () => el("div", { class: "topbar" }, logo("small", 8.75), el("a", { class: "btn-round", href: "#/settings", "aria-label": "הגדרות" }, icon("gear")));
-const page = (title, ...content) => el("main", { class: "page with-nav" }, topbar(), el("h1", { tabindex: "-1" }, title), ...content);
+// הלשונית הפעילה מתרחבת ומציגה את השם. לשאר יש שם לקורא מסך
+export const nav = (current) => el("nav", { class: "nav", "aria-label": "ניווט ראשי" }, el("ul", {}, TABS.map(([path, name, text]) => el("li", {},
+  el("a", { href: `#/${path}`, "aria-current": path === current && "page" }, path === current && el("span", { class: "spot" }), icon(name, 24), el("span", { class: "label" }, text))))));
 
 function greeting() {
   const hour = new Date().getHours();
   return hour < 5 ? "לילה טוב" : hour < 12 ? "בוקר טוב" : hour < 17 ? "צהריים טובים" : hour < 21 ? "ערב טוב" : "לילה טוב";
 }
 
-// הכרטיס הראשי: האימון הבא מהתוכנית. בלי תוכנית: קישור לבנייה שלה
-function nextCard(store) {
+// ראש המסך: האימון הבא מהתוכנית. בלי תוכנית: קישור לבנייה שלה. when: לפי מה המאמנת אומרת משפט
+function nextUp(store, today) {
   const plan = store.plan(), workouts = store.workouts(), open = workouts.find((w) => w.status === "in_progress");
-  const card = (small, title, text, href, button) => el("section", { class: "hero", "aria-labelledby": "next" }, el("div", {},
-    el("p", {}, small), el("h2", { id: "next" }, title), el("p", { class: "mb-2" }, text), href && el("a", { class: "btn btn-light", href }, button)));
-  if (open) return card("אימון פתוח", open.name, "אפשר להמשיך מאיפה שעצרת.", `#/workouts/log/${open.id}`, "להמשיך את האימון");
-  if (!plan) return store.loaded() ? card("התוכנית שלך", "עוד לא נבנתה", "היא נבנית מהתשובות שלך בשאלון.", "#/workouts", "לבניית התוכנית") : card("התוכנית שלך", "טוענים…", "", null);
-  const next = nextUp(plan, workouts, todayInIsrael());
-  if (!next) return card("התוכנית שלך", "אין אימונים השבוע", "אפשר לעדכן את הימים בשאלון.", "#/start/schedule", "עדכון הימים");
-  const when = next.in === 0 ? "היום" : next.in === 1 ? "מחר" : `יום ${DAYS[next.weekday]}`;
-  if (next.type) return card(`האימון הבא: ${when}`, ACTIVITIES[next.type][0], next.type === "machines" ? "אימון בסטודיו." : "הסרטונים עוד לא חוברו.", "#/workouts", "לתוכנית השבועית");
-  return card(`האימון הבא: ${when}`, next.name, `${next.exercises.length} תרגילים, בערך ${next.minutes} דקות`, `#/workouts/session/${next.sessionId}`, "לאימון");
+  const link = (href, text) => ({ href, text });
+  if (open) return { small: "אימון פתוח", name: open.name, lines: ["אפשר להמשיך מאיפה שעצרת."], button: link(`#/workouts/log/${open.id}`, "להמשיך את האימון"), when: "open" };
+  if (!plan) return store.loaded() ? { small: "התוכנית שלך", name: "עוד לא נבנתה", lines: ["היא נבנית מהתשובות שלך בשאלון."], button: link("#/workouts", "לבניית התוכנית"), when: "none" } : { small: "התוכנית שלך", name: "טוענים…", lines: [] };
+  const [next] = upcoming(plan, workouts, today);
+  if (!next) return { small: "התוכנית שלך", name: "אין אימונים השבוע", lines: ["אפשר לעדכן את הימים בשאלון."], button: link("#/start/schedule", "עדכון הימים") };
+  const done = workouts.some((w) => w.date === today && w.status === "done");
+  const small = `האימון הבא: ${next.in === 0 ? "היום" : next.in === 1 ? "מחר" : `יום ${DAYS[next.weekday]}`}`, when = next.in === 0 ? "today" : done ? "done" : "rest";
+  if (next.type) return { small, name: ACTIVITIES[next.type][0], lines: [next.type === "machines" ? "אימון בסטודיו." : "הסרטונים עוד לא חוברו."], button: link("#/workouts", "לתוכנית השבועית"), when };
+  return { small, name: next.name, lines: [`בערך ${next.minutes} דקות`, next.exercises.length === 1 ? "תרגיל אחד" : `${next.exercises.length} תרגילים`], button: link(`#/workouts/session/${next.sessionId}`, next.in === 0 ? "להתחיל" : "לאימון"), when };
+}
+
+const LONG = 16; // תווים בכותרת. מעל זה היא קטנה יותר, כדי שלא תכסה את המאמנת
+function todayHero(profile, { small, name, lines, button, when }) {
+  const [title, sub] = splitName(name);
+  return hero("today", coachOf(profile), logo("small", 5.6),
+    el("div", { class: "words" }, el("p", { class: when === "today" && "sr-only" }, small), el("h1", { tabindex: "-1", class: title.length > LONG && "long" }, title),
+      sub && el("p", {}, sub), lines.map((line) => el("p", {}, line)), button && el("a", { class: "btn btn-light", href: button.href }, button.text)), gear());
+}
+
+// הברכה, ומתחתיה המשפט של המאמנת בכתב יד. מי שצריכה להיזהר לא מקבלת משפט (coaches.js)
+function hello(profile, when, hasPain) {
+  const chosen = COACHES[profile.coach], line = chosen && when && coachLine(profile.coach, when, { profile, hasPain, say: speak(profile.address) });
+  return el("div", { class: "say" }, el("img", { class: "face", src: coachFace(coachOf(profile)), alt: "" }), el("div", { class: "min-w-0" },
+    el("p", { class: line ? "hint" : "font-strong" }, greeting(), profile.nickname && [", ", el("bdi", {}, profile.nickname)]),
+    line && el("p", { class: "hand" }, line),
+    !chosen && el("a", { class: "inline-block py-1", href: "#/coaches" }, "לבחירה בין ניצן לליה")));
+}
+
+const STATES = { done: "בוצע אימון", planned: "מתוכנן אימון" };
+const LETTERS = ["א", "ב", "ג", "ד", "ה", "ו", "ש"];
+const weekStrip = (days) => el("ul", { class: "week", "aria-label": "השבוע" }, days.map(({ date, weekday, now, state }) => el("li", { class: [now && "now", state].filter(Boolean).join(" ") },
+  el("span", { class: "sr-only" }, [`יום ${DAYS[weekday]}, ${Number(date.slice(8))}.${Number(date.slice(5, 7))}`, now && "היום", STATES[state]].filter(Boolean).join(", ")),
+  el("small", { "aria-hidden": "true" }, LETTERS[weekday]), el("span", { "aria-hidden": "true" }, String(Number(date.slice(8)))), el("span", { class: "dot" }))));
+
+const AHEAD = 3;
+function ahead(store, today) {
+  const plan = store.plan(), open = store.workouts().find((w) => w.status === "in_progress"), all = plan ? upcoming(plan, store.workouts(), today) : [];
+  const items = (open ? all.filter((x) => x.sessionId !== open.sessionId) : all.slice(1)).slice(0, AHEAD);
+  const left = 6 - new Date(`${today}T00:00:00Z`).getUTCDay();
+  return items.length > 0 && el("section", { class: "part", "aria-labelledby": "ahead" }, el("h2", { id: "ahead" }, items.every((x) => x.in <= left) ? "בהמשך השבוע" : "האימונים הבאים"),
+    el("ul", { class: "stack !gap-3 wide-2" }, items.map((item, i) => el("li", {}, planRow(item, i)))));
 }
 
 export function today({ profile, store }) {
-  const coach = COACHES[profile.coach];
-  return page(profile.nickname ? el("span", {}, `${greeting()}, `, el("bdi", {}, profile.nickname)) : greeting(),
-    el("div", { class: "stack wide-2" }, nextCard(store), summaryCard({ profile, store }),
-      el("a", { class: "flex items-center gap-4 box p-4 no-underline !text-text", href: "#/coaches" },
-        coach && el("img", { src: coachPhoto(profile.coach), alt: "", class: "size-16 rounded-button object-cover object-[50%_12%] shrink-0" }),
-        el("span", { class: "grow" }, el("strong", { class: "block text-lead" }, coach ? `${coach.name} מאמנת אותך` : "עוד לא נבחרה מאמנת"),
-          el("span", { class: "font-body text-muted" }, coach ? "אפשר להחליף בכל רגע" : "לבחירה בין ניצן לליה")), icon("caret-left", 22))));
+  const date = todayInIsrael(), next = nextUp(store, date), workouts = store.workouts();
+  return screen({ head: todayHero(profile, next), nav: true },
+    hello(profile, next.when, painNow(workouts, date).areas.length > 0),
+    weekStrip(weekDays(store.plan(), workouts, date)),
+    summaryCard({ profile, store }),
+    ahead(store, date));
 }
 
-const notBuilt = (title) => () => page(title, el("div", { class: "card" }, el("p", {}, "המסך הזה עוד לא נבנה.")));
-export const workouts = (context) => week({ ...context, topbar: topbar() });
+const notBuilt = (title) => ({ profile }) => screen({ head: hero("today", coachOf(profile), logo("small", 5.6), el("div", { class: "words" }, el("h1", { tabindex: "-1", class: title.length > 6 && "long" }, title)), gear()), nav: true },
+  el("div", { class: "card" }, el("p", {}, "המסך הזה עוד לא נבנה.")));
+export const workouts = (context) => week(context);
 export const nutrition = notBuilt("תזונה");
 export const progress = notBuilt("התקדמות");
 
 export function coaches({ profile, chooseCoach }) {
   const alert = el("p", { class: "alert", role: "alert" });
-  const card = ([key, { name, text, look }]) => {
-    const mine = profile.coach === key, dark = key === "lia";
-    return el("section", { class: `coach ${look}`, "aria-labelledby": `coach-${key}` },
+  const card = (key) => {
+    const { name, text } = COACHES[key];
+    return el("section", { class: "coach", "data-coach": key, "aria-labelledby": `coach-${key}` },
       el("img", { src: coachPhoto(key), alt: "" }),
-      el("div", {}, el("h2", { id: `coach-${key}`, class: "!text-title" }, name), el("p", {}, text),
-        mine ? [el("p", { class: "font-strong border-b-2 pb-1", tabindex: "-1", id: "my-coach" }, "המאמנת שלך"),
-          el("a", { class: `btn !px-5 ${dark ? "btn-light" : ""}`, href: "#/coaches/chat" }, `לשיחה עם ${name}`)]
-          : el("button", { class: `btn !px-5 ${dark ? "btn-light" : ""}`, type: "button", onclick: async (event) => {
+      el("div", {}, el("h2", { id: `coach-${key}` }, name), el("p", {}, text),
+        el("div", { class: "choose" }, profile.coach === key ? [el("a", { class: "btn btn-light", href: "#/coaches/chat" }, `לשיחה עם ${name}`), el("p", { class: "mine", tabindex: "-1", id: "my-coach" }, icon("check", 22), "המאמנת שלך")]
+          : el("button", { class: "btn btn-light", type: "button", onclick: async (event) => {
             alert.textContent = "";
             try { await busy(event.currentTarget, () => chooseCoach(key)); } catch { alert.textContent = "הבחירה לא נשמרה. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב."; }
-          } }, `לבחור ב${name}`)));
+          } }, `לבחור ב${name}`))));
   };
-  return page("המאמנות שלך", alert,
-    el("div", { class: "stack wide-2" }, Object.entries(COACHES).map(card)),
+  return el("main", { class: "page with-nav" }, headline("המאמנות שלך"), alert,
+    el("div", { class: "stack wide-2" }, ["lia", "nitzan"].map(card)),
     el("p", { class: "hint" }, "אפשר להחליף בכל רגע, גם באמצע שיחה. התשובות והתמונות נוצרו ב-AI."));
 }

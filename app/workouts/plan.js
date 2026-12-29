@@ -94,7 +94,9 @@ const item = (exerciseId, numbers) => {
 };
 const WARM_UP = 7 * 60, CHANGE = 60;
 const workSeconds = ({ unit, perSide, reps }) => (unit === "seconds" ? reps : 40) * (perSide ? 2 : 1);
-const seconds = (exercises) => exercises.reduce((sum, e) => sum + CHANGE + e.sets * (workSeconds(e) + e.restSec), WARM_UP);
+const secondsOf = (e) => CHANGE + e.sets * (workSeconds(e) + e.restSec);
+const seconds = (exercises) => exercises.reduce((sum, e) => sum + secondsOf(e), WARM_UP);
+export const exerciseMinutes = (e) => Math.round(secondsOf(e) / 60);
 export const minutesOf = (exercises) => Math.round(seconds(exercises) / 60);
 
 export const groupOf = (exerciseId) => EXERCISES[exerciseId]?.group;
