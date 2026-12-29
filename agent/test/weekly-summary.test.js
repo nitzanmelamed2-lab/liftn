@@ -45,9 +45,9 @@ test("שבוע ריק, וחשבון בלי תוכנית", () => {
 test("עלייה במשקל: מול הפעם האחרונה, ובלעדיה מול הפעם הראשונה בשבוע", () => {
   const result = of([
     workout("2026-12-28", { squat: [40, 42.5], row: [20], press: [10], plank: [5], curl: [8] }), workout("2026-12-31", { row: [22], squat: [41] }),
-    workout("2026-12-20", { squat: [40], press: [12], plank: [0], curl: [] }), workout("2026-12-13", { squat: [50] }),
+    workout("2026-12-20", { squat: [40], press: [12], plank: [0], curl: [] }), workout("2026-12-13", { squat: [50], curl: [6] }), // curl: באימון שאחריו לא נרשמו סטים
   ]);
-  assert.deepEqual(result.increases, [{ exerciseId: "row", name: null, fromKg: 20, toKg: 22 }, { exerciseId: "squat", name: "סקוואט", fromKg: 40, toKg: 42.5 }]);
+  assert.deepEqual(result.increases, [{ exerciseId: "curl", name: null, fromKg: 6, toKg: 8 }, { exerciseId: "row", name: null, fromKg: 20, toKg: 22 }, { exerciseId: "squat", name: "סקוואט", fromKg: 40, toKg: 42.5 }]);
 });
 
 test("כאב: רק אזורים, בלי כפילות ובלי טקסט חופשי", () => {
