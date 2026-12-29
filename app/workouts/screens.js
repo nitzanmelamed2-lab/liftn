@@ -13,6 +13,7 @@ import {
   setCount, startWorkout, swapIn, todayInIsrael, weightChanges,
 } from "./log.js";
 import { needsRest } from "./rest.js";
+import { comingUp, isAdapted, thisWeek } from "./week.js";
 import { restBox } from "./rest-box.js";
 
 export const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
@@ -24,7 +25,7 @@ const showDate = (date) => new Date(date).toLocaleDateString("he-IL", { timeZone
 const UNDO_MS = 6000, toast = el("div", { class: "toast", role: "status" });
 let toastTimer;
 export function hideToast() { clearTimeout(toastTimer); toast.replaceChildren(); }
-function offerUndo(text, undo) {
+export function offerUndo(text, undo) {
   if (!toast.isConnected) document.body.append(toast);
   clearTimeout(toastTimer);
   toast.replaceChildren(el("span", { class: "grow" }, text), el("button", { class: "btn-text", type: "button", onclick: () => { hideToast(); undo(); } }, "ביטול"));
@@ -43,7 +44,7 @@ const setText = (exerciseId, { weightKg, reps }) => {
   return [weight, amount(exerciseId, reps)].filter(Boolean).join(weightKg ? " × " : ", ");
 };
 export const nameOf = (e) => EXERCISES[e.exerciseId]?.name ?? e.name ?? "תרגיל";
-const targetText = (e) => `${count(e.sets, "סט אחד", "סטים")} × ${amount(e.exerciseId, e.reps)}`;
+export const targetText = (e) => `${count(e.sets, "סט אחד", "סטים")} × ${amount(e.exerciseId, e.reps)}`;
 const restText = (e) => `מנוחה ${e.restSec} שניות`;
 const areaNames = (areas) => areas.map((area) => PAIN_AREAS[area]?.[0] ?? "אזור אחר").join(", ");
 export const painText = (areas, say) => `דיווחת על כאב (${areaNames(areas)}). ${say("כדאי לעצור ולא לאמץ את האזור, ולפנות לאיש או אשת מקצוע לפני שאת ממשיכה.", "כדאי לעצור ולא לאמץ את האזור, ולפנות לאיש או אשת מקצוע לפני שאתה ממשיך.", "כדאי לעצור ולא לאמץ את האזור, ולפנות לאיש או אשת מקצוע לפני שממשיכים.")}`;
@@ -146,7 +147,7 @@ export function week({ profile, store, draw }) {
   // ניסיון שלא ידוע: לא בונים לפי ניחוש
   const experience = plan.basis?.experience, canRenew = !missing.length && (experience || !needsExperience(profile));
 
-  const days = [...plan.sessions, ...(plan.activities ?? [])].sort((a, b) => a.weekday - b.weekday), past = workouts.filter((w) => w.status !== "in_progress").slice(0, 10);
+  const days = [...thisWeek(plan, store.weeks(), workouts, today).sessions, ...(plan.activities ?? [])].sort((a, b) => a.weekday - b.weekday), past = workouts.filter((w) => w.status !== "in_progress").slice(0, 10);
   return screen(
     pain.areas.length > 0 && el("p", { class: "notice" }, painText(pain.areas, say)),
     known && plan.basis.light && el("p", { class: "notice" }, lightText(say)),
@@ -156,7 +157,7 @@ export function week({ profile, store, draw }) {
     canStepUp(plan, profile, today, pain.areas.length > 0) && el("div", { class: "card stack" }, el("h2", {}, "לעבור ל-3 סטים?"),
       el("p", {}, "עברו שבועיים מאז שהתחלת עם 2 סטים בכל תרגיל. אם הולך טוב, אפשר לעלות. אפשר גם להישאר ככה, וההצעה תחכה כאן."), renew("מעבר ל-3 סטים", "some")),
     alert,
-    el("section", { class: "stack", "aria-labelledby": "week" }, el("h2", { id: "week" }, "השבוע שלי"), el("ul", { class: "stack !gap-3 wide-2" }, days.map((item, i) => el("li", {}, planRow(item, i))))),
+    el("section", { class: "stack", "aria-labelledby": "week" }, el("h2", { id: "week" }, "השבוע שלי"), isAdapted(plan, store.weeks(), today) && el("p", { class: "hint" }, "השבוע הזה מותאם לפי הצעה שאישרת. ", el("a", { href: "#/agent" }, "להצעה")), el("ul", { class: "stack !gap-3 wide-2" }, days.map((item, i) => el("li", {}, planRow(item, i))))),
     notes.map((note) => el("p", { class: "hint" }, NOTES[note])),
     notes.some((note) => ["rest", "types-left-out", "gym-days", "few-focus"].includes(note)) && el("a", { class: "btn-text self-start !px-0", href: "#/start/schedule" }, "שינוי הימים"),
     experience && !changed && !profile.partial && more("experience", `ניסיון: ${experience === "new" ? say("אני מתחילה", "אני מתחיל", "אני בתחילת הדרך") : "יש לי ניסיון"}. שינוי`,
@@ -172,7 +173,7 @@ export function week({ profile, store, draw }) {
 const intro = (name, ...rest) => { const [title, sub] = splitName(name); return [el("h1", { tabindex: "-1", "data-key": "title" }, title), el("p", { class: "text-muted font-medium -mt-2.5" }, [sub && `${sub}.`, ...rest].filter(Boolean).join(" "))]; };
 
 export function session({ profile, store, go }, sessionId) {
-  const workouts = store.workouts(), plan = store.plan(), item = plan?.sessions.find((s) => s.sessionId === sessionId);
+  const workouts = store.workouts(), plan = store.plan(), item = plan && (comingUp(plan, store.weeks(), workouts, TODAY()).find((s) => s.sessionId === sessionId) ?? plan.sessions.find((s) => s.sessionId === sessionId));
   if (!item) return null;
   const open = workouts.find((w) => w.status === "in_progress"), pain = painNow(workouts, TODAY()), tools = equipment(item.exercises), focus = focusOf(item.exercises);
   const start = () => {
@@ -184,7 +185,7 @@ export function session({ profile, store, go }, sessionId) {
     el("details", { "data-key": `${e.exerciseId}-guide` }, el("summary", { class: "row" }, thumb([e], i),
       words(nameOf(e), targetText(e), el("span", {}, `${restText(e)} `, el("span", { class: "how" }, "איך עושים", el("span", { class: "sr-only" }, " את התרגיל"), "?", opens()))), minutesRing(exerciseMinutes(e))),
     el("div", { class: "inside" }, guidance(e.exerciseId))),
-    e.weightKg > 0 && el("p", { class: "hint px-4 pb-3" }, `בפעם הקודמת: עד ${e.weightKg} ק״ג`),
+    e.weightKg > 0 && el("p", { class: "hint px-4 pb-3" }, `${item.adapted ? "המשקל שאישרת לשבוע הזה" : "בפעם הקודמת"}: עד ${e.weightKg} ק״ג`),
     hurts(e, pain) && el("p", { class: "notice mx-2 mb-2" }, `דווח כאב באזור הזה (${areaNames(pain.areas)}). לא מעלים בו עומס.`));
   return heroScreen({ head: hero("details", coachOf(profile), backTo("#/workouts", "לתוכנית"), me()) },
     intro(item.name, `יום ${DAYS[item.weekday]}${item.start ? `, ${item.start}` : ""}.`, "מתחילים ב-5 דקות חימום."),

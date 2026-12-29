@@ -5,8 +5,9 @@ import { painIn } from "../agent/limits.js";
 import { EXERCISES, GROUPS } from "../app/workouts/exercises.js";
 import { answersChanged, buildPlan, canStepUp, groupOf, MAX_MINUTES, missingAnswers, rebuildPlan, tooClose, weeklySets } from "../app/workouts/plan.js";
 import {
-  alternatives, applyChange, finishWorkout, hurts, isIncrease, nextUp, PAIN_AREAS, PAIN_DAYS, painNow, previousSet, previousSets, setCount, startWorkout, swapIn, swapInPlan, weightChanges, upcoming, weekDays,
+  alternatives, applyChange, finishWorkout, hurts, isIncrease, PAIN_AREAS, PAIN_DAYS, painNow, previousSet, previousSets, setCount, startWorkout, swapIn, swapInPlan, weightChanges, weekDays,
 } from "../app/workouts/log.js";
+import { comingUp } from "../app/workouts/week.js";
 import { equipment, focusOf } from "../app/workouts/facts.js";
 import { addTime, clock, needsRest, partLeft, secondsLeft, startRest } from "../app/workouts/rest.js";
 
@@ -215,9 +216,9 @@ test("סיום: רק תרגילים שנרשמו, ואימון בלי סטים �
 
 test("האימון הבא", () => {
   const { plan } = buildPlan(person({ days: [0, 3], workoutTypes: ["gym", "yoga"], gymDays: 1 }), some); // 2027-01-10 יום ראשון
-  assert.deepEqual([nextUp(plan, [], TODAY).sessionId, nextUp(plan, [], TODAY).in], ["full-a", 0]);
-  assert.equal(nextUp(plan, [{ date: TODAY, status: "done", sessionId: "full-a" }], TODAY).type, "yoga");
-  assert.equal(nextUp({ sessions: [], activities: [] }, [], TODAY), null);
+  assert.deepEqual([comingUp(plan, [], [], TODAY)[0].sessionId, comingUp(plan, [], [], TODAY)[0].in], ["full-a", 0]);
+  assert.equal(comingUp(plan, [], [{ date: TODAY, status: "done", sessionId: "full-a" }], TODAY)[0].type, "yoga");
+  assert.equal(comingUp({ sessions: [], activities: [] }, [], [], TODAY)[0], undefined);
 });
 
 test("טיימר המנוחה: לפי שעת הסיום (WRK-12)", () => {
@@ -243,7 +244,7 @@ test("ימי השבוע והאימונים הבאים", () => {
   assert.deepEqual([days[0].date, days[6].date], ["2026-12-27", "2027-01-02"]);
   assert.deepEqual(days.map((d) => d.state), ["done", "", "", "planned", "", "planned", ""]);
   assert.equal(weekDays(plan, [], "2026-12-28")[0].state, ""); // עבר בלי רישום לא מסומן כפספוס
-  assert.deepEqual(upcoming(plan, [], "2026-12-28").map((x) => x.in), [2, 4, 6]);
+  assert.deepEqual(comingUp(plan, [], [], "2026-12-28").map((x) => x.in), [2, 4, 6]);
 });
 test("ציוד ומיקוד נגזרים מהתרגילים, ובלי ניחוש", () => {
   const of = (...ids) => ids.map((exerciseId) => ({ exerciseId }));

@@ -26,7 +26,7 @@ function figures(draft) {
   return [viewer.root, viewer.turning, ...more, el("details", {}, el("summary", {}, "תיאור הדמויות בטקסט"), viewer.description)];
 }
 
-export function profileScreen({ user, profile, leave }) {
+export function profileScreen({ user, profile, agent, leave }) {
   const { noTargets, partial, nickname, days = [], coach } = profile;
   const place = el("div", { class: "stack" });
   async function load() {
@@ -55,6 +55,8 @@ export function profileScreen({ user, profile, leave }) {
       line("calendar-check", "ימי האימון", [...days].sort((a, b) => a - b).map((day) => DAYS[day]).join(", ") || "עוד לא נבחרו")),
     el("a", { class: "row", href: "#/coaches" }, COACHES[coach] ? el("img", { class: "face", src: coachFace(coach), alt: "" }) : el("span", { class: "badge" }, icon("chats", 24)),
       words(COACHES[coach]?.name ?? "עוד לא נבחרה מאמנת", COACHES[coach] ? "המאמנת שלך" : "לבחירה בין ניצן לליה"), go()),
+    agent.access() && [["agent/memory", "brain", "זיכרון המאמן", "מה הסוכן זוכר. אפשר לתקן ולמחוק"], ["agent/runs", "list-checks", "יומן הסוכן", "מה נבדק, מה נשקל ומה נבחר"]]
+      .map(([to, name, title, text]) => el("a", { class: "row plain", href: `#/${to}` }, el("span", { class: "text-action" }, icon(name, 24)), words(title, text), go())),
     el("a", { class: "btn", href: "#/start/name" }, "עריכת התשובות"),
     el("a", { class: "row plain", href: "#/settings" }, el("span", { class: "text-action" }, icon("gear", 24)), words("הגדרות", "חשבון, מקורות, יציאה ומחיקה"), go()));
 }

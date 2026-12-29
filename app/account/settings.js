@@ -29,7 +29,7 @@ export function settings({ user, profile, store, back }) {
       row("#/start/name", "התשובות שלי", "עדכון השאלון: פרטים, מטרה, ימים וסוגי אימון"),
       row("#/coaches", "המאמנת שלי", "החלפה בכל רגע"),
       row("credits.html", "מקורות ורישיונות", "מי יצר את הגופן, האייקונים והדמויות"),
-      row("check/", "דף הבדיקה", "הסוכן והצעות לשבוע הבא, לחשבונות הבדיקה"),
+      row("check/", "דף הבדיקה", "הרשאות ושיחות בדיקה עם ה-AI"),
       row("#/settings/delete", "מחיקת החשבון", "עם כל הנתונים")),
     alert,
     el("button", { class: "btn btn-outline", type: "button", onclick: async (event) => {
