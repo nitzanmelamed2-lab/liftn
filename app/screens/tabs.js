@@ -56,7 +56,8 @@ export function coaches({ profile, chooseCoach }) {
     return el("section", { class: `coach ${look}`, "aria-labelledby": `coach-${key}` },
       el("img", { src: coachPhoto(key), alt: "" }),
       el("div", {}, el("h2", { id: `coach-${key}`, class: "!text-title" }, name), el("p", {}, text),
-        mine ? el("p", { class: "font-strong border-b-2 pb-1", tabindex: "-1", id: "my-coach" }, "המאמנת שלך")
+        mine ? [el("p", { class: "font-strong border-b-2 pb-1", tabindex: "-1", id: "my-coach" }, "המאמנת שלך"),
+          el("a", { class: `btn !px-5 ${dark ? "btn-light" : ""}`, href: "#/coaches/chat" }, `לשיחה עם ${name}`)]
           : el("button", { class: `btn !px-5 ${dark ? "btn-light" : ""}`, type: "button", onclick: async (event) => {
             alert.textContent = "";
             try { await busy(event.currentTarget, () => chooseCoach(key)); } catch { alert.textContent = "הבחירה לא נשמרה. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב."; }
@@ -64,5 +65,5 @@ export function coaches({ profile, chooseCoach }) {
   };
   return page("המאמנות שלך", alert,
     el("div", { class: "stack wide-2" }, Object.entries(COACHES).map(card)),
-    el("p", { class: "hint" }, "אפשר להחליף בכל רגע. השיחה איתן עוד לא נבנתה. התמונות נוצרו ב-AI."));
+    el("p", { class: "hint" }, "אפשר להחליף בכל רגע, גם באמצע שיחה. התשובות והתמונות נוצרו ב-AI."));
 }

@@ -1,76 +1,70 @@
-// ניסוי שלב 0: הודעה אחת ל-Gemini, דרך ה-Worker בלבד. אין כאן מפתח או הוראות מערכת (SAF-06).
+// הרצת שיחות הבדיקה מול Gemini האמיתי, דרך ה-Worker ובאותה מכסה כמו כל שיחה.
 import { fixDirection } from "../bidi.js";
+import { errorText, send } from "../chat/client.js";
+import { historyOf } from "../chat/conversation.js";
+import { COACHES } from "../coaches.js";
+import { el } from "../ui/dom.js";
+import { CASES } from "./cases.js";
 
-// הכתובת ציבורית ולא סודית.
-const WORKER_URL = "https://liftn-ai.testliftn.workers.dev";
-const TOO_FAST = "נשלחו יותר מדי הודעות בדקה האחרונה. כדאי לנסות שוב בעוד דקה.";
-
+const GAP_MS = 4500; // פחות מ-15 הודעות בדקה
 const $ = (id) => document.getElementById(id);
-const time = (iso) => new Date(iso).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" });
-
-const ERRORS = {
-  SIGN_IN: "הכניסה פגה. צריך לצאת ולהיכנס שוב.",
-  BAD_MESSAGE: "אפשר לשלוח טקסט באורך של עד 500 תווים.",
-  REGION: "ההדגמה פועלת בישראל, ולא זמינה באזור שממנו מתבצעת הגלישה.",
-  USER_LIMIT: "המכסה היומית שלך נגמרה.",
-  TOTAL_LIMIT: "המכסה היומית של האפליקציה נגמרה.",
-  GEMINI_QUOTA: "המכסה היומית של Google נגמרה. שאר האפליקציה ממשיכה לעבוד.",
-  MINUTE_LIMIT: TOO_FAST,
-  GEMINI_BUSY: TOO_FAST,
-  GEMINI_DOWN: "Gemini לא ענה. כדאי לנסות שוב בעוד דקה.",
-  BLOCKED: "Gemini לא עונה על הודעה כזאת. אפשר לנסח אחרת.",
-  NETWORK: "אין חיבור לשירות. כדאי לבדוק את האינטרנט ולנסות שוב.",
-  NO_REPLY: "לא התקבלה תשובה. אפשר לנסח אחרת.",
-};
-
-function errorText({ code, resetsAt }) {
-  const text = ERRORS[code] ?? `השירות לא זמין כרגע (${code}).`;
-  return resetsAt ? `${text} היא תתחדש בשעה ${time(resetsAt)}, ושאר האפליקציה ממשיכה לעבוד.` : text;
-}
-
-async function send(user, message) {
-  let response;
-  try {
-    response = await fetch(`${WORKER_URL}/message`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${await user.getIdToken()}` },
-      body: JSON.stringify({ message }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    return { ok: response.ok, ...await response.json() };
-  } catch {
-    // דף שגיאה של Cloudflare מגיע בלי JSON.
-    return { ok: false, code: response ? `HTTP ${response.status}` : "NETWORK" };
-  }
-}
-
-function clear() {
-  $("ai-form").reset();
-  $("ai-reply").hidden = true;
-  $("ai-text").textContent = "";
-  $("ai-status").textContent = "";
-}
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export function setUpAiTest(auth) {
-  $("ai-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const user = auth.currentUser;
-    const message = $("ai-message").value.trim();
-    if (!user || !message) return;
+  let run = 0;
+  const buttons = CASES.map((group) => el("button", { type: "button", onclick: () => start(group) }, group.title));
+  $("ai-groups").append(...buttons);
+  $("ai-stop").addEventListener("click", () => { stop(); $("ai-status").textContent = "ההרצה נעצרה."; });
 
-    $("ai-button").disabled = true;
-    $("ai-reply").hidden = true;
-    $("ai-status").textContent = "ההודעה נשלחה, מחכים לתשובה…";
-    const result = await send(user, message);
-    $("ai-button").disabled = false;
-    if (auth.currentUser?.uid !== user.uid) return; // התשובה שייכת למי ששאלה
+  function stop() {
+    run++;
+    for (const button of buttons) button.disabled = false;
+    $("ai-stop").hidden = true;
+  }
 
-    $("ai-text").textContent = result.ok ? fixDirection(result.reply) : "";
-    $("ai-reply").hidden = !result.ok;
-    const cut = result.cut ? "התשובה ארוכה ונקטעה. " : "";
-    $("ai-status").textContent = result.ok
-      ? `${cut}נשארו היום ${result.remaining} הודעות מתוך ${result.limit}.`
-      : errorText(result);
-  });
-  return clear;
+  async function start({ title, items }) {
+    const mine = ++run, user = auth.currentUser;
+    if (!user) return;
+    const total = items.reduce((sum, { turns }) => sum + turns.length, 0);
+    let sent = 0;
+    for (const button of buttons) button.disabled = true;
+    $("ai-stop").hidden = false;
+    $("ai-results").replaceChildren(el("h3", {}, title));
+    for (const [index, { turns, expect, history = [], address = "f" }] of items.entries()) {
+      const card = el("div", { class: "card" }, el("h4", {}, `${index + 1}. צפוי: ${expect}`),
+        history.map(({ from, text }) => el("p", {}, `היסטוריה מזויפת (${COACHES[from]?.name ?? "משתמשת"}): ${text}`)));
+      $("ai-results").append(card);
+      let messages = [...history];
+      for (const { message, coach } of turns) {
+        if (sent++) await sleep(GAP_MS);
+        if (mine !== run) return;
+        $("ai-status").textContent = `הודעה ${sent} מתוך ${total}…`;
+        card.append(el("p", {}, `הודעה: ${message}`));
+        const chat = { message, coach, address, history: historyOf(messages) };
+        let result = await send(user, chat);
+        if (mine === run && ["MINUTE_LIMIT", "GEMINI_BUSY"].includes(result.code)) {
+          $("ai-status").textContent = "הגענו למגבלה לדקה. מחכות דקה וממשיכות.";
+          await sleep(61_000);
+          if (mine !== run) return;
+          result = await send(user, chat);
+        }
+        if (mine !== run) return;
+        if (!result.ok) {
+          card.append(el("p", {}, `לא נבדק: ${errorText(result)}`));
+          // Gemini סירב לענות על ההודעה הזאת. שאר השיחות ממשיכות
+          if (["BLOCKED", "NO_REPLY"].includes(result.code)) break;
+          stop();
+          $("ai-status").textContent = `ההרצה נעצרה. ${errorText(result)}`;
+          return;
+        }
+        card.append(el("p", {}, el("strong", {}, `${COACHES[coach].name}: `), fixDirection(result.reply)));
+        messages = [...messages, { from: "user", text: message }, { from: coach, text: result.reply }];
+        if (result.remaining !== undefined) $("ai-results").dataset.left = `נשארו היום ${result.remaining} הודעות מתוך ${result.limit}.`;
+      }
+    }
+    stop();
+    $("ai-status").textContent = `הסתיים. ${$("ai-results").dataset.left ?? ""} עכשיו קוראות ומשוות לצפוי.`;
+  }
+
+  return () => { stop(); $("ai-results").replaceChildren(); $("ai-status").textContent = ""; };
 }

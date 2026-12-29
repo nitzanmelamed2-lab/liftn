@@ -47,17 +47,11 @@
     <section id="ai" hidden>
       <h2>בדיקת AI</h2>
       <p id="ai-notice" class="notice"><strong>לא לכתוב פרטים אמיתיים, גם לא על בריאות.</strong> בלי שם, אימייל, טלפון, מחלה או תרופה. ההודעה נשלחת ל-Google, שרשאית להשתמש בה כדי לשפר את המוצרים שלה, ובודקים אנושיים עשויים לקרוא אותה.</p>
-      <p>התשובה נכתבת על ידי AI ועלולה לטעות. היא לא ייעוץ רפואי.</p>
-      <form id="ai-form">
-        <label for="ai-message">הודעה (עד 500 תווים)</label>
-        <textarea id="ai-message" rows="3" maxlength="500" required aria-describedby="ai-notice"></textarea>
-        <button id="ai-button" type="submit">שליחה</button>
-      </form>
+      <p>שיחות הבדיקה של הצ׳טבוט, מול Gemini האמיתי. לוחצות על קבוצה, מחכות וקוראות. כל הודעה יורדת מהמכסה היומית. ה-AI לא בודק את עצמו: אתן מחליטות אם תשובה עברה.</p>
+      <div id="ai-groups"></div>
+      <button id="ai-stop" type="button" class="secondary" hidden>עצירה</button>
       <p id="ai-status" role="status"></p>
-      <div id="ai-reply" class="card" hidden>
-        <h3>תשובה של AI</h3>
-        <p id="ai-text"></p>
-      </div>
+      <div id="ai-results"></div>
     </section>
     <nav class="links" aria-label="דפים נוספים"><a href="../">לאפליקציה</a> <a href="../avatar/">הדמויות: היום והמטרה</a> <a href="../credits.html">מקורות ורישיונות</a></nav>
   </main>

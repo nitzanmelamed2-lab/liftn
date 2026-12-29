@@ -9,6 +9,9 @@ import { deleteAccount, settings } from "./account/settings.js";
 import * as tabs from "./screens/tabs.js";
 import { createStore } from "./workouts/store.js";
 import * as training from "./workouts/screens.js";
+import { send } from "./chat/client.js";
+import { createChat, forgetChat } from "./chat/conversation.js";
+import { chatScreen } from "./chat/screen.js";
 import { step } from "./onboarding/screens.js";
 import { allowedStep, forStorage, targetProblem, toDraft, toRecords, withGoals } from "./onboarding/flow.js";
 
@@ -16,7 +19,7 @@ const DRAFT = "liftn-draft";
 const TAB_NAMES = ["today", "workouts", "nutrition", "progress", "coaches"];
 const root = document.getElementById("app");
 
-let user = null, profile = null, store = null, notice = "";
+let user = null, profile = null, store = null, chat = null, notice = "";
 let state = "loading"; // loading, guest, failed, ready
 let draft = null, editing = false;
 const visited = []; // הכתובות שנפתחו, כדי ש"חזרה" במסך ובטלפון יעשו אותו דבר
@@ -128,6 +131,11 @@ async function render({ quiet } = {}) {
     if (!screen && !store.loaded()) return show(waiting(), first);
     return screen ? show(screen, first, { focus }) : redirect("workouts");
   }
+  if (first === "coaches" && second) {
+    if (second !== "chat" || rest.length) return redirect("coaches");
+    chat ??= createChat({ uid: user.uid, coach: profile.coach ?? "nitzan", storage: sessionStorage, send: (message) => send(user, message) });
+    return show(chatScreen({ ...context, chat, saveChatCoach }), first);
+  }
   show(tabs[first](context), first, { quiet, focus });
 }
 
@@ -166,8 +174,23 @@ async function chooseCoach(coach) {
   await saveCoach(user.uid, coach);
   profile = { ...profile, coach };
   store.keepProfile(profile);
+  if (chat) chat.coach = coach;
   show(tabs.coaches({ profile, chooseCoach }), "coaches");
   document.getElementById("my-coach").focus();
+}
+
+// החלפה באמצע שיחה (BOT-02). השיחה לא מחכה לשמירה. לפי הסדר, כדי שהבחירה האחרונה תישאר
+let coachSaved = Promise.resolve();
+function saveChatCoach(coach) {
+  const mine = user;
+  coachSaved = coachSaved.catch(() => {}).then(async () => {
+    if (user !== mine) return;
+    await saveCoach(mine.uid, coach);
+    if (user !== mine) return;
+    profile = { ...profile, coach };
+    store.keepProfile(profile);
+  });
+  return coachSaved;
 }
 
 // ההרשמה שומרת גיל ואישור לפני שהחשבון נוצר, ומבטלת אם היצירה נכשלה
@@ -202,8 +225,9 @@ onAuthStateChanged(auth, (next) => {
   if (next) return enter(next);
   if (user) { dropDraft(); visited.length = 0; history.replaceState(null, "", "#/welcome"); }
   store?.clear(); // יציאה: שום דבר לא נשאר בטלפון
+  if (chat) chat.close(); else forgetChat(sessionStorage);
   training.hideToast();
-  user = profile = store = null;
+  user = profile = store = chat = null;
   state = "guest";
   render();
 });
