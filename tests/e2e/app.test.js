@@ -234,6 +234,48 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.context().setOffline(false); await press(page, "סיום"); await at(page, "today");
   });
 
+  test("הצגה והסתרה של הסיסמה: כניסה, הרשמה ומחיקת חשבון (ACC-08)", async () => {
+    const { page, email } = await signedUp(), logs = [], secret = "wrong-synthetic-1", leaked = (text) => text.includes(secret);
+    page.on("console", (m) => logs.push(m.text())); page.on("request", (r) => logs.push(r.url()));
+    await finish(page);
+    const input = page.locator("#password"), eye = page.getByRole("button", { name: /^(הצגת|הסתרת) הסיסמה$/ });
+    const now = () => input.evaluate((x) => [x.type, x.value, x.autocomplete, x.selectionStart, x.selectionEnd]);
+    const focused = () => page.evaluate(() => document.activeElement.id || document.activeElement.getAttribute("aria-label"));
+    const places = [
+      ["settings/delete", "current-password", () => press(page, "המשך למחיקה"), () => page.getByText("הסיסמה לא נכונה").waitFor()],
+      ["login", "current-password", async () => { await page.fill("#email", email); await page.click("[type=submit]"); }, () => page.getByText("האימייל או הסיסמה לא נכונים").waitFor()],
+      ["signup", "new-password", () => page.click("[type=submit]"), () => page.locator("#age-problem:not(:empty)").waitFor()], // טופס עם שגיאה
+    ];
+    for (const [path, autocomplete, send, answered] of places) {
+      if (path === "login") await logout(page);
+      await page.goto(`${app.url}#/${path}`); await at(page, path); await input.waitFor();
+      assert.equal(await eye.getAttribute("aria-label"), "הצגת הסיסמה"); assert.equal(await eye.getAttribute("type"), "button");
+      await input.fill(secret); await input.evaluate((x) => { x.setSelectionRange(3, 7); window.sameField = x; });
+      // לחיצה: מציגה ומסתירה, והסמן והמיקוד נשארים בשדה
+      await eye.click(); assert.deepEqual(await now(), ["text", secret, autocomplete, 3, 7], path);
+      assert.equal(await focused(), "password"); assert.equal(await eye.getAttribute("aria-label"), "הסתרת הסיסמה"); await checkPage(page, `${path}, סיסמה גלויה`);
+      await eye.click(); assert.deepEqual(await now(), ["password", secret, autocomplete, 3, 7]); assert.equal(await eye.getAttribute("aria-label"), "הצגת הסיסמה"); await checkPage(page, `${path}, סיסמה מוסתרת`);
+      // מקלדת: המיקוד נשאר על הכפתור, והטופס לא נשלח
+      await input.focus(); await page.keyboard.press("Tab"); await page.keyboard.press("Enter"); assert.equal((await now())[0], "text"); assert.equal(await focused(), "הסתרת הסיסמה");
+      await page.keyboard.press("Space"); assert.equal((await now())[0], "password"); assert.equal(await focused(), "הצגת הסיסמה");
+      assert.equal(await page.locator(".alert:not(:empty), .problem:not(:empty)").count(), 0); assert.ok(await input.evaluate((x) => x === window.sameField));
+      for (const [width, font] of [[320, ""], [360, ""], [390, ""], [360, "200%"]]) {
+        await page.setViewportSize({ width, height: 740 }); await page.evaluate((x) => { document.documentElement.style.fontSize = x; }, font);
+        const box = await eye.boundingBox(), field = await input.boundingBox(); assert.ok(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= field.x + 1 && field.width >= 80, `${path} ${width}: ${JSON.stringify([box, field])}`);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${path} ${width}: גלילה לרוחב`);
+      }
+      await page.evaluate(() => { document.documentElement.style.fontSize = ""; }); await page.setViewportSize({ width: 360, height: 740 });
+      // שליחה, גם כשיש שגיאה, מסתירה לפני שהטופס מטופל
+      await eye.click(); await page.evaluate(() => document.querySelector("#password").form.addEventListener("submit", () => { window.typeOnSend = document.querySelector("#password").type; }));
+      await send(); await answered(); assert.equal(await page.evaluate(() => window.typeOnSend), "password"); assert.deepEqual((await now()).slice(0, 2), ["password", secret]);
+      // יציאה מהמסך וחזרה, ויציאה מהדף
+      await eye.click(); await page.evaluate(() => dispatchEvent(new Event("pagehide"))); assert.equal((await now())[0], "password");
+      await eye.click(); await page.goto(`${app.url}#/${path === "settings/delete" ? "settings" : "welcome"}`); await input.waitFor({ state: "detached" }); await page.goto(`${app.url}#/${path}`); await input.waitFor(); assert.equal((await now())[0], "password");
+      assert.ok(!leaked(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href, history.state]))), path);
+    }
+    assert.ok(!logs.some(leaked)); assert.ok(!leaked(JSON.stringify(await documentsOf(email))));
+  });
+
   test("מחיקת חשבון: לא נשאר כלום, ובכישלון החשבון נשאר (ACC-04)", async () => {
     const { page, email } = await signedUp();
     await finish(page);
@@ -830,6 +872,32 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     }
   });
 
+  test("מחשב: התפריט צמוד לתוכן ובמרכז, הכול גדול יותר ובלי גלילה לצדדים, גם בהגדלה של 200% (UX-13)", async () => {
+    const { page } = await agentAccount({ "proposals/p1": PROPOSAL, "agentRuns/r1": RUN }, { width: 1440, height: 900 });
+    await page.evaluate(() => localStorage.setItem("liftn-videos", "1"));
+    const paths = ["today", "workouts", "workouts/videos", "nutrition", "nutrition/recipes", "nutrition/recipes/own-13", "progress", "coaches", "coaches/chat", "agent", "agent/proposal/p1", "profile", "settings", "settings/delete"];
+    for (const [width, height, grow] of [[1280, 800, 1.2], [1440, 900, 1.2], [1920, 1080, 1.3], [2560, 1440, 1.45], [3840, 2160, 1.75]]) for (const zoom of [1, 2]) {
+      // הגדלה בדפדפן: אותו מסך, עם חצי מהפיקסלים
+      await page.setViewportSize({ width: width / zoom, height: height / zoom });
+      for (const path of paths) {
+        await page.goto(`${app.url}#/${path}`); await at(page, path); await page.locator("h1").waitFor(); const name = `${width}, ${zoom * 100}%: ${path}`;
+        const seen = async () => page.evaluate(() => { const box = (x) => { const r = document.querySelector(x).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }; return { nav: box(".nav"), main: box("main"), side: document.documentElement.scrollWidth > innerWidth, w: innerWidth, h: innerHeight, link: document.querySelector(".nav a").getBoundingClientRect().height}; });
+        await page.evaluate(() => scrollTo(0, 0)); const top = await seen(); await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+        for (const { nav, main: box, side, w, h } of [top, await seen()]) { // התפריט נשאר גם בסוף הדף
+          assert.ok(!side, `${name}: גלילה לרוחב`); assert.ok(nav.left >= 0 && nav.right <= w && nav.top >= 0 && nav.bottom <= h, `${name}: ${JSON.stringify(nav)}`);
+          if (w < 960) continue; // חלון צר: התפריט למטה, כמו בטלפון
+          assert.ok(nav.left - box.right >= 16 && nav.left - box.right <= 48, `${name}: רווח ${nav.left - box.right}`);
+          assert.ok(Math.abs(box.left - (w - nav.right)) <= 2, `${name}: לא במרכז`);
+        }
+        if (zoom === 1) assert.ok(Math.abs(top.link - 48 * grow) < 1, `${name}: ${top.link}`);
+      }
+      if (zoom === 1) { await page.goto(`${app.url}#/today`); await at(page, "today"); await checkPage(page, `מחשב ${width}`); }
+    }
+    // טאבלט רחב: בלי הגדלה, והתפריט כמו קודם
+    const tablet = await app.open({ width: 1180, height: 820, touch: true }); await fillSignup(tablet, { email: newEmail() }); await finish(tablet);
+    assert.deepEqual(await tablet.evaluate(() => [getComputedStyle(document.body).zoom, getComputedStyle(document.querySelector(".nav")).position]), ["1", "fixed"]);
+  });
+
   test("כל מסך בגופן של 200%, ברוחב 360 ו-390: בלי גלילה לרוחב ובלי טקסט חתוך (UX-10)", async () => {
     const { page } = await started(), log = (await page.evaluate(() => location.hash.slice(2))), base = log.split("/exercise")[0];
     await saveSet(page, "goblet-squat", 102.25, 10);
@@ -1093,6 +1161,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.locator(".welcome").waitFor(); await page.goto(`${app.url}#/signup`);
     await page.waitForFunction(() => document.activeElement.tagName === "H1");
     await type("30"); await type(newEmail()); await type(PASSWORD);
+    await page.keyboard.press("Tab"); assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "הצגת הסיסמה"); // ACC-08
     await page.keyboard.press("Tab"); await page.keyboard.press("Space"); await page.keyboard.press("Enter");
     await at(page, "start/name");
     await page.waitForFunction(() => document.activeElement.tagName === "H1");
