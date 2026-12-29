@@ -31,7 +31,8 @@ test("בעלת הנתונים: התוכנית והאימונים מ-14 הימי�
   const result = await read("dana");
   assert.equal(result.ok, true);
   assert.deepEqual(result.plan.sessions, plan.sessions.map((s) => ({ ...s })));
-  assert.deepEqual(result.plan.basis, { light: true });
+  assert.deepEqual(result.plan.basis, { light: true, since: "2026-12-20" });
+  assert.deepEqual(result.weeks, []);
   assert.deepEqual(result.workouts.map((w) => w.date), ["2026-12-29", "2026-12-27"]);
   assert.deepEqual(result.workouts[0].exercises[0].sets, [{ reps: 10, weightKg: 12.5 }]);
   assert.equal(result.workouts[0].name, undefined);
@@ -43,5 +44,15 @@ test("טוקן של אחרת, טוקן לא תקין או בלי טוקן: הכ�
 });
 
 test("חשבון בלי נתונים: אין תוכנית, וזו לא תקלה", async () => {
-  assert.deepEqual(await read("empty"), { ok: true, plan: null, workouts: [] });
+  assert.deepEqual(await read("empty"), { ok: true, plan: null, weeks: [], workouts: [] });
+});
+
+test("שבוע שאושר ובוצע: הצ׳טבוט עונה לפיו, ורק לבעלת הנתונים (BOT-04)", async () => {
+  const [first] = plan.sessions, week = { weekFrom: "2026-12-27", weekTo: "2027-01-02", planSince: "2026-12-20", sessions: [{ ...first, date: "2026-12-31", start: "08:00", exercises: first.exercises.map((e) => ({ ...e, sets: 1 })) }] };
+  await env.withSecurityRulesDisabled(async (context) => { const db = context.firestore(); await setDoc(doc(db, "users/noa/trainingPlan/current"), plan); await setDoc(doc(db, "users/noa/weekPlans/2026-12-27"), week); });
+  const text = summarize(await read("noa"), NOW);
+  assert.equal(text.מצב, "אין אימון בתוכנית להיום.");
+  assert.equal(text["האימון הבא אחרי היום"].מתי, "יום חמישי");
+  assert.ok(text["האימון הבא אחרי היום"].תרגילים.every((e) => e.סטים === 1));
+  assert.deepEqual(await read("noa", tokenOf("dana")), { ok: false });
 });

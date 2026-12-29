@@ -165,10 +165,15 @@ service cloud.firestore {
       allow delete: if canErase(uid);
     }
 
-    // נתונים שרק הסוכן כותב. לבעלת הנתונים: קריאה, ומחיקה עם החשבון.
+    // זיכרון המאמן (AGT-09). רשומה חדשה כותב רק הסוכן. בעלת הנתונים רואה, מתקנת את הטקסט ומוחקת.
+    // active: מחיקה עם "ביטול" ל-6 שניות. רשומה לא פעילה כבר לא מגיעה לסוכן.
     match /users/{uid}/coachMemory/{docId} {
-      allow read: if isOwner(uid);
-      allow delete: if canErase(uid);
+      allow read, delete: if isOwner(uid);
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'active', 'editedAt'])
+        && request.resource.data.editedAt == request.time
+        && request.resource.data.active is bool
+        && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 300;
     }
 
     // סיכום השבוע (AUT-01). כותבת רק האוטומציה. לבעלת הנתונים: קריאה, ומחיקה עם החשבון.
@@ -198,17 +203,66 @@ service cloud.firestore {
         && (request.resource.data.status == 'rejected'
           // אחרי שהשבוע התחיל כבר אי אפשר לאשר.
           || (request.resource.data.status == 'approved' && request.time < resource.data.expiresAt));
+      // ביטול אחרי אישור (AGT-12), רק לפני שהשרת התחיל לכתוב ליומן. אין דרך חזרה ל"אושרה".
+      allow update: if isOwner(uid)
+        && resource.data.status == 'approved' && !('writeStartedAt' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt'])
+        && request.resource.data.status == 'cancelled'
+        && request.resource.data.cancelledAt == request.time;
       // רק עם החשבון. מחיקה לא פותחת דרך לאשר, כי יצירה חסומה.
       allow delete: if canErase(uid);
     }
 
-    // יומן הריצות והשאלות של הסוכן: קריאה, ומחיקה עם החשבון.
+    // האם זה חשבון בדיקה. מסמן רק שרת הסוכן, ולכן רשימת החשבונות לא מופיעה באתר.
+    match /users/{uid}/agentAccess/{docId} {
+      allow read: if isOwner(uid);
+      allow delete: if canErase(uid);
+    }
+
+    // בקשה אחת לסוכן בכל פעם: התאמת שבוע, או עריכה של הצעה. הבקשה לבדה לא משנה כלום:
+    // שרת הסוכן בודק אותה, ועריכה הופכת לגרסה חדשה שמחכה לאישור (AGT-04, UX-08).
+    match /users/{uid}/agentRequests/{docId} {
+      function hasAgent() {
+        return get(/databases/$(database)/documents/users/$(uid)/agentAccess/main).data.enabled == true;
+      }
+      function validRequest(r) {
+        return r.keys().hasOnly(['kind', 'status', 'proposalId', 'sessions', 'createdAt'])
+          && r.status == 'waiting' && r.createdAt == request.time
+          && ((r.kind == 'week' && !r.keys().hasAny(['proposalId', 'sessions']))
+            || (r.kind == 'edit' && r.proposalId is string && r.proposalId.size() <= 60 && r.sessions is list && r.sessions.size() <= 7));
+      }
+      // בקשה פתוחה לא מוחלפת. ריצה שנתקעה יותר מ-15 דקות כבר לא נחשבת פתוחה.
+      function isOpen(r) {
+        return r.status == 'waiting' || (r.status == 'running' && request.time < r.startedAt + duration.value(15, 'm'));
+      }
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && docId == 'current' && hasAgent() && validRequest(request.resource.data);
+      allow update: if isOwner(uid) && hasAgent()
+        && ((!isOpen(resource.data) && validRequest(request.resource.data))
+          || (resource.data.status == 'waiting' && request.resource.data.status == 'cancelled'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt'])
+            && request.resource.data.cancelledAt == request.time));
+      allow delete: if canErase(uid);
+    }
+
+    // השבוע שאושר ונכתב ליומן. כותב רק שרת הסוכן, יחד עם "בוצעה".
+    match /users/{uid}/weekPlans/{weekFrom} {
+      allow read: if isOwner(uid);
+      allow delete: if canErase(uid);
+    }
+
+    // יומן הריצות של הסוכן: קריאה, ומחיקה עם החשבון.
     match /users/{uid}/agentRuns/{runId} {
       allow read: if isOwner(uid);
       allow delete: if canErase(uid);
     }
+    // שאלה של הסוכן (AGT-11). בעלת הנתונים עונה פעם אחת, ולא משנה את השאלה.
     match /users/{uid}/agentQuestions/{runId} {
       allow read: if isOwner(uid);
+      allow update: if isOwner(uid) && !('answer' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer', 'answeredAt'])
+        && request.resource.data.answeredAt == request.time
+        && request.resource.data.answer is string && request.resource.data.answer.size() >= 1 && request.resource.data.answer.size() <= 300;
       allow delete: if canErase(uid);
     }
 

@@ -127,8 +127,66 @@ test("אחרת ואורחת לא קוראות ולא מאשרות", async () => 
   }
 });
 
-test("יומן ריצות ושאלות: הבעלים קוראת ולא כותבת", async () => {
-  for (const path of ["users/dana/agentRuns/r1", "users/dana/agentQuestions/r1"]) {
+test("AGT-12: ביטול רק אחרי אישור ולפני הכתיבה, ובלי דרך חזרה", async () => {
+  const mine = () => doc(as("dana"), PROPOSAL), cancel = { status: "cancelled", cancelledAt: serverTimestamp() };
+  for (const status of ["pending", "rejected", "expired", "done", "failed", "cancelled"]) { await givenProposal(status); await assertFails(updateDoc(mine(), cancel)); }
+  await givenProposal("approved");
+  await assertFails(updateDoc(doc(as("noa"), PROPOSAL), cancel));
+  await assertFails(updateDoc(mine(), { status: "cancelled" }));
+  await assertFails(updateDoc(mine(), { ...cancel, cancelledAt: Timestamp.fromMillis(0) }));
+  await assertFails(updateDoc(mine(), { ...cancel, after: [] }));
+  await assertFails(updateDoc(mine(), { ...cancel, status: "pending" }));
+  await assertSucceeds(updateDoc(mine(), cancel));
+  await assertFails(updateDoc(mine(), decide("approved")));
+  await givenProposal("approved");
+  await seedMerge(PROPOSAL, { writeStartedAt: Timestamp.now() });
+  await assertFails(updateDoc(mine(), cancel));
+});
+
+test("AGT-11: תשובה אחת לשאלה, בלי לשנות את השאלה", async () => {
+  const path = "users/dana/agentQuestions/r1", mine = doc(as("dana"), path), reply = (answer = "בבוקר") => ({ answer, answeredAt: serverTimestamp() });
+  await seed(path, { question: "מתי?", why: "x", createdAt: Timestamp.now() });
+  await assertFails(updateDoc(doc(as("noa"), path), reply()));
+  for (const wrong of [reply(""), reply("א".repeat(301)), reply(5), { answer: "x" }, { answer: "x", answeredAt: Timestamp.fromMillis(0) }, { ...reply(), question: "אחרת" }, { ...reply(), extra: 1 }]) await assertFails(updateDoc(mine, wrong));
+  await assertSucceeds(updateDoc(mine, reply("א".repeat(300))));
+  await assertFails(updateDoc(mine, reply("שוב")));
+});
+
+test("AGT-09: זיכרון: תיקון ומחיקה של הבעלים, בלי ליצור רשומה ובלי לשנות שדה אחר", async () => {
+  const path = "users/dana/coachMemory/m1", mine = doc(as("dana"), path), edit = (more) => ({ editedAt: serverTimestamp(), ...more });
+  await seed(path, { kind: "preference", text: "ערב", date: "2026-12-27", active: true, runId: "r" });
+  await assertSucceeds(updateDoc(mine, edit({ text: "בוקר" })));
+  await assertSucceeds(updateDoc(mine, edit({ active: false })));
+  for (const wrong of [edit({ text: "" }), edit({ text: "א".repeat(301) }), edit({ active: "x" }), edit({ kind: "decision" }), edit({ date: "2020-01-01" }), edit({ extra: 1 }), { text: "x" }]) await assertFails(updateDoc(mine, wrong));
+  await assertFails(setDoc(doc(as("dana"), "users/dana/coachMemory/new"), { kind: "preference", text: "x", date: "2026-12-27", active: true, editedAt: serverTimestamp() }));
+  for (const db of [as("noa"), guest()]) { await assertFails(updateDoc(doc(db, path), edit({ text: "x" }))); await assertFails(deleteDoc(doc(db, path))); await assertFails(getDoc(doc(db, path))); }
+  await assertSucceeds(deleteDoc(mine));
+});
+
+test("בקשה לסוכן: רק בחשבון בדיקה, אחת בכל פעם, וביטול רק כשהיא מחכה", async () => {
+  const path = "users/dana/agentRequests/current", mine = doc(as("dana"), path), week = { kind: "week", status: "waiting", createdAt: serverTimestamp() }, edit = { ...week, kind: "edit", proposalId: "p1", sessions: [] };
+  await assertFails(setDoc(mine, week)); // חשבון רגיל
+  await assertFails(setDoc(doc(as("dana"), "users/dana/agentAccess/main"), { enabled: true }));
+  await seed("users/dana/agentAccess/main", { enabled: false });
+  await assertFails(setDoc(mine, week));
+  await seed("users/dana/agentAccess/main", { enabled: true });
+  await assertFails(setDoc(doc(as("noa"), path), week));
+  await assertFails(setDoc(doc(as("dana"), "users/dana/agentRequests/second"), week));
+  for (const wrong of [{ ...week, status: "running" }, { ...week, status: "done" }, { ...week, kind: "execute" }, { ...week, prompt: "x" }, { ...week, sessions: [] }, { ...edit, sessions: Array(8).fill({}) }, { ...edit, proposalId: 5 }, { kind: "edit", status: "waiting", proposalId: "p", createdAt: serverTimestamp() }, { ...week, createdAt: Timestamp.fromMillis(0) }]) await assertFails(setDoc(mine, wrong));
+  await assertSucceeds(setDoc(mine, week));
+  await assertFails(setDoc(mine, edit)); // כבר יש בקשה פתוחה
+  const cancel = { status: "cancelled", cancelledAt: serverTimestamp() };
+  await assertFails(updateDoc(mine, { ...cancel, kind: "edit" }));
+  await assertSucceeds(updateDoc(mine, cancel));
+  await assertSucceeds(setDoc(mine, edit));
+  await seed(path, { kind: "week", status: "running", startedAt: Timestamp.now() });
+  await assertFails(updateDoc(mine, cancel)); await assertFails(setDoc(mine, week));
+  await seed(path, { kind: "week", status: "running", startedAt: Timestamp.fromMillis(Date.now() - 16 * 60_000) });
+  await assertSucceeds(setDoc(mine, week));
+});
+
+test("מה שרק הסוכן כותב: הבעלים קוראת ולא כותבת", async () => {
+  for (const path of ["users/dana/agentRuns/r1", "users/dana/agentQuestions/r1", "users/dana/agentAccess/main", "users/dana/weekPlans/2027-01-03"]) {
     await assertSucceeds(getDoc(doc(as("dana"), path)));
     await assertFails(setDoc(doc(as("dana"), path), { a: 1 }));
     await assertFails(getDoc(doc(as("noa"), path)));
@@ -143,6 +201,7 @@ const FULL = {
 };
 const NO_TARGETS = { age: 30, acceptedDemo: true, onboarded: true, noTargets: true, pauseLoadChanges: true, heightCm: 165, goals: ["strength", "habit"] };
 const change = (changes) => Object.fromEntries(Object.entries({ ...FULL, ...changes }).filter(([, x]) => x !== undefined));
+const seedMerge = (path, data) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), path), data, { merge: true }));
 const seed = (path, data) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), path), data));
 
 test("פרופיל: נשמר ונקרא רק על ידי הבעלים", async () => {
@@ -352,7 +411,7 @@ test("מחיקת חשבון: כל האוספים, רק הבעלים, ורק אח
     const path = `users/dana/${name}/x`;
     await seed(path, { status: "approved" });
     for (const db of [as("noa", 10), guest()]) await assertFails(deleteDoc(doc(db, path)));
-    if (name !== "goals") await assertFails(deleteDoc(doc(as("dana"), path)));
+    if (!["goals", "coachMemory"].includes(name)) await assertFails(deleteDoc(doc(as("dana"), path)));
     await assertSucceeds(getDocs(collection(as("dana"), `users/dana/${name}`)));
     await assertSucceeds(deleteDoc(doc(as("dana", 10), path)));
   }

@@ -21,7 +21,7 @@ const fake = await startFakeCalendar();
 const USERS = { 1: "dana", 2: "noa" };
 const clients = [];
 
-async function connect(account, runType = "proposal", proposalId = undefined) {
+async function connect(account, runType = "proposal", proposalId = undefined, { memory = true } = {}) {
   const runId = randomUUID();
   // לריצת ביצוע יש תמיד הצעה.
   const target = proposalId ?? (runType === "execute" ? await given(USERS[account], "pending") : undefined);
@@ -38,6 +38,7 @@ async function connect(account, runType = "proposal", proposalId = undefined) {
     const { content, isError } = await client.callTool({ name, arguments: args });
     return isError ? { error: content[0].text.split(":")[0] } : JSON.parse(content[0].text);
   };
+  if (memory) await call("get_coach_memory"); // השרת דורש זאת לפני הצעה או שאלה
   return { client, call, runId };
 }
 
@@ -68,6 +69,7 @@ beforeEach(async () => {
   await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${projectId}/databases/(default)/documents`, { method: "DELETE" });
   for (const account of ["1", "2"]) {
     await seedScenario({ db, uid: USERS[account], today }, "missed-knee-pain");
+    await db.doc(`users/${USERS[account]}/profile/main`).set({ noTargets: false, pauseLoadChanges: false });
   }
   fake.calendars.clear();
   Object.assign(fake, { writes: 0, failWrites: false, corrupt: false, down: [] });
@@ -266,4 +268,83 @@ test("L3 ב ו-L4: הזמינות מגיעה רק מהיומן של המשתמש
     assert.ok(!JSON.stringify(result).includes("אשר"));
     assert.equal((await call("get_calendar_availability", { ...week, calendarId: CALENDARS[others] })).error, "BAD_INPUT");
   }
+});
+
+const heavierUpper = () => proposal({ sessions: [{ sessionId: "upper", date: day(2), start: "18:00", minutes: 60, exercises: [{ exerciseId: "lat-pulldown", sets: 3, reps: 10, weightKg: 36 }] }] });
+test("ONB-10, SAF-02: כאב בשאלון, ״ללא יעדים״ או תשובה חסרה חוסמים כל העלאה, והסוכן לא יודע למה", async () => {
+  const profile = db.doc("users/dana/profile/main");
+  for (const answers of [{ noTargets: false, pauseLoadChanges: true }, { noTargets: true, pauseLoadChanges: false }, {}]) {
+    await profile.set(answers);
+    const { call } = await connect("1");
+    const data = await call("get_training_data", { weeksBack: 1 });
+    assert.equal(data.loadCanIncrease, false);
+    assert.ok(!/noTargets|pauseLoad|basis|light/.test(JSON.stringify(data)));
+    assert.equal((await call("save_proposal", heavierUpper())).error, "NO_INCREASE", JSON.stringify(answers));
+  }
+  // נבדק שוב גם אחרי האישור
+  const id = await given("dana", "approved", { sessions: heavierUpper().sessions });
+  assert.equal((await execute(id)).error, "NO_INCREASE");
+  assert.equal(fake.writes, 0);
+  await profile.set({ noTargets: false, pauseLoadChanges: false });
+  assert.equal((await (await connect("1")).call("save_proposal", heavierUpper())).status, "pending");
+});
+
+test("AGT-11, AGT-09: תשובה, תיקון ומחיקה מגיעים לריצה הבאה, ואי אפשר להציע בלי לקרוא אותם", async () => {
+  const first = await connect("1");
+  assert.ok((await first.call("ask_user", { question: "בוקר או ערב?", why: "w" })).saved);
+  await db.doc(`users/dana/agentQuestions/${first.runId}`).update({ answer: "רק בבוקר", answeredAt: Timestamp.now() });
+  await db.doc("users/dana/coachMemory/fixed").set({ kind: "preference", text: "עד 45 דקות", date: today, active: true });
+  await db.doc("users/dana/coachMemory/health").set({ kind: "preference", text: "יש לי דלקת", date: today, active: true });
+  await db.doc("users/dana/coachMemory/gone").set({ kind: "preference", text: "נמחק", date: today, active: false });
+  await db.doc("users/dana/proposals/old").set({ status: "rejected", summary: "הצעה קודמת", weekFrom: week.from, createdAt: Timestamp.now() });
+  const { call } = await connect("1", "proposal", undefined, { memory: false });
+  assert.equal((await call("save_proposal", proposal())).error, "MEMORY_NOT_READ");
+  assert.equal((await call("ask_user", { question: "q", why: "w" })).error, "MEMORY_NOT_READ");
+  const { items, answers, decisions } = await call("get_coach_memory");
+  assert.deepEqual(items.map((i) => i.text).sort(), ["מעדיפה להתאמן בערב, ולא יותר משעה.", "עד 45 דקות"].sort());
+  assert.deepEqual(answers, [{ question: "בוקר או ערב?", answer: "רק בבוקר", date: today }]);
+  assert.deepEqual(decisions, [{ weekFrom: week.from, summary: "הצעה קודמת", decision: "נדחתה" }]);
+  assert.equal((await call("save_proposal", proposal())).status, "pending");
+});
+
+test("השבוע שבוצע נשמר לאפליקציה רק יחד עם ״בוצעה״, והתוכנית הקבועה לא משתנה", async () => {
+  const plan = db.doc("users/dana/trainingPlan/current"), weeks = db.collection("users/dana/weekPlans"), before = (await plan.get()).data();
+  const id = await given("dana", "approved");
+  fake.failWrites = true;
+  await execute(id);
+  assert.equal((await weeks.get()).size, 0);
+  fake.failWrites = false;
+  await execute(id);
+  const [saved] = (await weeks.get()).docs;
+  assert.equal(saved.id, week.from);
+  assert.equal(saved.data().proposalId, id);
+  assert.equal(saved.data().sessions[0].date, day(2));
+  assert.deepEqual((await plan.get()).data(), before);
+  // הצעות של calendar-test לא מגיעות לאפליקציה
+  const test = await given("noa", "approved");
+  await db.doc(`users/noa/proposals/${test}`).update({ isTest: true });
+  assert.equal((await execute(test, "2")).status, "done");
+  assert.equal((await db.collection("users/noa/weekPlans").get()).size, 0);
+});
+
+test("AGT-12: ביטול אחרי האישור מונע את הכתיבה, גם כשהוא מגיע באמצע הבדיקה", async () => {
+  const id = await given("dana", "approved"), ref = db.doc(`users/dana/proposals/${id}`);
+  await ref.update({ status: "cancelled" });
+  assert.equal((await execute(id)).error, "NOT_APPROVED");
+  await ref.update({ status: "approved" });
+  fake.onList = () => ref.update({ status: "cancelled" }); // בזמן שהשרת בודק את היומן
+  assert.equal((await execute(id)).error, "NOT_APPROVED");
+  fake.onList = null;
+  assert.equal(await statusOf(id), "cancelled");
+  assert.equal(fake.writes, 0);
+});
+
+test("שניות נכתבות ביומן כשניות, ולא כחזרות", async () => {
+  await db.doc("users/dana/trainingPlan/current").set({ sessions: [{ sessionId: "core", name: "בטן", weekday: 2, minutes: 20, exercises: [{ exerciseId: "plank", name: "פלאנק", region: "core", sets: 2, reps: 45, weightKg: 0 }] }] });
+  const { call } = await connect("1");
+  assert.equal((await call("get_training_data", { weeksBack: 1 })).plan.sessions[0].exercises[0].repsAre, "seconds");
+  const core = [{ sessionId: "core", date: day(2), start: "18:00", minutes: 20, exercises: [{ exerciseId: "plank", sets: 2, reps: 45, weightKg: 0 }] }];
+  assert.equal((await call("save_proposal", proposal({ sessions: core }))).status, "pending");
+  await execute(await given("dana", "approved", { sessions: core }));
+  assert.match(written()[0].description, /2 סטים × 45 שניות$/);
 });

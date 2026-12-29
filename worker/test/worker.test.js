@@ -309,18 +309,19 @@ const fields = (x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v
 const israel = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
 const saved = ({ light = false, pain = [] } = {}) => (path) => (path.endsWith(":runQuery")
   ? Response.json([{ document: { name: "x", fields: fields({ date: israel(), sessionId: "full-b", status: "in_progress", startedAt: 1, pain, exercises: [{ exerciseId: "goblet-squat", sets: [{ reps: 10, weightKg: 61.5 }] }] }) } }])
-  : Response.json({ name: "x", fields: fields({ activities: [], basis: { light }, sessions: [{ sessionId: "full-a", name: "שם מהמסד", weekday: new Date(israel()).getUTCDay(), minutes: 50, exercises: [{ exerciseId: "goblet-squat", name: "שם מהמסד", sets: 3, reps: 12, restSec: 90, weightKg: 61.5 }] }] }) }));
+  : path.includes("/weekPlans/") ? new Response("{}", { status: 404 }) : Response.json({ name: "x", fields: fields({ activities: [], basis: { light }, sessions: [{ sessionId: "full-a", name: "שם מהמסד", weekday: new Date(israel()).getUTCDay(), minutes: 50, exercises: [{ exerciseId: "goblet-squat", name: "שם מהמסד", sets: 3, reps: 12, restSec: 90, weightKg: 61.5 }] }] }) }));
 
 test("BOT-04: קריאה בלבד, רק מתחת ל-uid שאומת ועם הטוקן שלה, והטוקן לא מגיע ל-Gemini", async () => {
   firestore = saved();
   const auth = await token("reader/../other");
   assert.equal((await send(auth, { body: { message: "מה יש לי היום?" } })).status, 200);
+  const day = (n) => new Date(Date.parse(israel()) + (n - new Date(israel()).getUTCDay()) * 864e5).toISOString().slice(0, 10), sundays = [day(0), day(7)];
   const base = "/v1/projects/liftn-app/databases/(default)/documents/users/reader%2F..%2Fother";
-  assert.deepEqual(toFirestore.map(({ url, method }) => [new URL(url).pathname, method]).sort(), [[`${base}/trainingPlan/current`, "GET"], [`${base}:runQuery`, "POST"]]);
+  assert.deepEqual(toFirestore.map(({ url, method }) => [new URL(url).pathname, method]).sort(), [[`${base}/trainingPlan/current`, "GET"], [`${base}/weekPlans/${sundays[0]}`, "GET"], [`${base}/weekPlans/${sundays[1]}`, "GET"], [`${base}:runQuery`, "POST"]]);
   assert.ok(toFirestore.every((request) => request.auth === `Bearer ${auth}`));
   const query = toFirestore.find((request) => request.body).body.structuredQuery;
   assert.deepEqual(query.from, [{ collectionId: "workouts" }]);
-  assert.deepEqual(new URL(toFirestore.find((request) => !request.body).url).searchParams.getAll("mask.fieldPaths"), ["sessions", "activities", "basis.light"]);
+  assert.deepEqual(new URL(toFirestore.find(({ url }) => url.includes("trainingPlan")).url).searchParams.getAll("mask.fieldPaths"), ["sessions", "activities", "basis.light", "basis.since"]);
   const text = JSON.stringify(toGemini);
   assert.match(toGemini[0].body.input, /סקוואט גביע/);
   assert.match(toGemini[0].body.input, /"סטים":3,"חזרות":12,.*"מנוחה בשניות":90/);

@@ -9,6 +9,7 @@ on:
       - "app/workouts/exercises.js"
       - "app/workouts/plan.js"
       - "app/workouts/log.js"
+      - "app/workouts/week.js"
       - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 

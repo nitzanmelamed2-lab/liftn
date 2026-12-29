@@ -56,7 +56,8 @@ function lastWeights(workouts) {
   return last;
 }
 
-export function checkLoad({ plan, workouts, painWorkouts, sessions }) {
+// noIncrease: העומס לא עולה בשום תרגיל, גם בלי דיווח כאב.
+export function checkLoad({ plan, workouts, painWorkouts, sessions, noIncrease = false }) {
   const known = new Map(plan.sessions.flatMap((s) => s.exercises).map((e) => [e.exerciseId, e]));
   const before = weeklyLoad(plan.sessions);
   const { regions } = painIn(painWorkouts);
@@ -67,11 +68,12 @@ export function checkLoad({ plan, workouts, painWorkouts, sessions }) {
     if (!exercise) throw new ToolError("UNKNOWN_EXERCISE", `התרגיל ${id} לא נמצא בתוכנית.`);
     const base = before.get(id);
 
-    if (!ALL_REGIONS.includes(exercise.region) || regions.includes(exercise.region)) {
+    const hurts = !ALL_REGIONS.includes(exercise.region) || regions.includes(exercise.region);
+    if (hurts || noIncrease) {
       const maxWeight = Math.min(base.weightKg, last.get(id) ?? base.weightKg);
       if (after.sets > base.sets || after.reps > base.reps || after.weightKg > maxWeight) {
-        throw new ToolError("PAIN_BLOCKS_INCREASE",
-          `יש דיווח על כאב באזור של ${id}, ולכן אסור להעלות בו עומס. לכל היותר: ${base.sets} סטים בשבוע, ${base.reps} חזרות, ${maxWeight} ק״ג.`);
+        throw new ToolError(hurts ? "PAIN_BLOCKS_INCREASE" : "NO_INCREASE",
+          `${hurts ? `יש דיווח על כאב באזור של ${id}, ולכן אסור להעלות בו עומס.` : `אי אפשר להעלות עומס בחשבון הזה. התרגיל: ${id}.`} לכל היותר: ${base.sets} סטים בשבוע, ${base.reps} חזרות, ${maxWeight} ק״ג.`);
       }
       continue;
     }

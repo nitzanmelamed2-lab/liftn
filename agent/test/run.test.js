@@ -98,6 +98,29 @@ test("calendar-test: בדיקות L3 עוברות, והיומנים מתנקים
   assert.equal(left.size, 0);
 });
 
+test("calendar-test עובד גם עם תוכנית שנבנתה באפליקציה", async () => {
+  const { buildPlan } = await import("../../app/workouts/plan.js");
+  const { plan } = buildPlan({ days: [0, 1, 3], workoutTypes: ["gym"], gymDays: 3, goals: ["loss"] }, { experience: "some", since: "2026-12-20" });
+  const db = new Firestore({ projectId });
+  for (const uid of ["dana", "noa"]) await db.doc(`users/${uid}/trainingPlan/current`).set(plan);
+  assert.equal((await run("ok", { task: "calendar-test" })).code, "L4_NOT_EXECUTED"); // כל L3 עבר, והמזויף לא מבצע
+});
+
+test("mark-access: כותבת רק את הסימון, וכל שאר הנתונים נשארים בדיוק כמו שהיו", async () => {
+  const db = new Firestore({ projectId });
+  await db.doc("users/dana/workouts/real").set({ date: "2026-12-29", status: "done", exercises: [] });
+  const everything = async () => Object.fromEntries((await Promise.all((await Promise.all(["dana", "noa"].map((uid) => db.doc(`users/${uid}`).listCollections()))).flat().map((c) => c.get())))
+    .flatMap((s) => s.docs.map((d) => [d.ref.path, JSON.stringify(d.data())])));
+  const before = await everything(), writes = fake.writes;
+  assert.ok(Object.keys(before).length > 3);
+  // Claude המזויף היה נכשל, ולכן ההצלחה מוכיחה שהוא לא הופעל
+  assert.deepEqual((({ status, code }) => [status, code])(await run("login", { task: "mark-access" })), ["ok", null]);
+  const { "users/dana/agentAccess/main": mark, ...rest } = await everything();
+  assert.equal(JSON.parse(mark).enabled, true);
+  assert.deepEqual(rest, before);
+  assert.equal(fake.writes, writes);
+});
+
 test("יומן שלא שותף עוצר לפני שהנתונים משתנים", async () => {
   fake.down = ["one@group.calendar.google.com"];
   assert.equal((await run("ok", { task: "good-week" })).code, "CALENDAR_NOT_SHARED");

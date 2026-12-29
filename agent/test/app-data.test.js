@@ -24,6 +24,7 @@ async function connect() {
       LIFTN_ACCOUNT: "1", LIFTN_RUN_ID: randomUUID(), LIFTN_RUN_TYPE: "proposal" },
   }));
   clients.push(client);
+  await client.callTool({ name: "get_coach_memory", arguments: {} });
   return async (name, args = {}) => {
     const { content, isError } = await client.callTool({ name, arguments: args });
     return isError ? { error: content[0].text.split(":")[0] } : JSON.parse(content[0].text);

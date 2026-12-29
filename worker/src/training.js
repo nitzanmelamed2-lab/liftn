@@ -2,8 +2,9 @@
 // הקריאה היא עם הטוקן שלה ורק מתחת ל-uid שאומת, ולכן כללי האבטחה של Firestore חוסמים נתונים של אחרת.
 // הקוד מחשב את הימים והמספרים, ו-Gemini רק מנסח.
 import { EXERCISES } from "../../app/workouts/exercises.js";
-import { PAIN_DAYS, painNow, todayInIsrael, upcoming } from "../../app/workouts/log.js";
+import { PAIN_DAYS, painNow, todayInIsrael } from "../../app/workouts/log.js";
 import { ACTIVITY_NAMES, DAYS, buildPlan, sessionName } from "../../app/workouts/plan.js";
+import { comingUp, sundayOf } from "../../app/workouts/week.js";
 
 const TIMEOUT_MS = 4000;
 const MAX_WORKOUTS = 30;
@@ -20,12 +21,14 @@ function decode(value) {
 }
 const fieldsOf = ({ fields = {} }) => Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, decode(value)]));
 
-// מחזירה { ok: true, plan, workouts }, או { ok: false } אם משהו נכשל. plan: null כשאין תוכנית.
+// מחזירה { ok: true, plan, weeks, workouts }, או { ok: false } אם משהו נכשל. plan: null כשאין תוכנית.
 export async function readTraining({ uid, token, projectId, now = new Date(), origin = "https://firestore.googleapis.com" }) {
   const user = `${origin}/v1/projects/${projectId}/databases/(default)/documents/users/${encodeURIComponent(uid)}`;
   const options = { headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS) };
   // רק השדות שצריך. basis.light נשאר כאן ולא נשלח הלאה
-  const mask = ["sessions", "activities", "basis.light"].map((path) => `mask.fieldPaths=${path}`).join("&");
+  const mask = ["sessions", "activities", "basis.light", "basis.since"].map((path) => `mask.fieldPaths=${path}`).join("&");
+  // השבוע הזה והבא, אם הסוכן ביצע בהם הצעה שאושרה
+  const sunday = sundayOf(todayInIsrael(now)), weekMask = ["weekFrom", "planSince", "sessions"].map((path) => `mask.fieldPaths=${path}`).join("&");
   const query = {
     from: [{ collectionId: "workouts" }],
     select: { fields: ["date", "sessionId", "status", "startedAt", "exercises", "pain"].map((fieldPath) => ({ fieldPath })) },
@@ -34,15 +37,17 @@ export async function readTraining({ uid, token, projectId, now = new Date(), or
     limit: MAX_WORKOUTS,
   };
   try {
-    const [plan, workouts] = await Promise.all([
+    const [plan, workouts, ...weeks] = await Promise.all([
       fetch(`${user}/trainingPlan/current?${mask}`, options),
       fetch(`${user}:runQuery`, { ...options, method: "POST", body: JSON.stringify({ structuredQuery: query }) }),
+      ...[sunday, addDays(sunday, 7)].map((from) => fetch(`${user}/weekPlans/${from}?${weekMask}`, options)),
     ]);
-    if ((!plan.ok && plan.status !== 404) || !workouts.ok) return { ok: false };
+    if ([plan, ...weeks].some((r) => !r.ok && r.status !== 404) || !workouts.ok) return { ok: false };
     const data = plan.ok ? fieldsOf(await plan.json()) : null;
     return {
       ok: true,
       plan: Array.isArray(data?.sessions) ? data : null,
+      weeks: await Promise.all(weeks.filter((r) => r.ok).map(async (r) => fieldsOf(await r.json()))),
       workouts: (await workouts.json()).filter((row) => row.document).map((row) => fieldsOf(row.document)),
     };
   } catch {
@@ -67,13 +72,13 @@ const recorded = ({ exerciseId, sets: saved }) => {
 const item = (x) => (x.type ? { שם: Object.hasOwn(ACTIVITY_NAMES, x.type) ? ACTIVITY_NAMES[x.type] : "פעילות" } : { שם: nameOf(x.sessionId), תרגילים: (x.exercises ?? []).map(planned) });
 const when = (days, weekday) => `${days === 1 ? "מחר, " : days === 7 ? "בשבוע הבא, " : ""}יום ${DAYS[weekday]}`;
 
-export function summarize({ ok, plan, workouts }, now = new Date()) {
+export function summarize({ ok, plan, weeks = [], workouts }, now = new Date()) {
   if (!ok) return { "מצב": "הקריאה נכשלה. אין כרגע נתונים, ולא ידוע אם יש אימון היום." };
-  const today = todayInIsrael(now), weekday = weekdayOf(today), sunday = addDays(today, -weekday);
+  const today = todayInIsrael(now), weekday = weekdayOf(today), sunday = sundayOf(today);
   const done = workouts.filter((w) => w.status === "done");
   const doneToday = done.filter((w) => w.date === today), week = done.filter((w) => w.date >= sunday && w.date <= today).reverse();
   const open = workouts.find((w) => w.status === "in_progress");
-  const all = plan ? upcoming(plan, workouts, today) : [], now0 = all.filter((x) => x.in === 0), later = all.filter((x) => x.in > 0);
+  const all = plan ? comingUp(plan, weeks, workouts, today) : [], now0 = all.filter((x) => x.in === 0), later = all.filter((x) => x.in > 0);
   const state = !plan ? "עוד לא נבנתה תוכנית אימונים. בונים אותה במסך \"אימונים\"."
     : now0.length ? "יש אימון בתוכנית להיום."
       : doneToday.length ? "האימון של היום כבר בוצע." : "אין אימון בתוכנית להיום.";

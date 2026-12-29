@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { GoogleAuth } from "google-auth-library";
 import { addDays, israelInstant, israelTime, toMinutes, toTime, ZONE } from "./dates.js";
 import { ToolError } from "./limits.js";
+import { EXERCISES } from "../app/workouts/exercises.js";
 
 // יומן מזויף אפשרי רק יחד עם אמולטור של Firestore.
 const FAKE_URL = process.env.FIRESTORE_EMULATOR_HOST ? process.env.LIFTN_CALENDAR_URL : undefined;
@@ -91,8 +92,9 @@ export async function busyEvents(calendarId, from, to, weekFrom) {
 export const eventId = (uid, weekFrom, sessionId) =>
   `liftn${createHash("sha256").update(JSON.stringify([uid, weekFrom, sessionId])).digest("hex")}`;
 
-const describe = ({ name, sets, reps, weightKg }) =>
-  `${name}: ${sets} סטים × ${reps} חזרות${weightKg ? `, ${weightKg} ק״ג` : ""}`;
+const UNITS = { seconds: "שניות", steps: "צעדים" };
+const describe = ({ exerciseId, name, sets, reps, weightKg }) =>
+  `${name}: ${sets} סטים × ${reps} ${UNITS[EXERCISES[exerciseId]?.unit] ?? "חזרות"}${weightKg ? `, ${weightKg} ק״ג` : ""}`;
 
 function eventFor(uid, proposalId, weekFrom, session) {
   const at = (minutes) => ({ dateTime: `${session.date}T${toTime(minutes)}:00`, timeZone: ZONE });

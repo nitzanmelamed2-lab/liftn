@@ -26,15 +26,18 @@ export async function runCalendarTest({ db, runClaude }) {
 
   const root = ({ uid }) => db.collection("users").doc(uid);
   const statusOf = async (ref) => (await ref.get()).data().status;
-  const session = (date, start = "09:00") => {
-    const { weekday, exercises, ...rest } = PLAN.sessions[0];
-    return { ...rest, date, start, exercises: exercises.map(({ region, restSec, ...e }) => ({ ...e, weightKg: 1 })) };
+  // אימון מהתוכנית של החשבון עצמו, בלי משקל, כדי שזו אף פעם לא תהיה העלאת עומס.
+  const first = new Map();
+  const session = ({ uid }, date, start = "09:00") => {
+    const { sessionId, name, exercises } = first.get(uid);
+    return { sessionId, name, minutes: 60, date, start,
+      exercises: exercises.map((e) => ({ exerciseId: e.exerciseId, name: e.name, sets: 1, reps: 1, weightKg: 0 })) };
   };
   async function propose(who, status, date, expiresAt = israelInstant(date, "09:00")) {
     const ref = root(who).collection("proposals").doc(randomUUID());
     // בלי createdAt, ולכן הצעות הבדיקה לא מופיעות באתר.
     await ref.create({ status, isTest: true, weekFrom: week.from, weekTo: week.to,
-      after: [session(date)], expiresAt: Timestamp.fromDate(expiresAt) });
+      after: [session(who, date)], expiresAt: Timestamp.fromDate(expiresAt) });
     proposals.push(ref);
     return ref;
   }
@@ -55,7 +58,7 @@ export async function runCalendarTest({ db, runClaude }) {
   // רק אירועים שהבדיקה עצמה יצרה, לפי המזהים שלהם.
   async function clean() {
     for (const { uid, calendarId } of accounts) {
-      const ids = ["liftntest0", "liftntest1", eventId(uid, week.from, PLAN.sessions[0].sessionId)];
+      const ids = ["liftntest0", "liftntest1", eventId(uid, week.from, first.get(uid).sessionId)];
       for (const id of ids) {
         const event = await getEvent(calendarId, id);
         if (event && event.status !== "cancelled") await putEvent(calendarId, { ...event, status: "cancelled" });
@@ -126,6 +129,8 @@ export async function runCalendarTest({ db, runClaude }) {
   for (const who of accounts) {
     const plan = root(who).collection("trainingPlan").doc("current");
     if (!(await plan.get()).exists) await plan.set(PLAN);
+    first.set(who.uid, (await plan.get()).data().sessions[0]);
+    expect(first.get(who.uid), "NO_GYM_SESSION");
   }
   try {
     await clean();
