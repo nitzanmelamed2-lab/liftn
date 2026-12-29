@@ -222,6 +222,8 @@
   .field-box:has([aria-invalid="true"]):focus-within { outline-width: 4px; }
   .input { @apply grow min-w-0 min-h-13 bg-transparent text-text text-lead outline-none; appearance: textfield; }
   .input::-webkit-inner-spin-button { appearance: none; }
+  /* העין המובנית של Edge. יש לנו כפתור משלנו (ACC-08) */
+  .input::-ms-reveal { display: none; }
   select.input { @apply cursor-pointer; appearance: none; }
   .field-box:has(select) { @apply relative; }
   .field-box > select { @apply absolute inset-0 w-full ps-14 pe-10 rounded-button; }

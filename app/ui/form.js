@@ -1,6 +1,35 @@
 // שדות טופס עם תווית, הסבר ושגיאה שמחוברים לשדה גם בקורא מסך.
 import { badge, el, icon as drawIcon } from "./dom.js";
 
+// הצגה והסתרה של הסיסמה (ACC-08). רק סוג השדה משתנה, ולכן הטקסט ומנהל הסיסמאות לא מושפעים. שום דבר לא נשמר
+function reveal(input) {
+  // כשהסיסמה גלויה הדפדפן לא בודק איות (בחלק מהדפדפנים הטקסט נשלח החוצה) ולא מתקן
+  for (const [name, value] of [["spellcheck", "false"], ["autocapitalize", "none"], ["autocorrect", "off"]]) input.setAttribute(name, value);
+  const button = el("button", { class: "btn-round", type: "button",
+    onmousedown: (event) => event.preventDefault(), // המיקוד נשאר בשדה, והמקלדת בטלפון לא נסגרת
+    onclick: (event) => {
+      event.stopPropagation(); // לחיצה בתיבה מעבירה את המיקוד לשדה, והכפתור לא
+      if (input.type === "text") return set(false);
+      set(true);
+      // הסתרה לפני שהטופס נשלח, וביציאה לדף אחר שהדפדפן עלול לשמור כמו שהוא
+      input.form?.addEventListener("submit", hide, { capture: true });
+      addEventListener("pagehide", hide, { once: true });
+    } });
+  const hide = () => { if (input.type === "text") set(false); };
+  function set(shown) {
+    const { selectionStart, selectionEnd, selectionDirection } = input, focused = document.activeElement;
+    if ((input.type === "text") !== shown) {
+      input.type = shown ? "text" : "password";
+      input.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+      if (document.activeElement !== focused) focused?.focus?.(); // יש דפדפנים שמעבירים את המיקוד יחד עם הסמן
+    }
+    button.setAttribute("aria-label", shown ? "הסתרת הסיסמה" : "הצגת הסיסמה");
+    button.replaceChildren(drawIcon(shown ? "eye-slash" : "eye", 24));
+  }
+  set(false);
+  return button;
+}
+
 export function field({ name, label, hint, value, ltr, icon, type, ...props }) {
   const problem = el("p", { class: "problem", id: `${name}-problem` });
   const described = [hint && `${name}-hint`, `${name}-problem`].filter(Boolean).join(" ");
@@ -9,7 +38,7 @@ export function field({ name, label, hint, value, ltr, icon, type, ...props }) {
   return el("div", { class: "field" },
     el("label", { for: name }, label), hint && el("p", { class: "hint", id: `${name}-hint` }, hint),
     // לחיצה בכל מקום בתיבה נכנסת לשדה. באימייל האייקון בצד שמאל, כמו הטקסט
-    el("div", { class: "field-box", dir: ltr && type !== "password" && "ltr", onclick: () => input.focus() }, badge(icon), input), problem);
+    el("div", { class: "field-box", dir: ltr && type !== "password" && "ltr", onclick: () => input.focus() }, badge(icon), input, type === "password" && reveal(input)), problem);
 }
 
 export const numberField = (props) => field({ type: "number", inputmode: "decimal", step: "any", autocomplete: "off", ...props });
