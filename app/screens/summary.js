@@ -29,8 +29,8 @@ function numbers({ planned, planChanged, otherActivities, done, open, sets, incr
 
 export function summaryCard({ profile, store }) {
   const { data, failed } = store.summary();
-  const card = (...content) => el("section", { class: "card stack !gap-3", "aria-labelledby": "summary" },
-    el("div", { class: "flex items-center gap-4" }, badge("calendar-check"), el("div", {}, el("h2", { id: "summary" }, "סיכום השבוע"),
+  const card = (...content) => el("section", { class: "card lilac stack !gap-3", "aria-labelledby": "summary" },
+    el("div", { class: "flex items-center gap-2" }, badge("calendar-check"), el("div", {}, el("h2", { id: "summary" }, "סיכום השבוע"),
       data && el("p", { class: "hint" }, `${short(data.weekFrom)} עד ${short(data.weekTo)}`))), ...content.flat());
   if (data) {
     return card(data.weekFrom < lastFullWeekStart(todayInIsrael()) && el("p", { class: "notice" }, "זה סיכום קודם. הסיכום של השבוע האחרון עוד לא נוצר, או שעוד לא נטען."),
