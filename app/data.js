@@ -1,6 +1,6 @@
 // כל הקריאות והכתיבות ל-Firestore. ההרשאות עצמן נאכפות ב-firestore.rules.
 import {
-  collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, writeBatch,
+  collection, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-lite.js";
 import { db } from "./firebase.js";
 import { OWNED } from "./owned.js";
@@ -36,6 +36,31 @@ export async function saveAnswers(uid, { profile, goal, weightKg }) {
   if (weightKg !== undefined && weightKg !== before.weightKg) batch.set(doc(mine(uid, "weights")), { weightKg, ...now });
   await batch.commit();
 }
+
+// ---- אימונים (WRK-01 עד WRK-09). המבנה: PRD 4.2. גם הסוכן קורא אותו ----
+const HISTORY = 60; // כמה אימונים נשמרים בטלפון, בשביל "בפעם הקודמת"
+const planRef = (uid) => doc(db, "users", uid, "trainingPlan", "current");
+const plain = ({ updatedAt, ...data }) => data;
+export const workoutsRemote = (uid) => ({
+  async loadPlan() { const data = (await getDoc(planRef(uid))).data(); return data?.sessions ? plain(data) : null; },
+  savePlan: ({ name, sessions, activities, basis }) => setDoc(planRef(uid), { name, sessions, activities, basis, updatedAt: serverTimestamp() }),
+  // קוראת את התוכנית מהשרת ומשנה רק את האימונים, כדי לא לדרוס תוכנית שנבנתה במכשיר אחר
+  updateSessions: (change) => runTransaction(db, async (tx) => {
+    const data = (await tx.get(planRef(uid))).data();
+    if (!data) return null;
+    const sessions = change(data);
+    tx.update(planRef(uid), { sessions, updatedAt: serverTimestamp() });
+    return sessions;
+  }),
+  loadWorkouts: async () => (await getDocs(query(mine(uid, "workouts"), orderBy("date", "desc"), limit(HISTORY)))).docs.map((d) => ({ ...plain(d.data()), id: d.id })),
+  // דיווח כאב שכבר בשרת נשאר, גם אם דווח ממכשיר אחר (SAF-05)
+  saveWorkout: (id, { date, sessionId, name, status, startedAt, exercises, pain }) => runTransaction(db, async (tx) => {
+    const ref = doc(db, "users", uid, "workouts", id), saved = (await tx.get(ref)).data()?.pain ?? [];
+    const all = [...saved, ...pain.filter((p) => !saved.some((s) => s.area === p.area))];
+    tx.set(ref, { date, sessionId, name, status, ...(startedAt !== undefined && { startedAt }), exercises, pain: all, updatedAt: serverTimestamp() });
+    return { pain: all };
+  }),
+});
 
 // ACC-04: מוחקת הכול ובודקת שלא נשאר כלום. אם משהו נכשל נזרקת שגיאה, והחשבון נשאר.
 export async function deleteAllData(uid) {

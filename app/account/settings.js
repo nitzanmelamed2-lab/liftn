@@ -11,8 +11,15 @@ import { passwordError } from "./errors.js";
 const row = (href, title, text) => el("a", { class: "card flex items-center justify-between gap-3 !text-text no-underline", href },
   el("span", {}, el("strong", { class: "block" }, title), el("span", { class: "hint font-body" }, text)), icon("caret-left", 22));
 
-export function settings({ user, profile }) {
-  const alert = el("p", { class: "alert", role: "alert" });
+export function settings({ user, profile, store }) {
+  const alert = el("p", { class: "alert", role: "alert" }), leave = async (button) => {
+    try { await busy(button, async () => { await signOut(auth); }); } catch { alert.textContent = "היציאה לא הצליחה. אפשר לנסות שוב."; }
+  };
+  // רישום שעוד לא נשלח נמחק ביציאה, ולכן שואלים קודם
+  const dialog = el("dialog", { class: "card m-auto max-w-[24rem] w-[calc(100%-2.5rem)] backdrop:bg-deep/60 text-text", "aria-labelledby": "unsent" },
+    el("form", { method: "dialog", class: "stack" }, el("h2", { id: "unsent" }, "יש רישום שעוד לא נשלח"),
+      el("p", {}, "חלק מהאימונים שמורים רק בטלפון הזה, ויימחקו ביציאה. כדאי להתחבר לאינטרנט ולנסות שוב."),
+      el("button", { class: "btn", value: "stay" }, "להישאר"), el("button", { class: "btn btn-outline", value: "leave" }, "לצאת ולמחוק את הרישום")));
   return el("main", { class: "page with-nav" },
     el("h1", { tabindex: "-1" }, "הגדרות"),
     el("p", {}, "מחובר החשבון ", el("bdi", { class: "font-strong wrap-anywhere" }, user.email)),
@@ -25,11 +32,16 @@ export function settings({ user, profile }) {
       row("#/settings/delete", "מחיקת החשבון", "עם כל הנתונים")),
     alert,
     el("button", { class: "btn btn-outline", type: "button", onclick: async (event) => {
-      try { await busy(event.target, () => signOut(auth)); } catch { alert.textContent = "היציאה לא הצליחה. אפשר לנסות שוב."; }
-    } }, "יציאה"));
+      const button = event.currentTarget;
+      if (store.waiting()) await busy(button, () => Promise.race([store.sync(), new Promise((resolve) => { setTimeout(resolve, 5000); })]));
+      if (!store.waiting()) return leave(button);
+      dialog.returnValue = "";
+      dialog.addEventListener("close", () => { if (dialog.returnValue === "leave") leave(button); }, { once: true });
+      dialog.showModal();
+    } }, "יציאה"), dialog);
 }
 
-export function deleteAccount({ user, setNotice }) {
+export function deleteAccount({ user, store, setNotice }) {
   const alert = el("p", { class: "alert", role: "alert" }), status = el("p", { class: "hint", role: "status" });
   const send = el("button", { class: "btn", type: "submit" }, "המשך למחיקה");
   const dialog = el("dialog", { class: "card m-auto max-w-[24rem] w-[calc(100%-2.5rem)] backdrop:bg-deep/60 text-text", "aria-labelledby": "sure" },
@@ -58,10 +70,12 @@ export function deleteAccount({ user, setNotice }) {
         if (!await confirmed()) return;
         try {
           status.textContent = "מוחקים את הנתונים…";
+          await store.pause(); // שום אימון לא נשלח אחרי שהנתונים נמחקו
           await deleteAllData(user.uid);
           setNotice("החשבון וכל הנתונים נמחקו.");
           await deleteUser(user);
         } catch {
+          store.resume();
           setNotice("");
           status.textContent = "";
           alert.textContent = "המחיקה לא הושלמה. החשבון עדיין קיים, וייתכן שחלק מהנתונים כבר נמחקו. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.";

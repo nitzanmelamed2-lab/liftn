@@ -10,6 +10,8 @@ import {
 } from "firebase/firestore";
 
 import { OWNED } from "../app/owned.js";
+import { PAIN_AREAS } from "../app/workouts/log.js";
+import { buildPlan } from "../app/workouts/plan.js";
 
 let env;
 const PATH = "users/dana/connectionTest/latest";
@@ -237,15 +239,82 @@ test("הפרופיל, היעד והשקילה נשמרים יחד", async () => 
   await assertFails(setDoc(doc(as("noa"), "users/dana/weights/w2"), { weightKg: 66, createdAt: serverTimestamp() }));
 });
 
-test("נתוני הסוכן: הבעלים קוראת, ולא כותבת", async () => {
-  for (const path of ["users/dana/trainingPlan/current", "users/dana/workouts/w1", "users/dana/coachMemory/m1"]) {
-    await seed(path, { a: 1 });
-    await assertSucceeds(getDoc(doc(as("dana"), path)));
-    await assertFails(setDoc(doc(as("dana"), path), { a: 2 }));
-    await assertFails(setDoc(doc(as("dana"), `${path}-new`), { a: 2 }));
-    await assertFails(getDoc(doc(as("noa"), path)));
-    await assertFails(getDoc(doc(guest(), path)));
+test("זיכרון המאמן: הבעלים קוראת, ולא כותבת", async () => {
+  const path = "users/dana/coachMemory/m1";
+  await seed(path, { a: 1 });
+  await assertSucceeds(getDoc(doc(as("dana"), path)));
+  await assertFails(setDoc(doc(as("dana"), path), { a: 2 }));
+  await assertFails(setDoc(doc(as("dana"), `${path}-new`), { a: 2 }));
+  for (const db of [as("noa"), guest()]) await assertFails(getDoc(doc(db, path)));
+});
+
+// ---- אימונים ----
+const { plan: PLAN } = buildPlan({ days: [0, 1, 2, 3, 4, 5, 6], workoutTypes: ["gym"], gymDays: 7, goals: ["strength"], noTargets: false, pauseLoadChanges: false }, { experience: "some", since: "2027-01-01" });
+const PLAN_PATH = "users/dana/trainingPlan/current";
+const savePlan = (db, changes, path = PLAN_PATH) => setDoc(doc(db, path), { ...PLAN, updatedAt: serverTimestamp(), ...changes });
+
+test("תוכנית: הבעלים שומרת תוכנית מהאפליקציה, ורק במבנה הזה (WRK-01)", async () => {
+  const db = as("dana"), [first] = PLAN.sessions, sessions = (extra, at = 6) => ({ sessions: PLAN.sessions.map((s, i) => (i === at ? { ...s, ...extra } : s)) });
+  assert.equal(PLAN.sessions.length, 7);
+  await assertSucceeds(savePlan(db));
+  await assertSucceeds(updateDoc(doc(db, PLAN_PATH), { sessions: [first], updatedAt: serverTimestamp() }));
+  await assertSucceeds(savePlan(db, { sessions: [] }));
+  await assertSucceeds(getDoc(doc(db, PLAN_PATH)));
+  for (const changes of [{ note: "x" }, { updatedAt: Timestamp.fromMillis(0) }, { sessions: [...PLAN.sessions, first] }, { sessions: "x" }, { name: "א".repeat(61) }, { activities: Array(8).fill({}) }, { basis: { reason: "x" } },
+    ...[0, 1, 2, 3, 4, 5, 6].map((at) => sessions({ note: "x" }, at)), sessions({ weekday: 7 }), sessions({ minutes: 500 }), sessions({ exercises: [] }), sessions({ exercises: Array(13).fill({}) }), sessions({ sessionId: "x".repeat(41) })]) {
+    await assertFails(savePlan(db, changes));
   }
+  await assertFails(savePlan(db, {}, "users/dana/trainingPlan/other"));
+  for (const other of [as("noa"), guest()]) {
+    await assertFails(getDoc(doc(other, PLAN_PATH)));
+    await assertFails(savePlan(other));
+  }
+});
+
+const WORKOUT = "users/dana/workouts/w1";
+const workout = (changes) => ({
+  date: "2027-01-10", sessionId: "full-a", name: "כל הגוף, דגש על סקוואט", status: "in_progress", startedAt: 1799500000000,
+  exercises: [{ exerciseId: "goblet-squat", name: "סקוואט גביע", sets: [{ reps: 10, weightKg: 12.5 }], target: { sets: 3, reps: 10, restSec: 90 } }], pain: [], updatedAt: serverTimestamp(), ...changes,
+});
+test("אימון: הבעלים שומרת ומעדכנת, ורק במבנה הזה (WRK-03)", async () => {
+  const db = as("dana"), ref = doc(db, WORKOUT);
+  await assertSucceeds(setDoc(ref, workout()));
+  await assertSucceeds(setDoc(ref, workout({ status: "done" })));
+  await assertSucceeds(setDoc(doc(db, "users/dana/workouts/w2"), workout({ status: "missed", exercises: [] })));
+  for (const [index, changes] of [{ note: "x" }, { status: "x" }, { date: "10.1.2027" }, { exercises: Array(21).fill({}) }, { exercises: "x" }, { name: "א".repeat(61) }, { updatedAt: Timestamp.fromMillis(0) }, { startedAt: "x" }, { sessionId: "x".repeat(41) }].entries()) {
+    await assertFails(setDoc(doc(db, `users/dana/workouts/bad${index}`), workout(changes)));
+    await assertFails(setDoc(ref, workout(changes)));
+  }
+  await assertFails(setDoc(ref, workout({ date: "2026-01-10" })));
+  await assertFails(setDoc(ref, workout({ sessionId: "full-b" })));
+  await assertFails(deleteDoc(ref)); // מחיקה רק עם החשבון
+  for (const other of [as("noa"), guest()]) {
+    await assertFails(getDoc(doc(other, WORKOUT)));
+    await assertFails(setDoc(doc(other, WORKOUT), workout()));
+    await assertFails(setDoc(doc(other, "users/dana/workouts/new"), workout()));
+    await assertFails(getDocs(collection(other, "users/dana/workouts")));
+  }
+});
+
+test("כאב: רק אזור מהרשימה, בלי טקסט חופשי, ואי אפשר להסיר דיווח (WRK-09, SAF-05, SAF-08)", async () => {
+  const db = as("dana"), ref = doc(db, WORKOUT), knee = { area: "knee", exerciseId: "goblet-squat" }, back = { area: "back" };
+  for (const pain of [[{ area: "x" }], [{ area: "knee", note: "x" }], [{ exerciseId: "x" }], "knee", [knee, back, { area: "hip", diagnosis: "x" }], Array.from({ length: 11 }, () => back)]) await assertFails(setDoc(ref, workout({ pain })));
+  await assertSucceeds(setDoc(ref, workout({ pain: [knee] })));
+  await assertSucceeds(setDoc(ref, workout({ pain: [knee, back] })));
+  await assertFails(setDoc(ref, workout({ pain: [knee, back, { area: "hip", note: "x" }] })));
+  for (const pain of [[], [back], [{ area: "ankle" }, back]]) await assertFails(setDoc(ref, workout({ pain })));
+  await assertFails(updateDoc(ref, { pain: [], updatedAt: serverTimestamp() }));
+  // דיווח של הסוכן מנתוני הבדיקה, עם הערה, נשאר כמו שהוא
+  const seeded = { area: "knee", exerciseId: "squat", note: "הערה" };
+  await seed("users/dana/workouts/seeded", { ...workout({ pain: [seeded] }), startedAt: 1, updatedAt: Timestamp.now() });
+  await assertSucceeds(setDoc(doc(db, "users/dana/workouts/seeded"), workout({ pain: [seeded, back] })));
+  await assertFails(setDoc(doc(db, "users/dana/workouts/seeded"), workout({ pain: [{ ...seeded, note: "אחר" }] })));
+  // עד 10 דיווחים באימון, גם כשהם מתווספים אחד אחד
+  const ten = Array.from({ length: 10 }, (_, i) => ({ area: "knee", exerciseId: `x${i}` }));
+  await seed("users/dana/workouts/full", { ...workout({ pain: ten }), updatedAt: Timestamp.now() });
+  await assertFails(setDoc(doc(db, "users/dana/workouts/full"), workout({ pain: [...ten, back] })));
+  // כל שמונת האזורים יחד
+  await assertSucceeds(setDoc(doc(db, "users/dana/workouts/all"), workout({ pain: Object.keys(PAIN_AREAS).map((area) => ({ area })) })));
 });
 
 test("מחיקת חשבון: כל האוספים, רק הבעלים, ורק אחרי הזנת סיסמה (ACC-04)", async () => {
