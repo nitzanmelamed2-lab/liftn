@@ -87,7 +87,7 @@ function show(screen, tab, { quiet, focus } = {}) {
   if (shown++) title?.focus({ preventScroll: true });
 }
 
-const waiting = () => el("main", { class: "page items-center justify-center min-h-dvh" }, logo("small", 12), el("p", { role: "status" }, "טוענים…"));
+const waiting = () => el("main", { class: "page items-center justify-center" }, logo("small", 12), el("p", { role: "status" }, "טוענים…"));
 const failed = () => el("main", { class: "page" }, logo("small", 9), el("h1", { tabindex: "-1" }, "הנתונים לא נטענו"),
   el("p", {}, "כדאי לבדוק את החיבור לאינטרנט ולנסות שוב."),
   el("button", { class: "btn", type: "button", onclick: () => enter(user) }, "ניסיון נוסף"),

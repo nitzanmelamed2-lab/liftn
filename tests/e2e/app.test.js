@@ -872,6 +872,32 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     }
   });
 
+  test("מחשב: התפריט צמוד לתוכן ובמרכז, הכול גדול יותר ובלי גלילה לצדדים, גם בהגדלה של 200% (UX-13)", async () => {
+    const { page } = await agentAccount({ "proposals/p1": PROPOSAL, "agentRuns/r1": RUN }, { width: 1440, height: 900 });
+    await page.evaluate(() => localStorage.setItem("liftn-videos", "1"));
+    const paths = ["today", "workouts", "workouts/videos", "nutrition", "nutrition/recipes", "nutrition/recipes/own-13", "progress", "coaches", "coaches/chat", "agent", "agent/proposal/p1", "profile", "settings", "settings/delete"];
+    for (const [width, height, grow] of [[1280, 800, 1.2], [1440, 900, 1.2], [1920, 1080, 1.3], [2560, 1440, 1.45], [3840, 2160, 1.75]]) for (const zoom of [1, 2]) {
+      // הגדלה בדפדפן: אותו מסך, עם חצי מהפיקסלים
+      await page.setViewportSize({ width: width / zoom, height: height / zoom });
+      for (const path of paths) {
+        await page.goto(`${app.url}#/${path}`); await at(page, path); await page.locator("h1").waitFor(); const name = `${width}, ${zoom * 100}%: ${path}`;
+        const seen = async () => page.evaluate(() => { const box = (x) => { const r = document.querySelector(x).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }; return { nav: box(".nav"), main: box("main"), side: document.documentElement.scrollWidth > innerWidth, w: innerWidth, h: innerHeight, link: document.querySelector(".nav a").getBoundingClientRect().height}; });
+        await page.evaluate(() => scrollTo(0, 0)); const top = await seen(); await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+        for (const { nav, main: box, side, w, h } of [top, await seen()]) { // התפריט נשאר גם בסוף הדף
+          assert.ok(!side, `${name}: גלילה לרוחב`); assert.ok(nav.left >= 0 && nav.right <= w && nav.top >= 0 && nav.bottom <= h, `${name}: ${JSON.stringify(nav)}`);
+          if (w < 960) continue; // חלון צר: התפריט למטה, כמו בטלפון
+          assert.ok(nav.left - box.right >= 16 && nav.left - box.right <= 48, `${name}: רווח ${nav.left - box.right}`);
+          assert.ok(Math.abs(box.left - (w - nav.right)) <= 2, `${name}: לא במרכז`);
+        }
+        if (zoom === 1) assert.ok(Math.abs(top.link - 48 * grow) < 1, `${name}: ${top.link}`);
+      }
+      if (zoom === 1) { await page.goto(`${app.url}#/today`); await at(page, "today"); await checkPage(page, `מחשב ${width}`); }
+    }
+    // טאבלט רחב: בלי הגדלה, והתפריט כמו קודם
+    const tablet = await app.open({ width: 1180, height: 820, touch: true }); await fillSignup(tablet, { email: newEmail() }); await finish(tablet);
+    assert.deepEqual(await tablet.evaluate(() => [getComputedStyle(document.body).zoom, getComputedStyle(document.querySelector(".nav")).position]), ["1", "fixed"]);
+  });
+
   test("כל מסך בגופן של 200%, ברוחב 360 ו-390: בלי גלילה לרוחב ובלי טקסט חתוך (UX-10)", async () => {
     const { page } = await started(), log = (await page.evaluate(() => location.hash.slice(2))), base = log.split("/exercise")[0];
     await saveSet(page, "goblet-squat", 102.25, 10);

@@ -16,11 +16,12 @@ const run = (node, frames, options = {}) => animate(node, frames, { duration: MO
 
 export function enter(root, before) {
   if (still() || !before) return;
+  const zoom = Number(getComputedStyle(document.body).zoom) || 1; // במחשב הכול מוגדל, וגם המרחק
   for (const [selector, old] of Object.entries(before)) {
     const node = old && root.querySelector(selector);
     if (!node || node.dataset.move !== old.who || !old.box.width) continue;
     const box = node.getBoundingClientRect();
-    if (box.width) run(node, { transform: [`translate(${old.box.x - box.x}px, ${old.box.y - box.y}px) scale(${old.box.width / box.width}, ${selector === ".nav .spot" ? old.box.height / box.height : old.box.width / box.width})`, "none"] });
+    if (box.width) run(node, { transform: [`translate(${(old.box.x - box.x) / zoom}px, ${(old.box.y - box.y) / zoom}px) scale(${old.box.width / box.width}, ${selector === ".nav .spot" ? old.box.height / box.height : old.box.width / box.width})`, "none"] });
   }
   const sheet = root.querySelector(".sheet") ?? root.querySelector("main:not(.chat)");
   if (sheet) run(sheet, { opacity: [0, 1], ...(sheet.matches(".sheet") && { transform: ["translateY(24px)", "none"] }) });
