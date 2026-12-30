@@ -1,11 +1,13 @@
-// WRK-06: הרשימה המאושרת, הכתובות, הסינון והבדיקה מול YouTube (בלי רשת).
+// WRK-06, WRK-11: הרשימה המאושרת, הכתובות, הסינון והבדיקה מול YouTube (בלי רשת).
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { CAUTIOUS, GROUPS, createFilter, matching, timeOf, ways } from "../app/workouts/video-filter.js";
-import { VIDEOS, imageUrl, playerUrl, videoOf, watchUrl } from "../app/workouts/videos.js";
-import { checkAll, checkVideo, report } from "../tools/videos/check.mjs";
+import { DEMOS } from "../app/workouts/demos.js";
+import { EXERCISES } from "../app/workouts/exercises.js";
+import { VIDEOS, demoOf, demoUrl, imageUrl, playerUrl, videoOf, watchUrl } from "../app/workouts/videos.js";
+import { ALL, checkAll, checkVideo, report } from "../tools/videos/check.mjs";
 
 const APP = new URL("../app/", import.meta.url).pathname;
 const VALUES = {
@@ -38,6 +40,21 @@ test("כל כתובת נבנית רק ממזהה שברשימה", () => {
   }
 });
 
+test("הדגמות: סרטון אחד לכל אחד מ-24 התרגילים, בלופ ובלי קול, ומחוץ ל-94 סרטוני האימון (WRK-11)", () => {
+  assert.deepEqual(Object.keys(DEMOS).sort(), Object.keys(EXERCISES).sort());
+  assert.equal(new Set(Object.values(DEMOS).map((d) => d.youtubeId)).size, 24);
+  for (const [exerciseId, video] of Object.entries(DEMOS)) {
+    const id = video.youtubeId, url = new URL(demoUrl(exerciseId));
+    assert.match(id, /^[\w-]{11}$/); assert.ok(video.channel && video.original); assert.equal(demoOf(exerciseId), video);
+    assert.equal(url.origin + url.pathname, `https://www.youtube-nocookie.com/embed/${id}`);
+    assert.deepEqual(Object.fromEntries(url.searchParams), { autoplay: "1", loop: "1", playlist: id, mute: "1", playsinline: "1", hl: "he" });
+    assert.equal(watchUrl(id), `https://www.youtube.com/watch?v=${id}`);
+    // לא ברשימה, לא בסינון, ובלי מסך או תמונה של סרטון אימון
+    assert.equal(videoOf(id), null); for (const build of [playerUrl, imageUrl]) assert.throws(() => build(id), /המאושרת/);
+  }
+  for (const id of ["aaa", "", undefined, "__proto__", "constructor", DEMOS.plank.youtubeId]) { assert.equal(demoOf(id), null); assert.throws(() => demoUrl(id), /המאושרת/); }
+});
+
 test("אין קישור לסרטון או לתמונה במקום אחר באפליקציה, וכל הערוצים במקורות", async () => {
   for (const file of await readdir(APP, { recursive: true })) {
     if (!/\.(js|html|css)$/.test(file) || file.startsWith("vendor") || file === join("workouts", "videos.js")) continue;
@@ -45,7 +62,7 @@ test("אין קישור לסרטון או לתמונה במקום אחר באפ�
   }
   const credits = await readFile(join(APP, "credits.html"), "utf8");
   const listed = [...credits.matchAll(/<bdi>([^<]+)<\/bdi><\/a>/g)].map((m) => m[1]);
-  assert.deepEqual(new Set(listed), new Set(VIDEOS.map((v) => v.channel)));
+  assert.deepEqual(new Set(listed), new Set(ALL.map((v) => v.channel)));
   assert.match(credits, /לא קשורים ל-LiftN/);
 });
 
@@ -92,8 +109,8 @@ test("בדיקת YouTube: כל תשובה מקבלת תוצאה, ותקלת רש
 });
 
 test("הדוח: רק מה שדורש טיפול, וטקסט מ-YouTube לא שובר את הטבלה", async () => {
-  const pause = async () => {}, all = await checkAll(VIDEOS, { pause, fetch: async () => new Response("", { status: 404 }) });
-  assert.deepEqual(all.map((x) => x.video), VIDEOS);
+  const pause = async () => {}, all = await checkAll(ALL, { pause, fetch: async () => new Response("", { status: 404 }) });
+  assert.deepEqual(all.map((x) => x.video), ALL); assert.equal(ALL.length, 118); assert.ok(ALL.every((v) => v.title));
   const text = report([{ video: VIDEOS[0], result: "ok", note: "" }, { video: VIDEOS[1], result: "title", note: "a | <b> [x](http://y)" }]);
   assert.match(text, /נבדקו 2\. תקינים: 1\. לטיפול: 1\./);
   assert.ok(!text.includes(VIDEOS[0].youtubeId) && text.includes(VIDEOS[1].youtubeId));

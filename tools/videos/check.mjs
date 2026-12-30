@@ -1,6 +1,10 @@
-// בדיקת הסרטונים המאושרים מול YouTube oEmbed (WRK-06). בלי מפתחות, ובלי לשנות את הרשימה: מה שנכשל מופיע בדוח.
+// בדיקת 94 סרטוני האימון ו-24 ההדגמות מול YouTube oEmbed (WRK-06, WRK-11). בלי מפתחות, ובלי לשנות את הרשימה: מה שנכשל מופיע בדוח.
 import { appendFileSync } from "node:fs";
+import { DEMOS } from "../../app/workouts/demos.js";
+import { EXERCISES } from "../../app/workouts/exercises.js";
 import { VIDEOS, watchUrl } from "../../app/workouts/videos.js";
+
+export const ALL = [...VIDEOS, ...Object.entries(DEMOS).map(([id, demo]) => ({ ...demo, title: `הדגמה: ${EXERCISES[id].name}` }))];
 
 const AT_ONCE = 6, TRIES = 3, TIMEOUT_MS = 15000;
 const clean = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
@@ -49,7 +53,7 @@ export function report(found) {
 }
 
 if (import.meta.main ?? process.argv[1] === new URL(import.meta.url).pathname) {
-  const found = await checkAll(VIDEOS), text = report(found);
+  const found = await checkAll(ALL), text = report(found);
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
   if (found.some(({ result }) => result !== "ok")) process.exitCode = 1; // הריצה אדומה, כדי שיראו שיש מה לבדוק

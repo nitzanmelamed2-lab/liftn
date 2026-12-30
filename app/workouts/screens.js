@@ -15,6 +15,7 @@ import {
 import { needsRest } from "./rest.js";
 import { comingUp, isAdapted, thisWeek } from "./week.js";
 import { restBox } from "./rest-box.js";
+import { demoBox, leaveDemo, playingDemo } from "./demo.js";
 
 export const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 export const ACTIVITIES = { yoga: ["יוגה", "flower-lotus"], "home-pilates": ["פילאטיס בבית", "house-line"], machines: ["פילאטיס מכשירים", "person-simple-tai-chi"] };
@@ -25,8 +26,13 @@ const showDate = (date) => new Date(date).toLocaleDateString("he-IL", { timeZone
 const UNDO_MS = 6000, toast = el("div", { class: "toast", role: "status" });
 let toastTimer;
 export function hideToast() { clearTimeout(toastTimer); toast.replaceChildren(); }
+// כשמתנגנת הדגמה ההודעה יושבת בתוך הדף, כי אסור לכסות את הנגן. main.js קורא לזה בכל החלפת מסך
+export function placeToast() {
+  const demo = playingDemo(), home = demo ? document.querySelector(".toast-spot") ?? demo : document.body;
+  if (toast.parentElement !== home) home.append(toast);
+}
 export function offerUndo(text, undo) {
-  if (!toast.isConnected) document.body.append(toast);
+  placeToast();
   clearTimeout(toastTimer);
   toast.replaceChildren(el("span", { class: "grow" }, text), el("button", { class: "btn-text", type: "button", onclick: () => { hideToast(); undo(); } }, "ביטול"));
   toastTimer = setTimeout(hideToast, UNDO_MS);
@@ -69,14 +75,14 @@ const lines = (title, items, tag = "ul") => [el("h3", { class: "font-strong mt-2
 function guidance(exerciseId) {
   const e = EXERCISES[exerciseId];
   if (!e) return [el("p", { class: "hint" }, "אין עוד הנחיות לתרגיל הזה.")];
-  return [e.caution && el("p", { class: "notice" }, e.caution),
+  return [e.caution && el("p", { class: "notice" }, e.caution), demoBox(exerciseId, placeToast),
     lines("ביצוע", e.how, "ol"), el("h3", { class: "font-strong mt-2" }, "נשימה"), el("p", {}, e.breath), lines("דגשים", e.cues), lines("טעויות נפוצות", e.mistakes),
     el("p", { class: "hint mt-3" }, "מקורות: ", e.sources.flatMap(([name, url], i) => [i ? ", " : "", el("a", { href: url, target: "_blank", rel: "noopener" }, name, el("span", { class: "sr-only" }, " (נפתח בלשונית חדשה)"))])),
     el("p", { class: "hint" }, "הנחיה כללית. לא מחליפה איש מקצוע.")].flat(2).filter(Boolean);
 }
 // שורה שנפתחת להסבר. key: כדי שתישאר פתוחה כשהמסך מתעדכן
 const opens = () => el("span", { class: "turns" }, icon("caret-down", 18));
-const more = (key, title, ...content) => el("details", { class: "more", "data-key": key }, el("summary", { class: "line" }, title, opens()), el("div", { class: "inside" }, ...content));
+const more = (key, title, ...content) => el("details", { class: "more", "data-key": key, ontoggle: leaveDemo }, el("summary", { class: "line" }, title, opens()), el("div", { class: "inside" }, ...content));
 
 const warmUp = (first) => more("warm-up", "חימום של 5 דקות",
   el("p", {}, `5 דקות של תנועה קלה, כמו הליכה או אופניים. אחר כך סט אחד קל של ${nameOf(first)}, לפני הסט הראשון. את החימום לא רושמים.`));
@@ -182,7 +188,7 @@ export function session({ profile, store, go }, sessionId) {
     go(`workouts/log/${workout.id}/exercise/${workout.exercises[0].exerciseId}`);
   };
   const row = (e, i) => el("li", { class: "more" },
-    el("details", { "data-key": `${e.exerciseId}-guide` }, el("summary", { class: "row" }, thumb([e], i),
+    el("details", { "data-key": `${e.exerciseId}-guide`, ontoggle: leaveDemo }, el("summary", { class: "row" }, thumb([e], i),
       words(nameOf(e), targetText(e), el("span", {}, `${restText(e)} `, el("span", { class: "how" }, "איך עושים", el("span", { class: "sr-only" }, " את התרגיל"), "?", opens()))), minutesRing(exerciseMinutes(e))),
     el("div", { class: "inside" }, guidance(e.exerciseId))),
     e.weightKg > 0 && el("p", { class: "hint px-4 pb-3" }, `${item.adapted ? "המשקל שאישרת לשבוע הזה" : "בפעם הקודמת"}: עד ${e.weightKg} ק״ג`),
@@ -255,9 +261,12 @@ const typed = new Map();
 export const forgetTyped = () => typed.clear();
 export function exercise({ profile, store, draw }, id, exerciseId) {
   if (!store.workout(id)?.exercises.some((e) => e.exerciseId === exerciseId)) return null;
-  const today = TODAY(), rest = restBox(id), body = el("div", { class: "stack" }), foot = el("div", { class: "dock" });
+  const today = TODAY(), rest = restBox(id), top = el("div", { class: "contents" }), end = el("div", { class: "contents" }), foot = el("div", { class: "dock" });
   const { load, unit } = EXERCISES[exerciseId] ?? { load: "המשקל" }, weightName = `${exerciseId}-weight`, repsName = `${exerciseId}-reps`, saveName = `${exerciseId}-save`, titleName = `${exerciseId}-title`;
   const kind = unit === "seconds" ? "seconds" : "reps", label = { seconds: "שניות", steps: "צעדים" }[unit] ?? "חזרות";
+  // ההסבר נבנה פעם אחת, ולכן הדגמה שמתנגנת לא נעצרת כששומרים סט
+  const guide = more(`${exerciseId}-guide`, "איך עושים את התרגיל", guidance(exerciseId));
+  const body = el("div", { class: "stack" }, top, el("div", { class: "contents toast-spot" }), guide, end);
   let editing = null, extra = false; // הסט שמתקנים, וסט מעבר ליעד
   const { current, change } = editor({ store, id, today, redraw });
   const withSets = (sets) => { const workout = current(); return { ...workout, exercises: workout.exercises.map((e) => (e.exerciseId === exerciseId ? { ...e, sets } : e)) }; };
@@ -335,7 +344,7 @@ export function exercise({ profile, store, draw }, id, exerciseId) {
   }
 
   // ההודעה עם "ביטול" יושבת למטה. השורה שרושמים בה נשארת מעליה
-  const showNow = () => body.querySelector(".set-now, .sets > :last-child")?.scrollIntoView({ block: "nearest" });
+  const showNow = () => { body.querySelector(".set-now, .sets > :last-child")?.scrollIntoView({ block: "nearest" }); if (body.contains(toast)) toast.scrollIntoView({ block: "nearest" }); };
 
   function redraw(focus) {
     if (!body.isConnected && focus) return draw(); // "ביטול" אחרי שעברו למסך אחר
@@ -343,9 +352,9 @@ export function exercise({ profile, store, draw }, id, exerciseId) {
     if (!e) return draw();
     const list = workout.exercises.filter((x) => !x.replacedBy || x === e), place = list.indexOf(e), active = workout.status === "in_progress" && !e.replacedBy;
     const pain = painNow(store.workouts(), today), previous = previousSets(store.workouts(), exerciseId, workout), last = previousSet(previous, editing ?? e.sets.length);
-    const sore = hurts(e, pain), above = sore && e.sets.some((s) => isIncrease(s, previous)), opened = body.querySelector("details[open]");
+    const sore = hurts(e, pain), above = sore && e.sets.some((s) => isIncrease(s, previous));
     const none = `עוד אין רישום קודם.${load ? " כדאי לבחור משקל קל ונוח." : ""}`;
-    body.replaceChildren(...[
+    top.replaceChildren(...[
       el("div", { class: "exercise-title" },
         el("div", {}, el("p", { class: "hint" }, e.replacedBy ? "תרגיל שהוחלף" : `תרגיל ${place + 1} מתוך ${list.length}`), el("h1", { tabindex: "-1", "data-key": titleName }, nameOf(e))),
         last && el("p", { class: "last", id: `${exerciseId}-last` }, el("span", { class: "hint block" }, "בפעם הקודמת: "), el("strong", {}, setText(exerciseId, last)))),
@@ -356,11 +365,9 @@ export function exercise({ profile, store, draw }, id, exerciseId) {
       above && el("p", { class: "alert" }, "נרשם יותר מהפעם הקודמת, באזור שדווח בו כאב. הרישום נשמר. עדיף להוריד עומס, ולפנות לאיש או אשת מקצוע."),
       // מעל הרישום, כדי שהכפתור שלמטה לא יסתיר אותו (WRK-12)
       workout.status === "in_progress" && rest.root,
-      setsForm(e, active, previous), syncStatus(store),
-      more(`${exerciseId}-guide`, "איך עושים את התרגיל", guidance(exerciseId)),
-      active && EXERCISES[exerciseId] && el("a", { class: "btn btn-outline", href: `#/workouts/log/${id}/swap/${exerciseId}`, "data-key": `${exerciseId}-swap` }, icon("swap", 22), "החלפת התרגיל"),
+      setsForm(e, active, previous), syncStatus(store)].filter(Boolean));
+    end.replaceChildren(...[active && EXERCISES[exerciseId] && el("a", { class: "btn btn-outline", href: `#/workouts/log/${id}/swap/${exerciseId}`, "data-key": `${exerciseId}-swap` }, icon("swap", 22), "החלפת התרגיל"),
       recentEnough(workout, today) && painLink(id)].filter(Boolean));
-    if (opened) body.querySelector(`details[data-key="${opened.dataset.key}"]`).open = true;
     const to = (x) => `#/workouts/log/${id}/exercise/${x.exerciseId}`, before = list[place - 1], after = list[place + 1];
     foot.replaceChildren(...[before && el("a", { class: "btn-square", href: to(before), "aria-label": `לתרגיל הקודם: ${nameOf(before)}` }, icon("arrow-right", 24)),
       el("a", { class: "btn", "data-key": "onward", href: after ? to(after) : `#/workouts/log/${id}` }, after ? "לתרגיל הבא" : "לסקירת האימון")].filter(Boolean));
