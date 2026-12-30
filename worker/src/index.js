@@ -5,7 +5,7 @@ import { TIMEOUT_MS, askGemini } from "./gemini.js";
 import { MAX_BYTES, parseInput } from "./input.js";
 import { buildInput, buildInstruction } from "./prompt.js";
 import { createTable, take } from "./quota.js";
-import { PAIN_NOTE, cautions, checkReply, emergencyReply, fixBreath, hasForeignLetters, needsGentle, saidMissed } from "./safety.js";
+import { PAIN_NOTE, cautions, checkReply, emergencyReply, fixBreath, hasForeignLetters, needsGentle, needsPainNote, saidMissed } from "./safety.js";
 import { verifiedUid } from "./token.js";
 import { cautionOf, pretend, readTraining, summarize } from "./training.js";
 
@@ -74,7 +74,7 @@ export class Gate extends DurableObject {
     }, deadline);
     if (answer.ok) {
       answer.reply = checkReply(isGentle ? fixBreath(answer.reply) : answer.reply);
-      answer.notes = [...cautions(chat.message, answer.reply), ...(hasPain ? [PAIN_NOTE] : [])];
+      answer.notes = [...cautions(chat.message, answer.reply), ...(hasPain && needsPainNote(chat.message, answer.reply) ? [PAIN_NOTE] : [])];
     }
     return { ...answer, remaining: quota.remaining, limit: quota.limit, ...(isTestUser(uid, env) && { debug }) };
   }

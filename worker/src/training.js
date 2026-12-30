@@ -103,7 +103,7 @@ export function cautionOf({ ok, plan, workouts }, now = new Date()) {
 }
 
 // ---- נתונים מומצאים לדף הבדיקה, במקום הקריאה. רק לחשבונות בדיקה (index.js) ----
-export const SCENARIOS = ["training", "done", "rest", "none", "failed"];
+export const SCENARIOS = ["training", "done", "rest", "none", "failed", "pain"];
 export function pretend(scenario, now = new Date()) {
   if (scenario === "failed") return { ok: false };
   if (scenario === "none") return { ok: true, plan: null, workouts: [] };
@@ -113,5 +113,7 @@ export function pretend(scenario, now = new Date()) {
   const session = plan.sessions.find((s) => s.weekday === first % 7);
   const workouts = scenario === "done" ? [{ date: today, sessionId: session.sessionId, status: "done", startedAt: 0, pain: [],
     exercises: session.exercises.map(({ exerciseId, sets, reps }) => ({ exerciseId, sets: Array(sets).fill({ reps, weightKg: 0 }) })) }] : [];
+  // דיווח כאב מלפני יומיים, באימון שבוצע
+  if (scenario === "pain") workouts.push({ date: addDays(today, -2), sessionId: session.sessionId, status: "done", startedAt: 0, pain: [{ area: "knee" }], exercises: [] });
   return { ok: true, plan, workouts };
 }
