@@ -705,6 +705,67 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const before = seen.length; await page.goto(`${app.url}#/workouts/videos/aaaaaaaaaaa`); await at(page, "workouts/videos"); assert.ok(seen.slice(before).every((r) => !r.url().includes("aaaaaaaaaaa")));
   });
 
+  // הדגמות (WRK-11)
+  const watch = (page) => page.getByRole("button", { name: "לצפייה בהדגמה" });
+  const guide = (page, id) => page.locator(`[data-key="${id}-guide"] > summary`).click();
+  const overPlayer = (page) => page.evaluate(() => { const r = document.querySelector("iframe").getBoundingClientRect(), found = []; for (const x of [0.02, 0.5, 0.98]) for (const y of [0.03, 0.5, 0.97]) found.push(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)?.tagName); return found.filter((tag) => tag !== "IFRAME"); });
+
+  test("הדגמה באימון פעיל: הסכמה, לחיצה, לופ ועצירה. הטיימר, הסט שהוקלד והנגן נשמרים (WRK-11, WRK-12)", async () => {
+    const { page } = await started(), seen = youtube(page), id = "goblet-squat", frames = page.locator("iframe");
+    await saveSet(page, id, 10, 8); await page.locator(".rest").waitFor();
+    const ends = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([key]) => /rest/.test(key)))), before = await ends(); assert.match(before, /endsAt/);
+    await page.fill(`#${id}-weight`, "37.5"); await page.fill(`#${id}-reps`, "7");
+    const kept = async (name) => { assert.equal(await ends(), before, name); assert.ok(await page.locator(".rest").isVisible()); assert.deepEqual([await page.inputValue(`#${id}-weight`), await page.inputValue(`#${id}-reps`)], ["37.5", "7"], name); };
+    await guide(page, id); await watch(page).waitFor(); await main(page).getByText("How to do a Goblet Squat | Proper Form & Technique | NASM").waitFor();
+    assert.equal(await page.locator(".demo .yt").getAttribute("href"), "https://www.youtube.com/watch?v=nfX7IFK9UNI"); await checkPage(page, "הדגמה לפני לחיצה");
+    // לחיצה בלי הסכמה מציגה רק את ההסכמה
+    await watch(page).click(); await page.getByRole("heading", { name: "לפני שממשיכים" }).waitFor(); await checkPage(page, "הסכמה להדגמה");
+    await press(page, "לא עכשיו"); await watch(page).click(); assert.equal(seen.length, 0);
+    await press(page, "מסכימים, להדגמות"); await page.waitForTimeout(300); assert.equal(seen.length, 0); assert.equal(await frames.count(), 0); await kept("הסכמה");
+    await watch(page).click(); await page.frameLocator("iframe").getByText("נגן מדומה").waitFor(); await kept("הפעלה");
+    assert.equal(seen.length, 1); assert.equal(seen[0].url(), "https://www.youtube-nocookie.com/embed/nfX7IFK9UNI?autoplay=1&loop=1&playlist=nfX7IFK9UNI&mute=1&playsinline=1&hl=he"); assert.equal((await seen[0].allHeaders()).referer, app.url);
+    assert.equal(await main(page).getByRole("heading", { name: "ביצוע" }).isVisible(), true);
+    await checkPage(page, "הדגמה מתנגנת");
+    await press(page, "עצירה"); assert.equal(await frames.count(), 0); await kept("עצירה"); assert.equal(await page.evaluate(() => document.activeElement.dataset.key), `${id}-demo`);
+    // שמירת סט בזמן הדגמה: הנגן לא נטען מחדש, והודעת "ביטול" לא מכסה אותו
+    await watch(page).click(); await page.frameLocator("iframe").getByText("נגן מדומה").waitFor(); const loads = seen.length;
+    for (const [width, height] of [[360, 640], [360, 740], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      await page.fill(`#${id}-weight`, "20"); await page.fill(`#${id}-reps`, "9"); await page.keyboard.press("Enter"); await page.getByText(/^סט \d נשמר/).waitFor();
+      const seenUndo = await page.getByRole("button", { name: "ביטול", exact: true }).evaluate((x) => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }); assert.ok(seenUndo, `${width}×${height}: ביטול לא נראה`);
+      for (const block of ["start", "center", "end"]) { await page.locator("iframe").evaluate((x, at) => x.scrollIntoView({ block: at, behavior: "instant" }), block); assert.deepEqual(await overPlayer(page), [], `${width}×${height} ${block}`); }
+      const box = await frames.boundingBox(); assert.ok(box.width >= 200 && box.height >= 200 && box.width <= width, JSON.stringify(box));
+      const stopBox = await page.getByRole("button", { name: "עצירה", exact: true }).boundingBox(); assert.ok(stopBox.y >= box.y + box.height && stopBox.y + stopBox.height - box.y <= height, `${width}×${height}: עצירה לא נראית עם הנגן`);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await press(page, "ביטול");
+    }
+    assert.equal(seen.length, loads);
+    // סגירת ההסבר ומעבר לתרגיל אחר מסירים את הנגן. "ביטול" ממשיך להופיע במסך הבא
+    await guide(page, id); await frames.waitFor({ state: "detached" }); await guide(page, id); await watch(page).click(); await frames.waitFor();
+    await page.fill(`#${id}-weight`, "20"); await page.fill(`#${id}-reps`, "9"); await page.keyboard.press("Enter"); await page.getByText(/^סט \d נשמר/).waitFor();
+    await page.getByRole("link", { name: "לתרגיל הבא" }).click(); await page.getByRole("heading", { name: "לחיצת חזה עם משקולות" }).waitFor();
+    assert.equal(await frames.count(), 0); assert.ok(await page.getByRole("button", { name: "ביטול", exact: true }).isVisible());
+    assert.ok(seen.every((r) => new URL(r.url()).host === "www.youtube-nocookie.com"));
+  });
+
+  test("הדגמה בפרטי האימון: אחת בכל פעם, בלי חיבור, נגן שלא עונה, והסכמה משותפת לסרטונים (WRK-11)", async () => {
+    const { page } = await planned(), seen = youtube(page), frames = page.locator("iframe");
+    // הסכמה לנוסח הקודם, שלא כלל הדגמות, לא מספיקה
+    await page.evaluate(() => localStorage.setItem("liftn-videos", "1")); await videosOpen(page); await page.getByRole("heading", { name: "לפני שממשיכים" }).waitFor(); assert.equal(seen.length, 0);
+    await agree(page); await page.getByText("94 סרטונים", { exact: true }).waitFor();
+    await page.goto(`${app.url}#/workouts/session/full-a`); await page.getByRole("heading", { name: "התרגילים" }).waitFor(); await page.waitForTimeout(300); const before = seen.length;
+    const ids = await page.locator("details[data-key$='-guide']").evaluateAll((all) => all.map((x) => x.dataset.key.replace("-guide", ""))); assert.ok(ids.length >= 5);
+    await guide(page, ids[0]); await guide(page, ids[1]); assert.equal(await watch(page).count(), 2); assert.equal(seen.length, before);
+    await watch(page).first().click(); await frames.waitFor(); await page.frameLocator("iframe").getByText("נגן מדומה").waitFor(); assert.deepEqual(await overPlayer(page), []); await checkPage(page, "הדגמה בפרטי האימון");
+    await watch(page).click(); await page.locator(`[data-key="${ids[1]}-guide"] iframe`).waitFor(); assert.equal(await frames.count(), 1);
+    await guide(page, ids[2]); await frames.waitFor({ state: "detached" });
+    await app.disconnect(page); await watch(page).first().click(); await page.getByText("אין חיבור לאינטרנט, ולכן ההדגמה לא נטענת.").waitFor(); assert.equal(await frames.count(), 0);
+    assert.ok(await main(page).getByRole("heading", { name: "ביצוע" }).first().isVisible()); await checkPage(page, "הדגמה בלי חיבור"); await app.disconnect(page, false);
+    await page.context().route("https://www.youtube-nocookie.com/**", () => {});
+    await watch(page).first().click(); await page.getByText(/ההדגמה עוד לא נטענה/).waitFor({ timeout: 20000 }); assert.match(await page.getByRole("link", { name: /^לפתיחה ב-YouTube/ }).getAttribute("href"), /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/);
+    await press(page, "עצירה"); assert.equal(await page.getByText(/ההדגמה עוד לא נטענה/).count(), 0);
+  });
+
   test("סרטונים: כניסה מהתוכנית, כאב ותוכנית קלה (WRK-06, SAF)", async () => {
     const { page, email } = await planned(), uid = await uidOf(email);
     const text = (x) => ({ stringValue: x }), pain = { arrayValue: { values: [{ mapValue: { fields: { area: text("knee") } } }] } };
@@ -948,7 +1009,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
 
   test("מחשב: התפריט צמוד לתוכן ובמרכז, הכול גדול יותר ובלי גלילה לצדדים, גם בהגדלה של 200% (UX-13)", async () => {
     const { page } = await agentAccount({ "proposals/p1": PROPOSAL, "agentRuns/r1": RUN }, { width: 1440, height: 900 });
-    await page.evaluate(() => localStorage.setItem("liftn-videos", "1"));
+    await page.evaluate(() => localStorage.setItem("liftn-videos", "2"));
     const paths = ["today", "workouts", "workouts/videos", "nutrition", "nutrition/recipes", "nutrition/recipes/own-13", "progress", "coaches", "coaches/chat", "agent", "agent/proposal/p1", "profile", "settings", "settings/delete"];
     for (const [width, height, grow] of [[1280, 800, 1.2], [1440, 900, 1.2], [1920, 1080, 1.3], [2560, 1440, 1.45], [3840, 2160, 1.75]]) for (const zoom of [1, 2]) {
       // הגדלה בדפדפן: אותו מסך, עם חצי מהפיקסלים
@@ -978,7 +1039,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     for (const width of [360, 390]) {
       await page.setViewportSize({ width, height: 780 });
       for (const path of ["today", "workouts", "workouts/session/full-a", log, base, `${base}/pain`, "nutrition", "progress", "coaches", "coaches/chat", "profile", "settings", "start/schedule", "start/coach", "workouts/videos", "workouts/videos/lmC_rTb7Ax4", "nutrition/recipes", "nutrition/recipes/nhlbi-02", "nutrition/recipes/own-01", "nutrition/foods", "nutrition/foods/15", "nutrition/target", "nutrition/menu", "nutrition/meals", "nutrition/meals/new"]) {
-        await page.evaluate(() => localStorage.setItem("liftn-videos", "1"));
+        await page.evaluate(() => localStorage.setItem("liftn-videos", "2"));
         await page.goto(`${app.url}#/${path}`); await at(page, path); await page.locator("h1").waitFor();
         // בגודל רגיל אף מילה בכותרת לא נשברת באמצע
         assert.deepEqual(await page.evaluate(() => { const text = document.querySelector("h1").firstChild, range = document.createRange(); return [...text.data.matchAll(/\S+/g)].filter((m) => { range.setStart(text, m.index); range.setEnd(text, m.index + m[0].length); return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1; }).map((m) => m[0]); }), [], `${width}: ${path}, כותרת`);

@@ -79,6 +79,7 @@ function show(screen, tab, { quiet, focus } = {}) {
   const top = window.scrollY, places = quiet ? null : placesIn(root);
   root.replaceChildren(screen, ...(tab === undefined ? [] : [tabs.nav(tab)]));
   const title = root.querySelector("h1");
+  training.placeToast();
   document.title = `${title?.textContent.trim() || "כניסה"} | LiftN`;
   window.scrollTo(0, quiet ? top : 0);
   paintBar();
