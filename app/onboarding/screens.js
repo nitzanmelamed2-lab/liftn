@@ -341,14 +341,15 @@ const VIEWS = {
   },
 };
 
-export function step({ name, draft, editing, update, go, back, finish, show, leave }) {
-  const steps = stepsFor(draft), at = steps.indexOf(name), view = VIEWS[name], last = at === steps.length - 1;
+// stepsOf: אילו צעדים. ב"שינוי מטרות" רק שניים (UX-14). more: תוכן נוסף לפני הכפתור
+export function step({ name, draft, editing, update, go, back, finish, show, leave, stepsOf = stepsFor, done = "סיום", more }) {
+  const steps = stepsOf(draft), at = steps.indexOf(name), view = VIEWS[name], last = at === steps.length - 1;
   const alert = el("p", { class: "alert", role: "alert" });
-  const next = el("button", { class: "btn", type: "submit" }, last ? "סיום" : "המשך");
+  const next = el("button", { class: "btn", type: "submit" }, last ? done : "המשך");
   const canSkip = !STEPS[name].required && !editing;
 
   async function advance(values) {
-    const now = update(values), then = stepsFor(now), place = then.indexOf(name);
+    const now = update(values), then = stepsOf(now), place = then.indexOf(name);
     if (place < then.length - 1) return go(then[place + 1]);
     alert.textContent = "";
     try { await busy(next, finish); } catch (error) {
@@ -363,7 +364,7 @@ export function step({ name, draft, editing, update, go, back, finish, show, lea
     const { values, problems = {}, tooYoung: young } = view.read(form, draft);
     if (young) return show(tooYoung(el("button", { class: "btn-text", type: "button", onclick: leave }, "יציאה")));
     if (showProblems(form, problems)) advance(values);
-  } }, ...view.body(draft).filter(Boolean), alert,
+  } }, ...view.body(draft).filter(Boolean), more, alert,
   el("div", { class: "actions" }, next,
     canSkip && el("button", { class: "btn-text", type: "button", onclick: () => {
       form.reset();
@@ -381,7 +382,7 @@ export function step({ name, draft, editing, update, go, back, finish, show, lea
     el("div", { class: "topbar min-h-12" },
       at > 0 || editing ? el("button", { class: "btn-square", type: "button", "aria-label": at > 0 ? "חזרה לשאלה הקודמת" : "חזרה לפרופיל", onclick: () => (at > 0 ? back(steps[at - 1]) : leave()) }, icon("arrow-right", 24)) : el("span", { class: "size-12" }),
       el("p", { class: "hint", id: "step-count" }, `שלב ${at + 1} מתוך ${steps.length}`)),
-    el("div", { class: "steps", role: "progressbar", "aria-label": "התקדמות בשאלון", "aria-valuemin": "0", "aria-valuemax": steps.length, "aria-valuenow": at + 1, "aria-valuetext": `שלב ${at + 1} מתוך ${steps.length}` },
+    el("div", { class: "steps", role: "progressbar", "aria-label": "התקדמות", "aria-valuemin": "0", "aria-valuemax": steps.length, "aria-valuenow": at + 1, "aria-valuetext": `שלב ${at + 1} מתוך ${steps.length}` },
       el("span", { style: `width: ${((at + 1) / steps.length) * 100}%` })),
     el("h1", { tabindex: "-1" }, view.title(draft)), form);
 }
