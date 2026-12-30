@@ -1371,7 +1371,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
   const weighings = async (email) => Object.entries(await documentsOf(email)).filter(([path]) => path.startsWith("weights/")).map(([, d]) => plain({ mapValue: { fields: d } })).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   const kilos = async (email) => (await weighings(email)).map((x) => Number(x.weightKg));
   const toProfile = async (page) => { await page.goto(`${app.url}#/profile`); await page.getByRole("link", { name: "עדכון משקל" }).waitFor(); };
-  const factsOf = (page) => page.locator(".facts dd").allInnerTexts();
+  const factsOf = async (page) => { await page.locator(".facts").waitFor(); return page.locator(".facts dd").allInnerTexts(); };
   const messageHasFocus = (page, text) => page.waitForFunction((x) => location.hash === "#/profile" && document.activeElement.textContent === x, text);
 
   test("עדכון משקל מהפרופיל: שקילה חדשה, שאלה מעל 10%, והיעד לא משתנה לבד (UX-14, NUT-19, SAF-04)", async () => {
