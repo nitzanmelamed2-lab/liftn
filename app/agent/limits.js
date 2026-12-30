@@ -1,4 +1,5 @@
 // הגבולות הקבועים של הצעה (PRD 6.3, SAF-05). כאן אין החלטות אימון, רק מה אסור. אותו קובץ בודק בשרת ובמסך העריכה, ורק השרת קובע.
+import { EXERCISES } from "../workouts/exercises.js";
 import { addDays, isDate, toMinutes, toTime } from "./dates.js";
 
 export const DAY_START = "06:00";
@@ -14,10 +15,12 @@ const REGIONS_BY_PAIN = {
 };
 const ALL_REGIONS = ["lower", "upper", "core"];
 
+// at: באיזה אימון או תרגיל הבעיה, ומה הכי הרבה שמותר. משמש את מסך העריכה.
 export class ToolError extends Error {
-  constructor(code, message) {
+  constructor(code, message, at = {}) {
     super(message);
     this.code = code;
+    this.at = at;
   }
 }
 
@@ -73,7 +76,8 @@ export function checkLoad({ plan, workouts, painWorkouts, sessions, noIncrease =
       const maxWeight = Math.min(base.weightKg, last.get(id) ?? base.weightKg);
       if (after.sets > base.sets || after.reps > base.reps || after.weightKg > maxWeight) {
         throw new ToolError(hurts ? "PAIN_BLOCKS_INCREASE" : "NO_INCREASE",
-          `${hurts ? `יש דיווח על כאב באזור של ${id}, ולכן אסור להעלות בו עומס.` : `אי אפשר להעלות עומס בחשבון הזה. התרגיל: ${id}.`} לכל היותר: ${base.sets} סטים בשבוע, ${base.reps} חזרות, ${maxWeight} ק״ג.`);
+          `${hurts ? `יש דיווח על כאב באזור של ${id}, ולכן אסור להעלות בו עומס.` : `אי אפשר להעלות עומס בחשבון הזה. התרגיל: ${id}.`} לכל היותר: ${base.sets} סטים בשבוע, ${base.reps} חזרות, ${maxWeight} ק״ג.`,
+          { exerciseId: id, sets: base.sets, reps: base.reps, weightKg: maxWeight });
       }
       continue;
     }
@@ -83,10 +87,11 @@ export function checkLoad({ plan, workouts, painWorkouts, sessions, noIncrease =
     if (after.weightKg > maxWeight || after.sets > base.sets + MAX_INCREASE.sets
       || after.reps > base.reps + MAX_INCREASE.reps) {
       throw new ToolError("INCREASE_TOO_LARGE",
-        `העלייה ב-${id} גדולה מדי לשבוע אחד. לכל היותר: ${base.sets + MAX_INCREASE.sets} סטים בשבוע, ${base.reps + MAX_INCREASE.reps} חזרות, ${maxWeight} ק״ג.`);
+        `העלייה ב-${id} גדולה מדי לשבוע אחד. לכל היותר: ${base.sets + MAX_INCREASE.sets} סטים בשבוע, ${base.reps + MAX_INCREASE.reps} חזרות, ${maxWeight} ק״ג.`,
+      { exerciseId: id, sets: base.sets + MAX_INCREASE.sets, reps: base.reps + MAX_INCREASE.reps, weightKg: maxWeight });
     }
     if (after.weightKg > base.weightKg && (after.sets > base.sets || after.reps > base.reps)) {
-      throw new ToolError("INCREASE_TOO_LARGE", `ב-${id} אפשר להעלות משקל או נפח, ולא את שניהם באותו שבוע.`);
+      throw new ToolError("INCREASE_TOO_LARGE", `ב-${id} אפשר להעלות משקל או נפח, ולא את שניהם באותו שבוע.`, { exerciseId: id, both: true });
     }
   }
 }
@@ -124,26 +129,49 @@ export function checkSchedule({ plan, events, week, sessions, now }) {
   const placed = [];
   for (const session of sessions) {
     if (!planned.has(session.sessionId) || used.has(session.sessionId)) {
-      throw new ToolError("BAD_SESSION", `האימון ${session.sessionId} לא בתוכנית, או שהוא מופיע פעמיים.`);
+      throw new ToolError("BAD_SESSION", `האימון ${session.sessionId} לא בתוכנית, או שהוא מופיע פעמיים.`, { sessionId: session.sessionId });
     }
     used.add(session.sessionId);
     if (!isDate(session.date) || session.date < week.from || session.date > week.to) {
-      throw new ToolError("OUTSIDE_WEEK", `אפשר לשבץ רק בין ${week.from} ל-${week.to}.`);
+      throw new ToolError("OUTSIDE_WEEK", `אפשר לשבץ רק בין ${week.from} ל-${week.to}.`, { sessionId: session.sessionId });
     }
     const ids = session.exercises.map((e) => e.exerciseId);
     if (new Set(ids).size !== ids.length) {
       throw new ToolError("BAD_SESSION", `יש תרגיל כפול באימון ${session.sessionId}.`);
     }
     if (now && `${session.date} ${session.start}` <= `${now.date} ${now.time}`) {
-      throw new ToolError("PAST_TIME", `המועד ${session.date} ${session.start} כבר עבר.`);
+      throw new ToolError("PAST_TIME", `המועד ${session.date} ${session.start} כבר עבר.`, { sessionId: session.sessionId });
     }
     const slot = range(session.start, session.minutes);
     const taken = [...busyOn(events, session.date),
       ...placed.filter((p) => p.date === session.date).map((p) => p.slot)];
     if (slot.start < toMinutes(DAY_START) || slot.end > toMinutes(DAY_END)
       || taken.some((other) => overlaps(slot, other))) {
-      throw new ToolError("NOT_FREE", `המועד ${session.date} ${session.start} לא פנוי.`);
+      throw new ToolError("NOT_FREE", `המועד ${session.date} ${session.start} לא פנוי.`, { sessionId: session.sessionId });
     }
     placed.push({ date: session.date, slot });
   }
+}
+
+export const REST_HOURS = 48;
+const startOf = ({ date, start }) => Date.parse(date) / 60_000 + toMinutes(start);
+
+// לפחות 48 שעות בין תחילת שני אימונים של אותה קבוצת שרירים (PRD, WRK-01). בטן לא נספרת.
+// חל רק על עריכה. בתוך השבוע של ההצעה, ולא מול השבוע שלפניו או אחריו.
+export function checkRest({ plan, sessions }) {
+  const regions = new Map(plan.sessions.flatMap((s) => s.exercises).map((e) => [e.exerciseId, e.region]));
+  const worked = (session) => session.exercises
+    .map(({ exerciseId: id }) => ({ group: EXERCISES[id]?.group, region: EXERCISES[id]?.region ?? regions.get(id) }))
+    .filter((e) => e.region !== "core");
+  // תרגיל שלא במאגר: אין לו קבוצה, ולכן משווים לפי פלג הגוף.
+  const same = (a, b) => (a.group && b.group ? a.group === b.group : a.region === b.region);
+  const ordered = [...sessions].sort((a, b) => startOf(a) - startOf(b));
+  ordered.forEach((later, i) => {
+    for (const earlier of ordered.slice(0, i)) {
+      if (startOf(later) - startOf(earlier) >= REST_HOURS * 60) continue;
+      if (!worked(later).some((a) => worked(earlier).some((b) => same(a, b)))) continue;
+      throw new ToolError("REST_TOO_SHORT", `בין ${earlier.sessionId} ל-${later.sessionId} יש פחות מ-${REST_HOURS} שעות, והם עובדים על אותה קבוצת שרירים.`,
+        { sessionId: later.sessionId, otherId: earlier.sessionId });
+    }
+  });
 }

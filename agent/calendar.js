@@ -25,6 +25,8 @@ function problem(status, body) {
 }
 
 async function request(calendarId, method, path, { query = {}, body, allow = [] } = {}) {
+  // בדיקה בלבד (המשימה calendar-off): היומן נחשב לא זמין. אין כאן דרך לדלג על בדיקה או לכתוב.
+  if (process.env.LIFTN_CALENDAR_OFF) throw new ToolError("CALENDAR_DOWN", "היומן לא זמין.");
   let response;
   let text;
   try {

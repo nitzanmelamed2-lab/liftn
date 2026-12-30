@@ -84,7 +84,7 @@ export async function runClaude({ prompt, account, runId, runType = "proposal", 
     AGENT_TEST_USERS: process.env.AGENT_TEST_USERS, AGENT_CALENDARS: process.env.AGENT_CALENDARS,
     ...(proposalId && { LIFTN_PROPOSAL_ID: proposalId }),
   };
-  for (const name of ["GOOGLE_CLOUD_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS", "FIRESTORE_EMULATOR_HOST", "LIFTN_CALENDAR_URL"]) {
+  for (const name of ["GOOGLE_CLOUD_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS", "FIRESTORE_EMULATOR_HOST", "LIFTN_CALENDAR_URL", "LIFTN_CALENDAR_OFF"]) {
     if (process.env[name]) serverEnv[name] = process.env[name];
   }
   writeFileSync(mcpConfig, JSON.stringify({
@@ -167,11 +167,12 @@ async function findApproved(db, uid) {
   throw new RunError(own.length ? "APPROVED_PROPOSAL_EXPIRED" : "NO_APPROVED_PROPOSAL");
 }
 
-async function runAgent({ db, account, uid, runId, runType, proposalId }) {
+// requested: הבקשה הגיעה מהאפליקציה, ולכן נספרת במכסה היומית.
+async function runAgent({ db, account, uid, runId, runType, proposalId, requested = false }) {
   const root = db.collection("users").doc(uid);
   const run = root.collection("agentRuns").doc(runId);
   const started = Date.now();
-  await run.set({ status: "running", runType, startedAt: FieldValue.serverTimestamp() });
+  await run.set({ status: "running", runType, requested, startedAt: FieldValue.serverTimestamp() });
 
   let outcome;
   try {
@@ -191,7 +192,9 @@ async function runAgent({ db, account, uid, runId, runType, proposalId }) {
   const outputs = saved.size + Number(question.exists) + Number(executedStatus === "done");
   // הסקיל הוא לתכנון. בביצוע הסוכן טוען אותו רק אם הוא מציע מחדש.
   const needsSkill = runType === "proposal";
-  const code = outcome.failure
+  // ביטול לפני הכתיבה (AGT-12). זו לא תקלה, ושום דבר לא נכתב.
+  const cancelled = executedStatus === "cancelled";
+  const code = cancelled ? null : outcome.failure
     ?? (needsSkill && !outcome.skillLoaded ? "SKILL_NOT_LOADED" : null)
     ?? (outputs !== 1 ? "NO_OUTPUT" : null)
     ?? (!log.data().log ? "NO_RUN_LOG" : null);
@@ -207,7 +210,7 @@ async function runAgent({ db, account, uid, runId, runType, proposalId }) {
   // כתיבה שהתחילה ולא אומתה. חלק מהאירועים אולי ביומן, ולכן לא משאירים "אושרה".
   if (executedStatus === "approved" && writeStartedAt) await target.update({ status: "failed" });
   await run.set({
-    status: code ? "failed" : "done", code, steps: outcome.steps, skillLoaded: outcome.skillLoaded,
+    status: cancelled ? "cancelled" : code ? "failed" : "done", code, steps: outcome.steps, skillLoaded: outcome.skillLoaded,
     seconds: Math.round((Date.now() - started) / 1000),
   }, { merge: true });
   return code;
@@ -236,7 +239,7 @@ async function runLockTest({ account, runId }) {
 
 // מסמן חשבון בדיקה, כדי שהאפליקציה תציג בו את הסוכן. לא קורא ולא משנה שום נתון אחר.
 export const markAccess = (db, uid) => db.collection("users").doc(uid).collection("agentAccess").doc("main")
-  .set({ enabled: true, updatedAt: FieldValue.serverTimestamp() });
+  .set({ enabled: true, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
 
 async function main() {
   const [task, account] = process.argv.slice(2);
@@ -246,8 +249,9 @@ async function main() {
   try {
     // SAF-12: מפתח API היה מקבל עדיפות על טוקן המנוי, וגורר חיוב.
     if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) throw new RunError("API_KEY_IS_SET");
-    if (!["lock-test", "calendar-test", "execute", "mark-access"].includes(task) && !Object.hasOwn(SCENARIOS, task)) throw new RunError("UNKNOWN_TASK");
-    const { uid, calendarId } = resolveAccount(process.env.AGENT_TEST_USERS, process.env.AGENT_CALENDARS, account);
+    if (!["lock-test", "calendar-test", "execute", "mark-access", "check", "calendar-off"].includes(task) && !Object.hasOwn(SCENARIOS, task)) throw new RunError("UNKNOWN_TASK");
+    // check עובר על כל החשבונות, וקובע בעצמו את המשתמש והיומן של כל אחד.
+    const { uid, calendarId } = resolveAccount(process.env.AGENT_TEST_USERS, process.env.AGENT_CALENDARS, task === "check" ? "1" : account);
     const db = new Firestore({ projectId: process.env.GOOGLE_CLOUD_PROJECT });
     if (["execute", ...Object.keys(SCENARIOS)].includes(task)) {
       // יומן לא זמין: עוצרים עם קוד ברור, לפני שמשנים נתונים או מפעילים את הסוכן.
@@ -260,6 +264,17 @@ async function main() {
     } else if (task === "calendar-test") {
       const { runCalendarTest } = await import("./calendar-test.js");
       code = await runCalendarTest({ db, runClaude });
+    } else if (task === "check") {
+      const { runCheck } = await import("./check.js");
+      code = await runCheck({ db, runAgent, started });
+    } else if (task === "calendar-off") {
+      // הצעה על הנתונים שכבר בחשבון, כשהיומן מדומה כלא זמין (PRD 11.3). חשבון 1 נשמר לאימונים אמיתיים.
+      if (account !== "2") throw new RunError("ACCOUNT_2_ONLY");
+      const { refusal } = await import("./check.js");
+      const no = await refusal({ db, uid, today: todayInIsrael() });
+      if (no) throw new RunError(no);
+      process.env.LIFTN_CALENDAR_OFF = "1";
+      code = await runAgent({ db, account, uid, runId, runType: "proposal" });
     } else if (task === "execute") {
       const proposalId = await findApproved(db, uid);
       code = await runAgent({ db, account, uid, runId, runType: "execute", proposalId });

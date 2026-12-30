@@ -1,25 +1,32 @@
 name: Agent proposal
 
-# הפעלה ידנית בלבד. לעולם לא מ-Pull Request (PRD 9.2).
+# לעולם לא מ-Pull Request (PRD 9.2). האפליקציה מפעילה דרך ה-Worker רק את המשימה check,
+# והתזמון הוא גיבוי אם ההפעלה מהאפליקציה נכשלה. שאר המשימות ידניות.
 on:
+  schedule:
+    # לא בתחילת שעה, כי אז GitHub עמוס ועלול לעכב ריצות או לוותר עליהן.
+    - cron: "17,47 * * * *"
   workflow_dispatch:
     inputs:
       task:
-        description: "mark-access = סימון חשבון בדיקה בלבד, בלי לשנות נתונים. good-week = שבוע מוצלח, missed-knee-pain = החמצות וכאב בברך, execute = ביצוע הצעה שאושרה, lock-test = בדיקת הנעילה, calendar-test = בדיקת היומן בשני החשבונות. שימו לב: good-week ו-missed-knee-pain מחליפות את נתוני החשבון בנתוני דוגמה"
+        description: "check = מה שמחכה באפליקציה, בכל חשבונות הבדיקה (מספר החשבון לא משנה). calendar-off = הצעה כשהיומן מדומה כלא זמין, רק בחשבון 2. mark-access = סימון חשבון בדיקה בלבד, בלי לשנות נתונים. good-week = שבוע מוצלח, missed-knee-pain = החמצות וכאב בברך, execute = ביצוע הצעה שאושרה, lock-test = בדיקת הנעילה, calendar-test = בדיקת היומן, תמיד בשני החשבונות. שימו לב: good-week ו-missed-knee-pain מחליפות את נתוני החשבון בנתוני דוגמה"
         type: choice
-        options: [mark-access, execute, lock-test, calendar-test, good-week, missed-knee-pain]
+        options: [check, calendar-off, mark-access, execute, lock-test, calendar-test, good-week, missed-knee-pain]
         required: true
       account:
         description: "מספר חשבון הבדיקה, לפי הסדר ב-AGENT_TEST_USERS"
         type: choice
         options: ["1", "2"]
-        required: true
+        default: "2"
+        required: false
 
 permissions:
   contents: read
 
 concurrency:
   group: agent
+  # ריצה חדשה מחכה בתור, ולא מבטלת ריצה אחרת שמחכה.
+  queue: max
 
 jobs:
   run:
@@ -48,7 +55,7 @@ jobs:
           AGENT_CALENDARS: ${{ secrets.AGENT_CALENDARS }}
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/agent-key.json
           GOOGLE_CLOUD_PROJECT: liftn-app
-          TASK: ${{ inputs.task }}
+          TASK: ${{ inputs.task || 'check' }}
           ACCOUNT: ${{ inputs.account }}
         run: |
           for name in CLAUDE_CODE_OAUTH_TOKEN AGENT_SERVICE_ACCOUNT AGENT_TEST_USERS AGENT_CALENDARS; do

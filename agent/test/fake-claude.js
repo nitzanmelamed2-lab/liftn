@@ -13,6 +13,7 @@ const use = (id, name, input) => say({ type: "assistant", message: { content: [{
 
 say({ type: "system", subtype: "init", tools: ["Skill", ...mcp, ...(mode === "extra-tool" ? ["Bash"] : [])],
   skills: ["weekly-coach", ...(mode === "extra-skill" ? ["doctor"] : [])], mcp_servers: [{ name: "liftn" }] });
+if (mode === "ok-slow") spawnSync("sleep", ["2"]);
 if (mode === "hang") spawnSync("sleep", ["60"]);
 if (mode !== "no-skill") {
   use("1", "Skill", { skill: "weekly-coach" });
