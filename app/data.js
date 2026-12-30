@@ -20,7 +20,7 @@ export async function loadProfile(uid) {
 const latest = async (uid, name) => (await getDocs(query(mine(uid, name), orderBy("createdAt", "desc"), limit(1)))).docs[0];
 export async function loadGoalAndWeight(uid) {
   const [goal, weight] = await Promise.all([latest(uid, "goals"), latest(uid, "weights")]);
-  return { goal: goal?.data(), weightKg: weight?.data().weightKg, weightRef: weight?.ref };
+  return { goal: goal?.data(), weightKg: weight?.data().weightKg, weighedAt: weight?.data().createdAt?.toDate(), weightRef: weight?.ref };
 }
 
 // מיד אחרי ההרשמה, לפני השאלון
@@ -43,6 +43,13 @@ export async function saveAnswers(uid, { profile, goal, weightKg }) {
   const low = goal && bmi({ height: profile.heightCm, weight: goal.weightKg }) < MIN_BMI;
   if (goal && !same(goal, before.goal)) batch.set(doc(mine(uid, "goals")), { ...goal, ...(low && weightRef && { weightId: weightRef.id }), ...now });
   await batch.commit();
+}
+
+// שקילה חדשה היא מסמך חדש, גם אם המספר לא השתנה. שום דבר אחר לא משתנה
+export async function saveWeight(uid, weightKg) {
+  const ref = doc(mine(uid, "weights"));
+  await setDoc(ref, { weightKg, createdAt: serverTimestamp() });
+  return { id: ref.id, weightKg };
 }
 
 // ---- אימונים (WRK-01 עד WRK-09). המבנה: PRD 4.2. גם הסוכן קורא אותו ----

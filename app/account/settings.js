@@ -6,11 +6,10 @@ import { auth } from "../firebase.js";
 import { deleteAllData } from "../data.js";
 import { el } from "../ui/dom.js";
 import { busy, field, showProblems } from "../ui/form.js";
-import { backButton, backTo, go, me, words } from "../ui/parts.js";
+import { DIALOG, backButton, backTo, go, me, words } from "../ui/parts.js";
 import { passwordError } from "./errors.js";
 
 const row = (href, title, text) => el("a", { class: "row plain", href }, words(title, text), go());
-const DIALOG = "card m-auto max-w-[24rem] w-[calc(100%-2.5rem)] text-text";
 
 export function settings({ user, profile, store, food, back }) {
   const alert = el("p", { class: "alert", role: "alert" }), leave = async (button) => {

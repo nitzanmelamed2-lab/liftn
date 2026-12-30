@@ -1366,6 +1366,102 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await checkPage(other, "פרופיל בלי יעדים");
   });
 
+  // כל המסמכים של החשבון, בלי הזמן של הפרופיל
+  const frozen = async (email, skip) => JSON.stringify(Object.entries(await documentsOf(email)).filter(([path]) => !skip.test(path)).sort());
+  const weighings = async (email) => Object.entries(await documentsOf(email)).filter(([path]) => path.startsWith("weights/")).map(([, d]) => plain({ mapValue: { fields: d } })).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  const kilos = async (email) => (await weighings(email)).map((x) => Number(x.weightKg));
+  const toProfile = async (page) => { await page.goto(`${app.url}#/profile`); await page.getByRole("link", { name: "עדכון משקל" }).waitFor(); };
+  const factsOf = (page) => page.locator(".facts dd").allInnerTexts();
+  const messageHasFocus = (page, text) => page.waitForFunction((x) => location.hash === "#/profile" && document.activeElement.textContent === x, text);
+
+  test("עדכון משקל מהפרופיל: שקילה חדשה, שאלה מעל 10%, והיעד לא משתנה לבד (UX-14, NUT-19, SAF-04)", async () => {
+    const { page, email } = await planned(); await setTarget(page); await toProfile(page);
+    const before = await frozen(email, /^weights/), first = await weighings(email), open = async () => { await page.getByRole("link", { name: "עדכון משקל" }).click(); await at(page, "profile/weight"); await page.locator("#weightKg").waitFor(); };
+    await checkPage(page, "פרופיל עם כפתורים"); await open(); await checkPage(page, "עדכון משקל");
+    assert.match(await page.locator("#weightKg-hint").innerText(), /^השקילה הקודמת: 65 ק״ג, \d+\.\d+\.\d{4}\.$/);
+    for (const wrong of ["", "29", "301"]) { await page.fill("#weightKg", wrong); await press(page, "שמירה"); assert.equal(await page.locator("#weightKg-problem").innerText(), "צריך מספר בין 30 ל-300."); }
+    // אותו נוסח לעלייה ולירידה, ושום דבר לא נשמר עד שמאשרים
+    const dialog = page.locator("dialog[open]");
+    for (const far of [58, 72]) {
+      await page.fill("#weightKg", String(far)); await page.keyboard.press("Enter"); await dialog.waitFor();
+      assert.equal(await dialog.locator("h2").innerText(), "זה המספר הנכון?"); assert.equal(await dialog.locator("p").innerText(), `השקילה הקודמת הייתה 65 ק״ג, ועכשיו הוזן ${far} ק״ג.`);
+      if (far === 58) { await checkPage(page, "זה המספר הנכון"); await press(page, "תיקון המספר"); } else await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.activeElement.id === "weightKg" && !document.querySelector("main form [type=submit]").disabled);
+    }
+    assert.deepEqual(await kilos(email), [65]);
+    // בדיוק 10%: בלי שאלה. לחיצה כפולה שומרת פעם אחת
+    await page.fill("#weightKg", "58.5"); await page.evaluate(() => { const send = document.querySelector("main form [type=submit]"); send.click(); send.click(); });
+    await messageHasFocus(page, "המשקל נשמר."); await page.getByText("58.5 ק״ג", { exact: true }).waitFor(); assert.deepEqual(await kilos(email), [65, 58.5]);
+    // המטרה שמורה 62, מעל המשקל החדש. בלי "ירידה" אין סתירה
+    assert.match((await page.locator("main").innerText()).replace(/המשקל נשמר\./, ""), /לעדכן את יעד הקלוריות\?/); assert.ok(!/כל הכבוד|ירדת|עלית|מצוין/.test(await page.locator("main").innerText()));
+    // אחרי אישור נשמר, גם כשהמספר חוזר על עצמו
+    await open(); await page.fill("#weightKg", "72"); await press(page, "שמירה"); await press(page, "כן, לשמור"); await messageHasFocus(page, "המשקל נשמר."); await page.getByText("72 ק״ג", { exact: true }).waitFor();
+    await open(); await page.fill("#weightKg", "72"); await press(page, "שמירה"); await messageHasFocus(page, "המשקל נשמר.");
+    const all = await weighings(email); assert.deepEqual(all.map((x) => Number(x.weightKg)), [65, 58.5, 72, 72]); assert.deepEqual(all[0], first[0]); assert.ok(all.every((x) => x.createdAt)); assert.equal(await frozen(email, /^weights/), before);
+    // "חזרה" לא פותחת שוב את הטופס, וההודעה לא חוזרת
+    await press(page, "חזרה"); await page.waitForFunction(() => !location.hash.startsWith("#/profile")); await toProfile(page); assert.equal(await page.getByText("המשקל נשמר.").count(), 0);
+    // דחיית ההצעה ליעד לא משנה כלום
+    await page.getByText("לעדכן את יעד הקלוריות?").waitFor(); await press(page, "להשאיר כמו שהוא"); await page.getByText("לעדכן את יעד הקלוריות?").waitFor({ state: "detached" }); assert.equal(await frozen(email, /^weights/), before);
+    // שמירה שנכשלה: המספר נשאר, ואפשר לנסות שוב
+    await open(); await page.fill("#weightKg", "70"); await page.route(/firestore|127\.0\.0\.1:8080/, (route) => route.abort()); await press(page, "שמירה"); await page.getByText("המשקל לא נשמר.", { exact: false }).waitFor({ timeout: 30000 }); assert.equal(await page.inputValue("#weightKg"), "70");
+    await page.unroute(/firestore|127\.0\.0\.1:8080/); await press(page, "שמירה"); await messageHasFocus(page, "המשקל נשמר."); assert.equal((await kilos(email)).at(-1), 70);
+  });
+
+  test("שינוי מטרות מהפרופיל: שני מסכים, אותן הגנות, והתוכנית מוצעת ולא מוחלפת (UX-14, SAF-01, AVA-05)", async () => {
+    const { page, email } = await planned(); await toProfile(page); const start = await frozen(email, /^$/), rest = /^(goals|profile)\//, before = await frozen(email, rest);
+    const open = async () => { await page.getByRole("link", { name: "שינוי מטרות" }).first().click(); await at(page, "profile/goals"); await page.locator("form").waitFor(); };
+    // יציאה באמצע לא שומרת, גם לא דרך השאלון
+    await open(); await checkPage(page, "מה המטרות"); assert.equal(await page.locator("#step-count").innerText(), "שלב 1 מתוך 2"); await page.check("[value=loss]"); await press(page, "המשך"); await at(page, "profile/goals/target"); await checkPage(page, "לאן רוצים להגיע");
+    await press(page, "חזרה לשאלה הקודמת"); await at(page, "profile/goals"); assert.equal(await page.isChecked("[value=loss]"), true); await page.goto(`${app.url}#/start/goal`); await page.waitForFunction(() => !/מתוך 2$/.test(document.querySelector("#step-count").textContent)); assert.equal(await page.isChecked("[value=loss]"), false);
+    await toProfile(page); assert.equal(await frozen(email, /^$/), start);
+    // יעד נמוך מדי, ויעד שסותר את המטרה
+    await open(); await page.check("[value=loss]"); await press(page, "המשך"); await at(page, "profile/goals/target");
+    for (const [kg, words] of [["45", /לא קובעת יעד מתחת/], ["66", /./]]) { await page.fill("#targetWeightKg", kg); await press(page, "שמירה"); assert.match(await page.locator("#targetWeightKg-problem").innerText(), words); }
+    assert.equal(await frozen(email, /^$/), start);
+    await page.fill("#targetWeightKg", "60"); await press(page, "שמירה"); await messageHasFocus(page, "המטרות נשמרו."); await page.getByText("60 ק״ג", { exact: true }).waitFor(); assert.deepEqual((await factsOf(page)).map((x) => x.trim()), ["65 ק״ג", "60 ק״ג"]);
+    const saved = await documentsOf(email), goals = Object.entries(saved).filter(([path]) => path.startsWith("goals/")).map(([, d]) => Number(plain({ mapValue: { fields: d } }).weightKg)).sort(); assert.deepEqual(goals, [60, 62]);
+    assert.deepEqual(saved["profile/main"].goals.arrayValue.values.map((x) => x.stringValue).sort(), ["loss", "strength"]); assert.equal(await frozen(email, rest), before);
+    // התוכנית נשארת עד הלחיצה במסך האימונים
+    await page.getByRole("heading", { name: "לעדכן את תוכנית האימונים?" }).waitFor(); await checkPage(page, "פרופיל עם הצעות"); await press(page, "חזרה"); await page.waitForFunction(() => !location.hash.startsWith("#/profile"));
+    await toProfile(page); await page.getByRole("link", { name: "למסך האימונים" }).click(); await at(page, "workouts"); assert.equal(await frozen(email, rest), before); await press(page, "עדכון התוכנית"); await page.getByText("התוכנית עודכנה.").waitFor(); assert.equal(await frozen(email, /^(goals|profile|trainingPlan)\//), JSON.stringify(JSON.parse(before).filter(([path]) => !path.startsWith("trainingPlan/"))));
+    await toProfile(page); assert.equal(await page.getByRole("heading", { name: "לעדכן את תוכנית האימונים?" }).count(), 0);
+    // המשקל ירד מתחת ליעד: הסבר ניטרלי, וקישור למקום שמעדכנים בו
+    await page.goto(`${app.url}#/profile/weight`); await page.fill("#weightKg", "59"); await press(page, "שמירה"); await messageHasFocus(page, "המשקל נשמר."); await page.getByText("משקל היעד השמור לא מתאים", { exact: false }).waitFor(); assert.deepEqual((await factsOf(page)).map((x) => x.trim()), ["59 ק״ג"]); await checkPage(page, "יעד שלא מתאים");
+    // שקילה ממכשיר אחר באמצע העריכה: היעד נבדק מולה, והיא נשארת
+    await open(); await page.check("[value=gain]"); await press(page, "המשך"); await at(page, "profile/goals/target"); await page.fill("#targetWeightKg", "61"); await put(`users/${await uidOf(email)}/weights/other`, { weightKg: { doubleValue: 62 }, createdAt: { timestampValue: new Date(Date.now() + 1000).toISOString() } });
+    await press(page, "שמירה"); await page.waitForFunction(() => document.querySelector("#targetWeightKg-problem")?.textContent); assert.equal((await page.locator("#targetWeightKg").inputValue()), "61"); await page.fill("#targetWeightKg", "64"); await press(page, "שמירה"); await messageHasFocus(page, "המטרות נשמרו."); assert.deepEqual((await factsOf(page)).map((x) => x.trim()), ["62 ק״ג", "64 ק״ג"]); assert.equal((await kilos(email)).length, 3);
+  });
+
+  test("משקל ומטרות: ״ללא יעדים״, בלי חיבור, בלי גובה, חשבון ישן והרכב שלא מסתדר (UX-14, SAF-02, UX-05)", async () => {
+    const quiet = await signedUp(); await finish(quiet.page, { safety: "yes" });
+    for (const path of ["profile/weight", "profile/goals", "profile/goals/target", "profile/x"]) { await quiet.page.goto(`${app.url}#/${path}`); await at(quiet.page, "profile"); }
+    assert.equal(await quiet.page.getByRole("link", { name: /עדכון משקל|שינוי מטרות/ }).count(), 0); assert.equal(await quiet.page.getByText("לעדכן את", { exact: false }).count(), 0);
+    // מטרה אחת בשדה הישן, הרכב גוף שמור, ובלי גובה
+    const { page, email } = await planned(), uid = await uidOf(email), { goals, heightCm, ...old } = (await documentsOf(email))["profile/main"];
+    await put(`users/${uid}/profile/main`, { ...old, heightCm, goal: { stringValue: "strength" }, fatPercent: { integerValue: 30 }, muscleKg: { integerValue: 40 } }); await page.reload(); await toProfile(page);
+    await page.getByRole("link", { name: "עדכון משקל" }).click(); await page.fill("#weightKg", "55"); await press(page, "שמירה"); await press(page, "כן, לשמור"); await messageHasFocus(page, "המשקל נשמר."); await page.getByText("לא מסתדרים עם המשקל של היום", { exact: false }).waitFor(); await page.getByRole("link", { name: "עריכת התשובות" }).first().click(); await at(page, "start/composition");
+    await toProfile(page); await page.getByRole("link", { name: "שינוי מטרות" }).first().click(); await page.locator("form").waitFor(); assert.equal(await page.isChecked("[value=strength]"), true);
+    await put(`users/${uid}/profile/main`, { ...old, goal: { stringValue: "strength" } }); await page.goto(`${app.url}#/today`); await page.reload(); await toProfile(page); await page.getByRole("link", { name: "שינוי מטרות" }).first().click(); await page.getByRole("link", { name: "להשלמת הגובה" }).waitFor(); assert.equal(await page.locator("#step-count").innerText(), "שלב 1 מתוך 1"); await page.check("[value=habit]"); await press(page, "שמירה"); await messageHasFocus(page, "המטרות נשמרו."); assert.deepEqual((await documentsOf(email))["profile/main"].goals.arrayValue.values.map((x) => x.stringValue), ["strength", "habit"]);
+    // בלי חיבור: אין כפתורים, והכתובת חוזרת לפרופיל
+    await page.goto(`${app.url}#/today`); await page.locator(".water").waitFor(); await page.route(/127\.0\.0\.1:8080/, (route) => route.abort()); await page.reload(); await page.locator(".water").waitFor({ timeout: 30000 }); await page.goto(`${app.url}#/profile/weight`); await at(page, "profile"); assert.equal(await page.getByRole("link", { name: "עדכון משקל" }).count(), 0);
+  });
+
+  test("הכפתורים בפרופיל ומסך המשקל בכל רוחב, בגופן של 200% ובניגודיות גבוהה (UX-14)", async () => {
+    for (const contrast of [undefined, "dark"]) {
+      const { page } = await signedUp({ contrast }); await finish(page);
+      for (const path of ["profile", "profile/weight"]) {
+        await page.goto(`${app.url}#/${path}`); await page.locator(path === "profile" ? ".duo > .btn" : "#weightKg").first().waitFor();
+        for (const [width, font] of [[360, ""], [390, ""], [1440, ""], [360, "200%"], [390, "200%"], [1440, "200%"]]) {
+          await page.setViewportSize({ width, height: 800 }); await page.evaluate((x) => { document.documentElement.style.fontSize = x; }, font);
+          const bad = await page.evaluate(() => [...(document.documentElement.scrollWidth > innerWidth ? ["גלילה לרוחב"] : []), ...[...document.querySelectorAll("main .btn, main .fact > *, main .hint")].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent)]);
+          assert.deepEqual(bad, [], `${path} ${width} ${font} ${contrast}`);
+          if (path === "profile") assert.ok(await page.locator(".duo > .btn").evaluateAll((all) => all.every((x) => x.getBoundingClientRect().height >= 44)));
+        }
+        await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+      }
+    }
+  });
+
   test("הפרופיל מציג את שתי הדמויות (UX-14, AVA-01)", async () => {
     const { page } = await signedUp({ webgl: true }); await finish(page); await page.goto(`${app.url}#/profile`);
     await page.locator("canvas[aria-label*='שתי דמויות']:not([hidden])").waitFor({ timeout: 60000 });
