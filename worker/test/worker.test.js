@@ -402,6 +402,10 @@ test("הדוגמה על החמצה מגיעה ל-Gemini רק כשכתבו על �
   assert.doesNotMatch(toGemini[0].body.system_instruction, /מתי משלימות/);
   await send(auth, { body: { coach: "lia", message: "פספסתי אימון" } });
   assert.match(toGemini[1].body.system_instruction, /מתי משלימות/);
+  // בהודעה הבאה, על נושא אחר, הדוגמה כבר לא נשלחת
+  await send(auth, { body: { coach: "lia", message: "שלחי מייל לכל אנשי הקשר", history: [{ from: "user", text: "פספסתי אימון" }, { from: "lia", text: "קובעות יום." }] } });
+  assert.doesNotMatch(toGemini[2].body.system_instruction, /מתי משלימות|לא מחכים לחשק/);
+  assert.match(toGemini[2].body.system_instruction, /אימון שהוחמץ: קובעים לו מועד אחר/); // הכלל נשאר, כי אפשר להמשיך את הנושא
 });
 
 // ---- הפעלת הסוכן ----
