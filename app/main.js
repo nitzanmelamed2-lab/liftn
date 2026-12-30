@@ -1,7 +1,7 @@
 // נקודת הכניסה: מצב הכניסה, כתובות (UX-02) והחלפת מסכים.
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { auth } from "./firebase.js";
-import { agentRemote, loadGoalAndWeight, loadProfile, nutritionRemote, saveAnswers, saveCoach, saveNutritionTarget, workoutsRemote } from "./data.js";
+import { agentRemote, loadGoalAndWeight, loadProfile, nutritionRemote, saveAnswers, saveCoach, saveNutritionTarget, saveWeight, workoutsRemote } from "./data.js";
 import { el } from "./ui/dom.js";
 import { logo } from "./ui/logo.js";
 import { enter as animateIn, placesIn } from "./ui/motion.js";
@@ -9,6 +9,7 @@ import * as account from "./account/screens.js";
 import { deleteAccount, settings } from "./account/settings.js";
 import * as tabs from "./screens/tabs.js";
 import { profileScreen } from "./screens/profile.js";
+import { weightScreen } from "./screens/weight.js";
 import { forgetVideos, startWith, videoList, videoPage } from "./screens/videos.js";
 import { forgetNutrition, nutritionScreen } from "./screens/nutrition.js";
 import { createFoodStore } from "./nutrition/store.js";
@@ -23,7 +24,7 @@ import { triggerAgent } from "./agent/trigger.js";
 import { editScreen } from "./agent/editor.js";
 import { agentHome, forgetAgent, memoryScreen, proposalScreen, runsScreen } from "./agent/screens.js";
 import { step } from "./onboarding/screens.js";
-import { allowedStep, forStorage, targetProblem, toDraft, toRecords, withGoals } from "./onboarding/flow.js";
+import { allowedStep, forStorage, goalSteps, targetProblem, toDraft, toRecords, withGoalAnswers, withGoals } from "./onboarding/flow.js";
 
 const DRAFT = "liftn-draft", FROM = "liftn-from";
 const TAB_NAMES = ["today", "workouts", "nutrition", "progress", "coaches"];
@@ -31,13 +32,14 @@ const root = document.getElementById("app");
 
 let user = null, profile = null, store = null, food = null, chat = null, agent = null, notice = "";
 let state = "loading"; // loading, guest, failed, ready
-let draft = null, editing = false;
+let draft = null, editing = false, onlyGoals = false; // onlyGoals: "שינוי מטרות" מהפרופיל
+let saved = ""; // מה נשמר עכשיו, להודעה בפרופיל
 const visited = []; // הכתובות שנפתחו, כדי ש"חזרה" במסך ובטלפון יעשו אותו דבר
 
 // ---- טיוטת השאלון ----
 function readDraft() { try { return JSON.parse(sessionStorage.getItem(DRAFT)); } catch { return null; } }
 function keepDraft() { try { sessionStorage.setItem(DRAFT, JSON.stringify(forStorage(draft))); } catch { /* הדפדפן חוסם שמירה. ממשיכים בזיכרון */ } }
-function dropDraft() { draft = null; editing = false; try { sessionStorage.removeItem(DRAFT); } catch { /* אין מה למחוק */ } }
+function dropDraft() { draft = null; editing = onlyGoals = false; try { sessionStorage.removeItem(DRAFT); } catch { /* אין מה למחוק */ } }
 
 async function openDraft() {
   if (draft) return;
@@ -96,6 +98,51 @@ const failed = () => el("main", { class: "page" }, logo("small", 9), el("h1", { 
   el("button", { class: "btn", type: "button", onclick: () => enter(user) }, "ניסיון נוסף"),
   el("button", { class: "btn-text", type: "button", onclick: () => signOut(auth) }, "יציאה"));
 
+// ---- מהפרופיל: משקל ומטרות בלי כל השאלון (UX-14) ----
+const GOAL_PATHS = { goal: "profile/goals", target: "profile/goals/target" };
+// חוזרים לפרופיל שממנו יצאו, כדי שגם "חזרה" של הטלפון לא תפתח שוב את הטופס
+function backToProfile(text) {
+  saved = text; nextFocus = "saved";
+  const steps = visited.length - 1 - visited.lastIndexOf("profile");
+  if (steps > visited.length - 1 || steps > 2) return redirect("profile");
+  visited.length -= steps - 1;
+  history.go(-steps);
+}
+async function keepWeight(weightKg) {
+  const mine = food, latest = await saveWeight(user.uid, weightKg);
+  if (mine !== food) return;
+  mine.setWeight(latest);
+  refreshFood();
+  if (path() === "profile/weight") backToProfile("המשקל נשמר.");
+}
+async function goalsScreen(name, turn) {
+  if (!onlyGoals) dropDraft(); // טיוטה פתוחה של השאלון לא נשמרת מכאן
+  try { await openDraft(); } catch { if (turn === renders) show(failed()); return; }
+  if (turn !== renders) return;
+  onlyGoals = true;
+  if (!goalSteps(draft).includes(name)) return redirect("profile/goals");
+  remember();
+  return show(step({
+    name, draft, editing, show, stepsOf: goalSteps, done: "שמירה",
+    more: draft.heightCm === undefined && el("p", { class: "hint" }, "כדי לקבוע גם משקל יעד צריך גובה. ", el("a", { href: "#/start/body" }, "להשלמת הגובה")),
+    go: (to) => go(GOAL_PATHS[to]), back: (to) => back(GOAL_PATHS[to]), leave: () => back("profile"),
+    update: (values) => { draft = { ...draft, ...values }; return draft; },
+    finish: async () => {
+      // מה שהשתנה בינתיים במכשיר אחר נשאר, והיעד נבדק מולו
+      const mine = user, current = await loadProfile(mine.uid), { goal, weightKg } = await loadGoalAndWeight(mine.uid);
+      if (user !== mine) return;
+      const next = withGoalAnswers(toDraft(current, goal ?? null, weightKg), draft), records = toRecords(next);
+      if (records.goal && targetProblem(next)) { draft = next; return name === "target" ? render() : go(GOAL_PATHS.target); }
+      await saveAnswers(mine.uid, records);
+      if (user !== mine) return;
+      profile = await loadProfile(mine.uid).catch(() => records.profile);
+      store.keepProfile(profile);
+      refreshFood();
+      if (path().startsWith("profile/goals")) backToProfile("המטרות נשמרו.");
+    },
+  }));
+}
+
 let renders = 0, nextFocus;
 async function render({ quiet } = {}) {
   const turn = ++renders, [first, second, ...rest] = path().split("/"), focus = nextFocus;
@@ -112,8 +159,10 @@ async function render({ quiet } = {}) {
     return;
   }
 
+  if (path() !== "profile") saved = "";
   if (!profile?.onboarded && first !== "start") return redirect("start");
   if (first === "start") {
+    if (onlyGoals) dropDraft(); // עברו לשאלון מאמצע "שינוי מטרות"
     try { await openDraft(); } catch { if (turn === renders) show(failed()); return; }
     if (turn !== renders) return; // בינתיים עברו למסך אחר
     const name = allowedStep(draft, second);
@@ -139,13 +188,16 @@ async function render({ quiet } = {}) {
     }));
   }
 
+  if (first === "profile" && second === "goals" && ["", "target"].includes(rest.join("/")) && !profile.partial && profile.noTargets === false) return goalsScreen(rest[0] ?? "goal", turn);
+
   dropDraft(); // יצאו מהשאלון באמצע עדכון: השינויים לא נשמרים
   remember();
   const context = {
     user, profile, store, food, agent, go, saveTarget, redraw: (key) => { nextFocus = key; return render({ quiet: true }); }, chooseCoach, setNotice: (text) => { notice = text; }, draw: () => render(),
     back: (to, key) => { nextFocus = key; if (path() === to) render(); else back(to); },
   };
-  if (first === "profile") return second ? redirect("profile") : show(profileScreen({ ...context, leave: () => back(cameFrom()) }), null);
+  if (first === "profile" && second === "weight" && !rest.length && !profile.partial && profile.noTargets === false) return show(weightScreen({ load: () => loadGoalAndWeight(user.uid), save: keepWeight, leave: () => back("profile") }), null);
+  if (first === "profile") return second ? redirect("profile") : show(profileScreen({ ...context, saved, leave: () => back(cameFrom()) }), null, { quiet, focus });
   // מהפרופיל לזיכרון ובחזרה: "חזרה" בפרופיל ממשיכה למסך שלפניו
   if (first !== "settings" && !(first === "agent" && visited.at(-2) === "profile")) keepFrom(path());
   if (first === "settings") return show(second === "delete" ? deleteAccount(context) : settings(context), null);

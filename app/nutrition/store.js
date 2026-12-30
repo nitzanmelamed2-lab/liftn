@@ -192,6 +192,7 @@ export function createFoodStore({ uid, remote, storage = globalThis.localStorage
     addTarget(target, latest) { weight = latest; write({ targets: [target, ...read().targets] }); tell(); },
     // השקילה האחרונה. undefined: עוד לא נטענה. null: אין
     weight: () => weight,
+    setWeight(latest) { weight = latest; tell(); }, // נשקלו עכשיו בפרופיל
     refuse(offer) { write({ refused: offer }); tell(); },
     refused: () => read().refused,
 

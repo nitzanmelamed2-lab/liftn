@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { checkGoal } from "../app/avatar/body.js";
 import { AXES, looksTyped, stepBody, suggestWeight } from "../app/onboarding/body-steps.js";
 import { test } from "node:test";
-import { allowedStep, canTargetFat, compositionProblem, estimates, forStorage, goalConflict, goalOptions, keepRange, stepsFor, targetProblem, toDraft, toRecords, avatarBodies, canUseSteps, nearestSteps, stepIssue, stepProblem } from "../app/onboarding/flow.js";
+import { allowedStep, canTargetFat, compositionProblem, estimates, forStorage, farWeight, goalConflict, goalOptions, goalSteps, withGoalAnswers, keepRange, stepsFor, targetProblem, toDraft, toRecords, avatarBodies, canUseSteps, nearestSteps, stepIssue, stepProblem } from "../app/onboarding/flow.js";
 import { loginError, resetError, signupError } from "../app/account/errors.js";
 
 const DRAFT = {
@@ -231,4 +231,15 @@ test("מין זכר ותשובת בטיחות חיובית: אין מחווני�
 test("הדמות משתנה גם לפני שהוזן משקל יעד, לפי המשקל של היום", () => {
   const { goal } = avatarBodies({ ...STEPS_DRAFT, targetWeightKg: undefined, muscleStep: 4, toneStep: 0 });
   assert.deepEqual([goal.weight, goal.guess], [72, ["weight", "fat", "muscle"]]);
+});
+
+test("שקילה: שואלים רק מעל 10%, באותה מידה לעלייה ולירידה (UX-14, SAF-04)", () => {
+  for (const [before, now, far] of [[65, 58.5, false], [65, 71.5, false], [65, 58.4, true], [65, 71.6, true], [65, 65, false], [undefined, 40, false], [70, 63, false], [70, 77, false], [55.5, 555 / 10, false], [65, 6.5 * 10, false]]) assert.equal(farWeight(before, now), far, `${before} ${now}`);
+});
+
+test("שינוי מטרות: רק שני צעדים, ורק התשובות שלהם משתנות (UX-14)", () => {
+  assert.deepEqual(goalSteps(DRAFT), ["goal", "target"]);
+  assert.deepEqual(goalSteps({ ...DRAFT, heightCm: undefined }), ["goal"]);
+  const next = withGoalAnswers({ ...DRAFT, days: [1, 3], weightKg: 64 }, { ...DRAFT, goals: ["keep"], targetWeightKg: 65, days: [0] });
+  assert.deepEqual([next.goals, next.targetWeightKg, next.days, next.weightKg], [["keep"], 65, [1, 3], 64]);
 });

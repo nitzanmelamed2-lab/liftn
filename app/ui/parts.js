@@ -6,6 +6,7 @@ import { logo } from "./logo.js";
 export const coachOf = (profile) => (COACHES[profile?.coach] ? profile.coach : USUAL);
 // הכניסה לפרופיל, בפינה השמאלית העליונה של כל מסך אחרי הכניסה
 export const me = () => el("a", { class: "me", href: "#/profile", "aria-label": "הפרופיל שלי" }, icon("user", 24));
+export const DIALOG = "card m-auto max-w-[24rem] w-[calc(100%-2.5rem)] text-text";
 export const backTo = (href, text) => el("a", { class: "btn-square", href, "aria-label": text }, icon("arrow-right", 24));
 export const backButton = (text, onclick) => el("button", { class: "btn-square", type: "button", "aria-label": text, onclick }, icon("arrow-right", 24));
 
