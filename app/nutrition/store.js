@@ -10,7 +10,7 @@ export const DAYS_BACK = 30, DAYS_AHEAD = 7; // הימים שנשמרים בטל
 // remote: loadItems, saveItem, deleteItem, loadDays, saveDay, loadTargets, loadWeight (app/data.js)
 export function createFoodStore({ uid, remote, storage = globalThis.localStorage, now = () => new Date(), random = () => Math.random().toString(36).slice(2, 12) }) {
   const key = KEY + uid, listeners = new Set(), removed = new Set();
-  let memory = null, running = null, again = false, problem = null, timer = null, closed = false, weight, turns = 0;
+  let memory = null, running = null, again = false, problem = null, timer = null, closed = false, weight, newest = null;
 
   try { for (const name of Object.keys(storage)) if (name.startsWith(KEY) && name !== key) storage.removeItem(name); } catch { /* האחסון חסום */ }
 
@@ -69,6 +69,27 @@ export function createFoodStore({ uid, remote, storage = globalThis.localStorage
     return running;
   }
 
+  async function load(food, isNewest) {
+    if (food === false) { weight = null; write({ items: {}, targets: [], refused: "" }); }
+    await sync();
+    const today = todayInIsrael(now()), before = read();
+    const [days, items, targets, latest] = await Promise.all([remote.loadDays(),
+      ...(food ? [remote.loadItems(addDays(today, -DAYS_BACK)), remote.loadTargets(), remote.loadWeight()] : [])]);
+    if (closed) return;
+    if (!isNewest()) return newest; // התחילה טעינה חדשה יותר, אולי אחרי מעבר ל"ללא יעדים". מחכים לה
+    const state = read(), next = { days: Object.fromEntries(days.map(({ date, ...day }) => [date, day])) };
+    // מה שהשתנה כאן בזמן הטעינה, או עוד לא נשלח, נשאר
+    for (const [date, day] of Object.entries(state.days)) if (dirtyDay(day) || JSON.stringify(day) !== JSON.stringify(before.days[date])) next.days[date] = dirtyDay(day) && next.days[date] ? { ...next.days[date], ...day, cups: next.days[date].cups } : day;
+    if (food) {
+      const kept = Object.entries(state.items).filter(([id, x]) => x.dirty || x.rev !== before.items[id]?.rev);
+      next.items = Object.fromEntries([...items.filter(({ id }) => !removed.has(id)).map(({ id, ...item }) => [id, { ...item, dirty: false, rev: state.items[id]?.rev ?? 0 }]), ...kept]);
+      if (state.targets === before.targets || JSON.stringify(state.targets) === JSON.stringify(before.targets)) { next.targets = targets; weight = latest; }
+      next.loaded = true;
+    }
+    write(next);
+    tell();
+  }
+
   const put = (id, item) => { const { items } = read(); write({ items: { ...items, [id]: { ...item, dirty: true, rev: (items[id]?.rev ?? 0) + 1 } } }); };
   const bare = ([id, { dirty, rev, gone, ...item }]) => ({ ...item, id });
   const dayOf = (date) => read().days[date] ?? {};
@@ -120,25 +141,10 @@ export function createFoodStore({ uid, remote, storage = globalThis.localStorage
     refused: () => read().refused,
 
     // food: true, false ("ללא יעדים") או undefined כשהתשובה עוד לא ידועה. בלי יעדים נשארים בטלפון רק המים
-    async refresh({ food } = {}) {
-      const turn = ++turns;
-      if (food === false) { weight = null; write({ items: {}, targets: [], refused: "" }); }
-      await sync();
-      const today = todayInIsrael(now()), before = read();
-      const [days, items, targets, latest] = await Promise.all([remote.loadDays(),
-        ...(food ? [remote.loadItems(addDays(today, -DAYS_BACK)), remote.loadTargets(), remote.loadWeight()] : [])]);
-      if (closed || turn !== turns) return; // התחילה טעינה חדשה יותר, אולי אחרי מעבר ל"ללא יעדים"
-      const state = read(), next = { days: Object.fromEntries(days.map(({ date, ...day }) => [date, day])) };
-      // מה שהשתנה כאן בזמן הטעינה, או עוד לא נשלח, נשאר
-      for (const [date, day] of Object.entries(state.days)) if (dirtyDay(day) || JSON.stringify(day) !== JSON.stringify(before.days[date])) next.days[date] = dirtyDay(day) && next.days[date] ? { ...next.days[date], ...day, cups: next.days[date].cups } : day;
-      if (food) {
-        const kept = Object.entries(state.items).filter(([id, x]) => x.dirty || x.rev !== before.items[id]?.rev);
-        next.items = Object.fromEntries([...items.filter(({ id }) => !removed.has(id)).map(({ id, ...item }) => [id, { ...item, dirty: false, rev: state.items[id]?.rev ?? 0 }]), ...kept]);
-        if (state.targets === before.targets || JSON.stringify(state.targets) === JSON.stringify(before.targets)) { next.targets = targets; weight = latest; }
-        next.loaded = true;
-      }
-      write(next);
-      tell();
+    refresh({ food } = {}) {
+      const mine = load(food, () => newest === mine);
+      newest = mine;
+      return mine;
     },
     async pause() { closed = true; clearTimeout(timer); await running; },
     resume() { closed = false; sync(); },

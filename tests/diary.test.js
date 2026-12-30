@@ -184,6 +184,13 @@ test("שינוי בזמן טעינה או שליחה לא הולך לאיבוד"
   store.drop("y"); await settle(store); open2(); await loading2; assert.equal(store.item("y"), null);
 });
 
+test("שתי טעינות במקביל: גם הראשונה מסתיימת רק כשהנתונים כאן", async () => {
+  const s = server(), store = phone(s); s.weight = { id: "w1", weightKg: 65 };
+  const real = s.remote.loadWeight; s.remote.loadWeight = async () => { await new Promise((r) => setTimeout(r, 5)); return real(); };
+  const first = store.refresh({ food: true }), second = store.refresh({ food: true });
+  await first; assert.equal(store.weight().weightKg, 65); await second;
+});
+
 test("SAF-02: במעבר ל״ללא יעדים״ נשארים בטלפון רק המים, והמשקל לא נשמר בו בכלל", async () => {
   const s = server(), storage = memory(), store = phone(s, storage);
   s.targets = [{ kcal: 2100, from: today, weightId: "w1" }]; s.weight = { id: "w1", weightKg: 65.4321 };
