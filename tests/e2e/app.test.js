@@ -1135,7 +1135,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.locator('a[href^="#/nutrition/item/"]', { hasText: "חלב" }).click(); await press(page, "הסרה מהיומן"); await at(page, "nutrition"); await page.waitForFunction(() => document.querySelectorAll(".tick").length === 1);
     await until(async () => (await kinds(email, "foodLog")).length === 1, "לא נמחק בשרת"); await press(page, "ביטול"); await page.waitForFunction(() => document.querySelectorAll(".tick").length === 2); assert.equal(await state(), all);
     await until(async () => (await kinds(email, "foodLog")).length === 2, "לא חזר בשרת"); await page.reload(); await page.locator(".tick").nth(1).waitFor(); assert.equal(await ringText(page), "660 קלוריות מתוך 2,100");
-    await page.goto(`${app.url}#/today`); await at(page, "today"); await page.getByRole("heading", { name: "קלוריות", exact: true }).waitFor(); assert.equal(await ringText(page), "660 קלוריות מתוך 2,100"); await checkPage(page, "היום עם יומן");
+    await page.goto(`${app.url}#/today`); await at(page, "today"); await page.getByRole("heading", { name: "קלוריות", exact: true }).waitFor(); assert.equal(await page.locator(".value .sr-only").innerText(), "660 קלוריות מתוך 2,100. עוד 1,440 עד היעד."); await checkPage(page, "היום עם יומן");
   });
 
   test("יום אחר: מסומן, עם ״להיום״, ותכנון למחר לא נספר (UX-03, NUT-02, NUT-17)", async () => {
@@ -1150,21 +1150,53 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     assert.equal((await kinds(email, "foodLog"))[0].date.stringValue, tomorrow.split("/").at(-1));
   });
 
-  test("כרטיסי הקלוריות והמים: טקסט, אייקונים ומיקוד קריאים על הרקע הכהה, בכל רוחב ובגופן של 200% (NUT-01, UX-10)", async () => {
+  test("היום: תמונת המנה בטבעת, המים ממלאים את הכרטיס, ושני הכרטיסים באותו גובה (NUT-01, UX-10)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email), day = todayInIsrael();
+    const add = (id, ref, minutes, more = {}) => put(`users/${uid}/foodLog/${id}`, { date: { stringValue: day }, meal: { stringValue: "lunch" }, status: { stringValue: "eaten" }, kind: { stringValue: "recipe" }, ref: { stringValue: ref }, name: { stringValue: "מנה" }, unit: { stringValue: "מנה" }, amount: { integerValue: 1 }, per: { mapValue: { fields: Object.fromEntries(["kcal", "protein", "fat", "carbs"].map((x) => [x, { integerValue: 100 }])) } }, createdAt: { integerValue: Date.now() - minutes * 6e4 }, ...more });
+    const today = async () => { await page.goto(`${app.url}#/today`); await page.reload(); await page.locator(".plate img").waitFor(); };
+    const dish = (id) => page.waitForFunction((x) => { const image = document.querySelector(".plate img"); return image?.src.endsWith(`/${x}-small.webp`) && image.complete && image.naturalWidth > 0; }, id);
+    const twins = () => page.evaluate(() => { const [a, b] = [...document.querySelectorAll(".duo > .card")].map((x) => x.getBoundingClientRect()); return [Math.round(a.height - b.height), Math.round(a.top - b.top)]; });
+    await today(); await dish("own-18"); assert.equal(await page.locator(".dish .track").count(), 0); assert.equal(await page.locator(".duo").getByRole("link", { name: "לקביעת יעד" }).count(), 1);
+    await setTarget(page); await add("a", "own-13", 9); await add("b", "own-02", 5); await add("c", "own-07", 1, { date: { stringValue: "2026-01-01" } });
+    await today(); await dish("own-02"); assert.equal(await page.locator(".dish .track").count(), 1);
+    // הסרה מחליפה את התמונה, ו"ביטול" מחזיר אותה
+    const remove = async () => { await nutrition(page, "nutrition/item/b"); await press(page, "הסרה מהיומן"); await at(page, "nutrition"); };
+    await remove(); await page.goto(`${app.url}#/today`); await dish("own-13"); await press(page, "ביטול"); await today(); await dish("own-02");
+    assert.deepEqual(await page.locator(".plate").evaluate((x) => [x.getAttribute("aria-hidden"), x.firstChild.alt]), ["true", ""]);
+    assert.match(await page.locator(".value .sr-only").textContent(), /^200 קלוריות מתוך 2,100\. עוד 1,900 עד היעד\.$/);
+    for (const [width, spare] of [[360, false], [390, false], [1440, true], [2560, true]]) {
+      await page.setViewportSize({ width, height: 900 }); assert.deepEqual(await twins(), [0, 0], `${width}`); assert.equal(await page.locator(".spare").isVisible(), spare, `${width}`);
+      assert.ok(await page.locator(".duo").evaluate((x) => x.getBoundingClientRect().height / (Number(getComputedStyle(document.body).zoom) || 1)) < (spare ? 260 : 330), `${width}: גבוה מדי`);
+    }
+    // גובה המים: ריק, חצי, מלא, ומעל היעד
+    await page.setViewportSize({ width: 390, height: 800 });
+    const wet = () => page.evaluate(async () => { const x = document.querySelector(".level"); await Promise.all(x.getAnimations({ subtree: true }).map((a) => a.finished)); const card = x.parentNode.getBoundingClientRect(); return (card.bottom - x.getBoundingClientRect().top) / card.height; });
+    assert.ok(await wet() <= 0.01);
+    for (const [cups, least, most] of [[4, 0.5, 0.56], [8, 1, 1.1], [9, 1, 1.1]]) { while (Number(await page.locator(".water .big").innerText()) < cups) await page.locator(".water").click(); const part = await wet(); assert.ok(part >= least && part <= most, `${cups}: ${part}`); }
+    // "הפחתת תנועה": שום דבר לא זז
+    const moves = () => page.evaluate(() => { document.querySelector(".water").click(); return document.querySelector(".level").getAnimations({ subtree: true }).length; });
+    for (const [reducedMotion, count] of [["reduce", 0], ["no-preference", 2]]) { await page.emulateMedia({ reducedMotion }); assert.equal(await moves(), count, reducedMotion); }
+    // התמונה לא נטענה: נשאר עיגול נקי
+    await page.locator(".plate img").evaluate((x) => { x.src = "missing.webp"; }); await page.waitForFunction(() => !document.querySelector(".plate img")); app.problems.length = 0;
+  });
+
+  test("כרטיסי הקלוריות והמים: טקסט, אייקונים ומיקוד קריאים על הרקע הבהיר ועל המים, בכל גובה ורוחב ובגופן של 200% (NUT-01, UX-10)", async () => {
     // axe לא מודד טקסט על מעבר צבע. כאן נמדד הצבע בפועל מול שני הקצוות של הרקע
     const measure = (page) => page.evaluate(() => {
       const light = (c) => c.match(/[\d.]+/g).slice(0, 3).map((x) => x / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((sum, x, i) => sum + x * [0.2126, 0.7152, 0.0722][i], 0);
       const ratio = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-      const bad = [], cards = [...document.querySelectorAll(".deep")];
+      const bad = [], cards = [...document.querySelectorAll(".show, .card:has(.balance), .card[aria-labelledby=sum]")];
       let texts = 0;
       for (const card of cards) {
-        const ends = getComputedStyle(card).backgroundImage.match(/rgb\([^)]+\)/g), box = card.getBoundingClientRect();
+        const colors = (x) => getComputedStyle(x).backgroundImage.match(/rgb\([^)]+\)/g), level = card.querySelector(".level"), ends = colors(card), box = card.getBoundingClientRect();
         if (ends?.length !== 2) bad.push("אין רקע");
+        // המים יכולים להגיע לכל גובה, ולכן כל טקסט נמדד מול הרקע וגם מול המים
+        if (level) ends.push(...colors(level.querySelector("span")), ...["back", "front"].map((x) => getComputedStyle(level.querySelector(`.${x}`)).fill));
         for (const node of card.querySelectorAll("*")) {
-          const own = [...node.childNodes].some((x) => x.nodeType === 3 && x.data.trim()), icon = node.matches("svg:not(.level, .drops)"), r = node.getBoundingClientRect();
-          if ((!own && !icon) || !r.width || node.closest(".sr-only, .dial > svg")) continue;
+          const own = [...node.childNodes].some((x) => x.nodeType === 3 && x.data.trim()), icon = node.matches("svg:not(.back, .front, .drops)"), r = node.getBoundingClientRect();
+          if ((!own && !icon) || !r.width || node.closest(".sr-only, .dial > svg, .level")) continue;
           texts += 1;
-          const over = node.closest(".water, .dial, .btn, .btn-round"), grounds = !over ? ends : over.matches(".water") ? [getComputedStyle(over).backgroundColor, getComputedStyle(over.querySelector("path")).fill] : [getComputedStyle(over).backgroundColor];
+          const over = node.closest(".dial, .btn, .btn-round"), grounds = !over ? ends : [getComputedStyle(over).backgroundColor];
           for (const ground of grounds) if (ratio(getComputedStyle(node).color, ground) < 4.5) bad.push(`${node.textContent || node.closest("button")?.ariaLabel}: ${ratio(getComputedStyle(node).color, ground).toFixed(2)}`);
           if (r.left < box.left - 1 || r.right > box.right + 1 || node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== "inline") bad.push(`חתוך: ${node.textContent}`);
         }
@@ -1186,16 +1218,16 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await setTarget(page); await addFood(page);
     for (const cups of [1, 4, 8, 9]) { while (Number(await page.locator(".water .big").innerText()) < cups) await press(page, "הוספת כוס מים"); if (cups !== 4) await look(page, `תזונה, ${cups} כוסות`, 2); }
     await page.getByText("שינוי מספר הכוסות").click(); await look(page, "תזונה עם יעד", 2);
-    // כל עצירה במקלדת: מסגרת לבנה על הרקע הכהה
-    const stops = await page.locator(".deep :is(a, button, summary)").count(); await page.locator(".deep :is(a, button, summary)").first().focus(); await page.keyboard.press("Shift+Tab");
-    let seen = 0; for (let i = 0; i < stops + 2; i++) { await page.keyboard.press("Tab"); const mark = await page.evaluate(() => { const x = document.activeElement, s = getComputedStyle(x); return x.closest(".deep") && [s.outlineStyle, s.outlineWidth, s.outlineColor].join(" "); }); if (mark) { seen += 1; assert.equal(mark, "solid 3px rgb(255, 255, 255)"); } }
-    assert.equal(seen, await page.locator(".deep :is(a, button, summary)").evaluateAll((all) => all.filter((x) => x.getBoundingClientRect().width).length));
+    // כל עצירה במקלדת: מסגרת שנראית, גם על המים
+    const stops = await page.locator(".duo :is(a, button, summary)").count(); await page.locator(".duo :is(a, button, summary)").first().focus(); await page.keyboard.press("Shift+Tab");
+    let seen = 0; for (let i = 0; i < stops + 2; i++) { await page.keyboard.press("Tab"); const mark = await page.evaluate(() => { const x = document.activeElement, s = getComputedStyle(x); return x.closest(".duo") && [s.outlineStyle, s.outlineWidth, x.closest(".drink") ? s.outlineColor : ""].join(" "); }); if (mark) { seen += 1; assert.match(mark, /^solid 3px (rgb\(18, 50, 74\))?$/); } }
+    assert.equal(seen, await page.locator(".duo :is(a, button, summary)").evaluateAll((all) => all.filter((x) => x.getBoundingClientRect().width).length));
     await today(); await look(page, "היום עם יעד", 2);
     const quiet = await signedUp(); await finish(quiet.page, { safety: "yes" }); await quiet.page.locator(".water").waitFor(); await look(quiet.page, "היום, ללא יעדים", 1); await nutrition(quiet.page); await quiet.page.getByText("שינוי מספר הכוסות").click(); await look(quiet.page, "תזונה, ללא יעדים", 1);
-    // ניגודיות גבוהה של המערכת: הטקסט בצבעי המערכת, והמספר על המים בצבע שלו
+    // ניגודיות גבוהה של המערכת: הטקסט בצבעי המערכת, והמים מוסתרים
     for (const contrast of ["light", "dark"]) {
       const { page: forced } = await signedUp({ contrast }); await finish(forced); await forced.locator(".water").waitFor();
-      assert.deepEqual(await forced.evaluate(() => { const c = (x, name) => getComputedStyle(document.querySelector(x))[name]; return [c(".deep.drink", "backgroundImage"), c(".deep.drink h2", "color"), c(".deep.kcal h2 svg", "color"), c(".water .big", "color"), c(".water", "backgroundColor")]; }), ["none", ...Array(2).fill(contrast === "light" ? "rgb(0, 0, 0)" : "rgb(255, 255, 255)"), "rgb(18, 50, 74)", "rgb(255, 255, 255)"]);
+      assert.deepEqual(await forced.evaluate(() => { const c = (x, name) => getComputedStyle(document.querySelector(x))[name]; return [c(".drink", "backgroundImage"), c(".level", "display"), ...[".drink h2", "#calories svg", ".value .big"].map((x) => c(x, "color"))]; }), ["none", "none", ...Array(3).fill(contrast === "light" ? "rgb(0, 0, 0)" : "rgb(255, 255, 255)")]);
     }
   });
 
@@ -1248,7 +1280,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
   });
 
   test("מים: ״היום״ ו״תזונה״, מספר אישי, בלי אינטרנט, יציאה, ובלי ברירת מחדל ב״ללא יעדים״ (NUT-01, SAF-02, UX-05)", async () => {
-    const { page, email } = await planned({ worker: true }), cups = () => page.locator(".water .in").innerText(), tap = () => page.locator(".water").click(), less = () => press(page, "הורדת כוס מים"); await page.goto(`${app.url}#/today`); await at(page, "today"); await page.locator(".water").waitFor();
+    const { page, email } = await planned({ worker: true }), cups = () => page.locator(".water").innerText(), tap = () => page.locator(".water").click(), less = () => press(page, "הורדת כוס מים"); await page.goto(`${app.url}#/today`); await at(page, "today"); await page.locator(".water").waitFor();
     assert.match(await cups(), /0\s+מתוך 8 כוסות/); await tap(); await press(page, "הוספת כוס מים"); assert.equal(await page.evaluate(() => document.activeElement.dataset.key), "water-more"); await tap(); assert.match(await cups(), /3\s+מתוך 8/); await less(); assert.match(await cups(), /2\s+מתוך 8/);
     await nutrition(page); assert.match(await cups(), /2\s+מתוך 8/); await press(page, "הוספת כוס מים"); assert.match(await cups(), /3\s+מתוך 8/); await less(); assert.match(await cups(), /2\s+מתוך 8/); await page.getByText("שינוי מספר הכוסות").click(); await press(page, "יותר כוסות ביום"); await press(page, "יותר כוסות ביום"); assert.match(await cups(), /2\s+מתוך 10/); await checkPage(page, "מים"); await press(page, "ביטול"); assert.match(await cups(), /מתוך 9/);
     await until(async () => (await kinds(email, "nutritionDays"))[0]?.goal?.integerValue === "9", "המספר לא נשמר");
@@ -1257,8 +1289,8 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await app.disconnect(page, false); await page.evaluate(() => dispatchEvent(new Event("online"))); await until(async () => (await kinds(email, "nutritionDays"))[0].cups.integerValue === "3", "הכוס לא נשלחה");
     await page.goto(`${app.url}#/today`); await at(page, "today"); await page.locator(".water").waitFor(); assert.match(await cups(), /3\s+מתוך 9/); assert.equal((await kinds(email, "nutritionDays")).length, 1);
     await logout(page); assert.equal(await page.evaluate(() => Object.keys(localStorage).some((name) => name.startsWith("liftn-food"))), false);
-    const quiet = await signedUp(); await finish(quiet.page, { safety: "yes" }); await quiet.page.locator(".water").click(); assert.match(await quiet.page.locator(".water .in").innerText(), /1\s+כוס$/);
-    await nutrition(quiet.page); await quiet.page.getByText("שינוי מספר הכוסות").click(); assert.equal(await quiet.page.getByText(/8 כוסות/).count(), 0); await checkPage(quiet.page, "מים בלי יעדים"); await press(quiet.page, "יותר כוסות ביום"); assert.match(await quiet.page.locator(".water .in").innerText(), /1\s+מתוך כוס אחת/); await press(quiet.page, "בלי מספר קבוע"); assert.match(await quiet.page.locator(".water .in").innerText(), /1\s+כוס$/);
+    const quiet = await signedUp(); await finish(quiet.page, { safety: "yes" }); await quiet.page.locator(".water").click(); assert.match(await quiet.page.locator(".water").innerText(), /1\s+כוס$/);
+    await nutrition(quiet.page); await quiet.page.getByText("שינוי מספר הכוסות").click(); assert.equal(await quiet.page.getByText(/8 כוסות/).count(), 0); await checkPage(quiet.page, "מים בלי יעדים"); await press(quiet.page, "יותר כוסות ביום"); assert.match(await quiet.page.locator(".water").innerText(), /1\s+מתוך כוס אחת/); await press(quiet.page, "בלי מספר קבוע"); assert.match(await quiet.page.locator(".water").innerText(), /1\s+כוס$/);
     assert.equal(await quiet.page.locator('a[href*="nutrition/menu"], a[href*="nutrition/meals"]').count(), 0);
     for (const path of ["nutrition/target", "nutrition/day/2026-01-01", "nutrition/item/x", "nutrition/menu", "nutrition/meals", "nutrition/meals/new", "nutrition/meals/x", "nutrition/meals/x/edit"]) { await quiet.page.goto(`${app.url}#/${path}`); await at(quiet.page, "nutrition"); }
     await nutrition(quiet.page, "nutrition/recipes/own-01"); assert.equal(await quiet.page.getByText("הוספה ליומן").count(), 0);
