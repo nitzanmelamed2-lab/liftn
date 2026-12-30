@@ -80,13 +80,19 @@ export const workoutsRemote = (uid) => ({
 });
 
 // ---- תזונה (NUT-01 עד NUT-04, NUT-17 עד NUT-19). המבנה: PRD 4.2 ----
-const MANY_DAYS = 60, MANY_ITEMS = 1500, MANY_TARGETS = 100;
+const MANY_DAYS = 60, MANY_ITEMS = 1500, MANY_TARGETS = 100, MANY_MEALS = 200;
 // היעד בתוקף מהיום שבו נשמר, לפי השעון של השרת. לכן אי אפשר לשמור יעד לימים שעברו
 const asTarget = ({ createdAt, ...target }) => ({ ...target, from: todayInIsrael(createdAt?.toDate() ?? new Date()) });
 export const nutritionRemote = (uid) => ({
   loadItems: async (from) => (await getDocs(query(mine(uid, "foodLog"), where("date", ">=", from), orderBy("date", "desc"), limit(MANY_ITEMS)))).docs.map((d) => ({ ...plain(d.data()), id: d.id })),
   saveItem: (id, item) => setDoc(doc(db, "users", uid, "foodLog", id), { ...item, updatedAt: serverTimestamp() }),
   deleteItem: (id) => deleteDoc(doc(db, "users", uid, "foodLog", id)),
+  loadMeals: async () => (await getDocs(query(mine(uid, "savedMeals"), limit(MANY_MEALS)))).docs.map((d) => ({ ...plain(d.data()), id: d.id })),
+  saveMeal: (id, meal) => setDoc(doc(db, "users", uid, "savedMeals", id), { ...meal, updatedAt: serverTimestamp() }),
+  deleteMeal: (id) => deleteDoc(doc(db, "users", uid, "savedMeals", id)),
+  loadPrefs: async () => { const { kosher = false, vegetarian = false } = (await getDoc(doc(db, "users", uid, "nutritionSettings", "main"))).data() ?? {}; return { kosher, vegetarian }; },
+  // merge: שאר השדות במסמך לא משתנים
+  savePrefs: ({ kosher = false, vegetarian = false }) => setDoc(doc(db, "users", uid, "nutritionSettings", "main"), { kosher, vegetarian, updatedAt: serverTimestamp() }, { merge: true }),
   loadDays: async () => (await getDocs(query(mine(uid, "nutritionDays"), orderBy("date", "desc"), limit(MANY_DAYS)))).docs.map((d) => plain(d.data())),
   // changed: המספר היומי שונה כאן. אחרת נשאר מה שכבר בשרת
   saveDay: (date, { delta, goal, changed }) => runTransaction(db, async (tx) => {
