@@ -17,6 +17,7 @@ import { prepare, search } from "../nutrition/search.js";
 import { menuPath, menuScreen } from "./menu.js";
 import { NEW_OWN, OWN_PATH, favoriteButton, ownEditor, ownList, ownRow, ownScreen } from "./own.js";
 import { swapScreen } from "./swap.js";
+import { PHOTO_PATH, forgetPhoto, photoScreen } from "./photo.js";
 import { WRITE_PATH, writeScreen } from "./write.js";
 import { targetScreen } from "./target.js";
 
@@ -26,10 +27,11 @@ const NOT_CERTIFIED = "הכשרות לפי המרכיבים בלבד. זו לא 
 
 // menu, draft, into: התפריט המוצע, והארוחה השמורה שעורכים (menu.js, meals.js).
 // write, ownName: הכתיבה החופשית שבודקים, ושם שהוקלד בחיפוש ומתאים למוצר חדש.
+// photo: צילום ארוחה שבאמצע (photo.js). התמונה עצמה נמחקת ביציאה מהמסך.
 // date, meal: לאן מוסיפים. ריק: היום, והארוחה לפי השעה. הסינון והחיפוש נשארים כשחוזרים ממתכון או ממאכל, ונמחקים ביציאה מהחשבון
-const fresh = () => ({ filter: {}, open: false, query: "", limit: PAGE, date: null, meal: null, from: HOME, menu: null, draft: null, into: null, write: null, ownName: "" });
+const fresh = () => ({ filter: {}, open: false, query: "", limit: PAGE, date: null, meal: null, from: HOME, menu: null, draft: null, into: null, write: null, photo: null, ownName: "" });
 let state = fresh();
-export function forgetNutrition() { state = fresh(); }
+export function forgetNutrition() { forgetPhoto(state); state = fresh(); }
 
 // ---- חלקים משותפים ----
 const top = (...content) => el("div", { class: "topbar" }, ...content, me());
@@ -74,7 +76,7 @@ const listBack = () => (state.into ? backTo(`#/${state.into}`, "לארוחה ה�
 const kit = (frame) => ({ frame, dishThumb, state, notCertified: NOT_CERTIFIED, addingTo, foodsNotLoaded: notLoaded });
 function home(context, date) {
   const { profile, food } = context, isToday = date === todayInIsrael(), full = !careful(profile);
-  const addTo = (meal) => { state.meal = meal; if (state.write) state.write.meal = meal; context.go(FOODS); };
+  const addTo = (meal) => { state.meal = meal; for (const open of [state.write, state.photo]) if (open) open.meal = meal; context.go(FOODS); };
   const saveMeal = (key) => { state.draft = draftOf(food.items(date).filter((item) => item.meal === key)); context.go(NEW); };
   const meal = mealAt(new Date().getHours());
   const link = (href, name, title, line, tone, key = href) => el("li", {}, el("a", { class: "row", href: `#/${href}`, "data-key": key }, thumb(name, tone), words(title, line), go()));
@@ -84,11 +86,10 @@ function home(context, date) {
     syncStatus(food),
     profile.partial && el("p", { class: "notice" }, "כדי לפתוח את יומן האכילה צריך חיבור לאינטרנט. מים אפשר לרשום גם עכשיו."),
     // לפני הארוחות, כדי שלא יהיו מתחת לכל מה שנרשם
-    full && el("ul", { class: "stack !gap-3 wide-2" }, date >= todayInIsrael() && link(menuPath(date), "list-checks", "תפריט יומי", "הצעה לפי היעד, מהמתכונים", 0, "menu"), link(MEALS_PATH, "stack", "ארוחות שמורות", "ארוחות שחוזרים אליהן", 1), link(WRITE_PATH, "pencil-simple", "כתיבה חופשית", "כותבים מה אכלת, ומאשרים", 2)),
+    full && el("ul", { class: "stack !gap-3 wide-2" }, date >= todayInIsrael() && link(menuPath(date), "list-checks", "תפריט יומי", "הצעה לפי היעד, מהמתכונים", 0, "menu"), link(MEALS_PATH, "stack", "ארוחות שמורות", "ארוחות שחוזרים אליהן", 1), link(PHOTO_PATH, "camera", "צילום ארוחה", "מצלמים, בודקים ומוסיפים", 0), link(WRITE_PATH, "pencil-simple", "כתיבה חופשית", "כותבים מה אכלת, ומאשרים", 2)),
     full && mealList(context, date, addTo, saveMeal),
     el("ul", { class: "stack !gap-3 wide-2" }, link(FOODS, "magnifying-glass", "חיפוש מאכל", "ערכים ממאגר משרד הבריאות", 1), link(RECIPES, "book-open", "מתכונים", "102 מתכונים, עם סינון", 2)),
-    isToday && el("section", { class: "part", "aria-labelledby": "ideas" }, el("h2", { id: "ideas" }, meal === "נשנוש" ? "רעיונות לנשנוש" : `רעיונות לארוחת ${meal}`), el("ul", { class: "stack !gap-3 wide-2" }, ideas(meal, todayInIsrael()).map(recipeRow))),
-    el("p", { class: "hint" }, "צילום ארוחה עוד לא נבנה."));
+    isToday && el("section", { class: "part", "aria-labelledby": "ideas" }, el("h2", { id: "ideas" }, meal === "נשנוש" ? "רעיונות לנשנוש" : `רעיונות לארוחת ${meal}`), el("ul", { class: "stack !gap-3 wide-2" }, ideas(meal, todayInIsrael()).map(recipeRow))));
 }
 
 // ---- מתכונים ----
@@ -265,6 +266,7 @@ export function nutritionScreen(context, [section, id, ...rest]) {
   if (section === "item" && full && id && rest.length === 1 && rest[0] === "swap") return swapScreen(context, kit(frameWith(() => backTo(`#/nutrition/item/${id}`, "למאכל ביומן"))), id);
   if (rest.length) return null;
   if (section === "write" && full && !id) { state.into = null; return writeScreen(context, { ...kit(plainFrame), draw: context.draw }); }
+  if (section === "photo" && full && !id) { state.into = null; return photoScreen(context, { ...kit(plainFrame), draw: context.draw }); }
   if (!section || (section === "day" && full && id && openDay(id) && id !== todayInIsrael())) {
     state.from = section ? `${HOME}/day/${id}` : HOME; state.date = id ?? null; state.meal = null; state.draft = state.into = null; state.ownName = "";
     return home(context, id ?? todayInIsrael());

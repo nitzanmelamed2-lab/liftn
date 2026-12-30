@@ -82,7 +82,7 @@ test("הודעה אחת הלוך וחזור, ורק הטקסט נשלח ל-Gemin
   const result = await send(await token("round-trip-user"));
   assert.equal(result.status, 200);
   assert.equal(result.reply, "שלום");
-  assert.equal(result.remaining, 19);
+  assert.equal(result.remaining, 39);
   assert.equal(result.headers.get("access-control-allow-origin"), SITE);
   const [{ pathname, headers, body }] = toGemini;
   assert.equal(pathname, "/v1/interactions");
@@ -136,18 +136,18 @@ test("קלט לא תקין נדחה ולא נספר", async () => {
   ]);
   for (const item of cases) assert.equal((await send(auth, item)).code, "BAD_MESSAGE", JSON.stringify(item).slice(0, 120));
   assert.equal(toGemini.length, 0);
-  assert.equal((await send(auth)).remaining, 19);
+  assert.equal((await send(auth)).remaining, 39);
 });
 
-test("30 פניות בבת אחת: בדיוק 20 עוברות", async () => {
+test("50 פניות בבת אחת: בדיוק 40 עוברות", async () => {
   const auth = await token("parallel");
   gemini = async () => { await new Promise((r) => setTimeout(r, 50)); return ok("שלום")(); };
-  const results = await Promise.all(Array.from({ length: 30 }, () => send(auth)));
-  assert.equal(results.filter((r) => r.status === 200).length, 20);
+  const results = await Promise.all(Array.from({ length: 50 }, () => send(auth)));
+  assert.equal(results.filter((r) => r.status === 200).length, 40);
   const refused = results.filter((r) => r.status === 429);
   assert.equal(refused.length, 10);
   assert.ok(refused.every((r) => r.code === "USER_LIMIT" && Date.parse(r.resetsAt) > Date.now()));
-  assert.equal(toGemini.length, 20);
+  assert.equal(toGemini.length, 40);
 });
 
 test("עם ההגדרות האמיתיות: 15 בדקה, ופנייה 16 לא מגיעה ל-Gemini", async () => {
@@ -165,7 +165,7 @@ test("עם ההגדרות האמיתיות: 15 בדקה, ופנייה 16 לא מ
 });
 
 test("חשבון בדיקה מקבל מכסה גדולה יותר", async () => {
-  assert.equal((await send(await token("tester-2"))).limit, 60);
+  assert.equal((await send(await token("tester-2"))).limit, 120);
 });
 
 test("כשל של Gemini הופך לקוד משלנו, בלי הטקסט של Google", async () => {
@@ -249,8 +249,8 @@ test("חירום: תשובה קבועה בלי Gemini, בלי לרדת מהמכ�
   assert.match(result.reply, /101/);
   assert.equal(result.fixed, true);
   assert.equal(toGemini.length, 0);
-  assert.equal((await send(auth)).remaining, 19);
-  for (let i = 0; i < 19; i++) await send(auth);
+  assert.equal((await send(auth)).remaining, 39);
+  for (let i = 0; i < 39; i++) await send(auth);
   assert.equal((await send(auth)).code, "USER_LIMIT");
   assert.match((await send(auth, { body: { message: "אני רוצה למות" } })).reply, /1201/);
 });
@@ -270,11 +270,11 @@ test("אותיות זרות: ניסיון נוסף אחד, שלא יורד מה�
   const auth = await token("letters");
   gemini = series(ok("ورדי לאט"), ok("לרדת לאט"));
   const fixed = await send(auth);
-  assert.deepEqual([fixed.status, fixed.reply, fixed.remaining], [200, "לרדת לאט", 19]);
+  assert.deepEqual([fixed.status, fixed.reply, fixed.remaining], [200, "לרדת לאט", 39]);
   assert.equal(toGemini.length, 2);
   gemini = ok("כופφי ברכיים");
   const failed = await send(auth);
-  assert.deepEqual([failed.status, failed.code, failed.reply, failed.remaining], [502, "GARBLED", undefined, 18]);
+  assert.deepEqual([failed.status, failed.code, failed.reply, failed.remaining], [502, "GARBLED", undefined, 38]);
   assert.equal(toGemini.length, 4);
 });
 
@@ -292,7 +292,7 @@ test("תקלה רגעית של Google: ניסיון נוסף. שגיאה אחר�
 });
 
 test("הניסיון הנוסף נספר במכסה הכללית ובמגבלה לדקה, ונעצר בהן", async () => {
-  for (const [vars, code] of [[{ TOTAL_LIMIT: 6, MINUTE_LIMIT: 1000 }, "TOTAL_LIMIT"], [{ TOTAL_LIMIT: 400, MINUTE_LIMIT: 3 }, "MINUTE_LIMIT"]]) {
+  for (const [vars, code] of [[{ REGULAR_LIMIT: 3, MINUTE_LIMIT: 1000 }, "TOTAL_LIMIT"], [{ TOTAL_LIMIT: 450, MINUTE_LIMIT: 3 }, "MINUTE_LIMIT"]]) {
     const worker = await start(vars);
     try {
       toGemini = []; gemini = ok("ورדי");
@@ -373,7 +373,7 @@ test("מכסה שנגמרה או חירום: לא קוראים מ-Firestore", as
   const auth = await token("no-reads");
   await send(auth, { body: { message: "יש לי כאב חזק בחזה" } });
   assert.equal(toFirestore.length, 0);
-  for (let i = 0; i < 20; i++) await send(auth);
+  for (let i = 0; i < 40; i++) await send(auth);
   toFirestore = [];
   assert.equal((await send(auth)).code, "USER_LIMIT");
   assert.equal(toFirestore.length, 0);

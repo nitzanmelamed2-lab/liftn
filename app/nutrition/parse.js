@@ -83,7 +83,8 @@ function amountOf(all) {
 
 const AVOID = /מיובש|אבק|לא מבושל|קמח|תינוקות|יבש|דיאט|נטול|מסוכר|חלב אם|תרכיז|ללא גלוטן|לפסח|ללא סוכר|תחליף|עם עצם|עם עצמות|קליפה וגרעין/;
 // תוספת אחרי "עם" בלי כמות: כף או כפית רק למה שמורחים, יוצקים או מפזרים. לשאר המידה הרגילה של המאכל. חלב הוא תוספת קטנה רק בשתייה חמה
-const SPREAD = /^(ממרח|רוטב|מטבל|ריבה|דבש|חמאה|חמאת|מרגרינה|שמן|מיונז|קטשופ|חרדל|סירופ|סילאן|טחינה|סלט טחינה|פסטו|שמנת|גבינת שמנת|גבינה לבנה|גבינת קוטג'|לבנה|סלט חומוס|סוכר|קקאו|שומשום)(?=[\s,]|$)|גרנולה/;
+const SPREAD = /^(ממרח|רוטב|מטבל|ריבה|דבש|חמאה|חמאת|מרגרינה|שמן|מיונז|קטשופ|חרדל|סירופ|סילאן|טחינה|סלט טחינה|פסטו|שמנת|גבינת שמנת|גבינה לבנה|גבינת קוטג'|לבנה|סלט חומוס|סוכר|קקאו|שומשום|אבוקדו|גבינה בולגרית|גבינת פטה)(?=[\s,]|$)|גרנולה/;
+const WHOLE = /^(אבוקדו|גבינה בולגרית|גבינת פטה)/, OLIVES = /^זיתים/, SOME_OLIVES = 5;
 const MILK = /^(חלב \d|משקה (סויה|שקדים|שיבולת שועל))/, HOT = /^(קפה|נס|תה|אספרסו|הפוך|קפוצ'ינו|לאטה|אמריקנו|מקיאטו)$/, MILK_SPOON = 10;
 const hostOf = (words) => (words.some((x) => HOT.test(x)) ? "hot" : "food");
 // אבקות חלבון: רק כשכתבו אבקה או חלבון, או את השם באנגלית
@@ -91,6 +92,14 @@ const POWDER = /ISOLATE|CONCENTRATE|PROTEIN|Whey|חלבון.*אבקה/i, asksPow
 // במאגר "משקה סויה", ולא "חלב סויה"
 const plantMilk = (words) => words.map((x, i) => (x === "חלב" && (/^(סוי+ה|שקד.*)$/.test(words[i + 1] ?? "") || (words[i + 1] === "שיבולת" && words[i + 2] === "שועל")) ? "משקה" : x));
 const FIRST = ["יחידה", "יחידה בינונית", "פרוסה בינונית", "פרוסה", "עיגול/כדור", "מנה בינונית", "מנה", "משולש", "גביע", "ספל", "כוס", "פחית", "שקית", "יחידה קטנה", "יחידה גדולה", "מנה קטנה", "מנה גדולה", "כף", "כף גדושה", "כף שטוחה", "כפית", "ריבוע/ קוביה"];
+
+// בצילום: מילים שאפשר לחפש בלעדיהן, ומה לא יכול להתקבל אז. "ברוקולי מבושל" לא יהפוך לברוקולי טרי
+const CUT = /^(קצוצ|פרוס|חתוכ|מגורד|מגוררת|קלופ|שלמ|קוביו?|ביתי|רגיל)$/, FRESH = /^(טרי|חי)$/, COOKED = /^(מבושל|אפוי|צלוי|מאוד|קלוי)ת?$|^ב?גריל$/;
+const RAW_FOOD = /(?<![א-ת])(טרי|טריה|טריים|טריות|חי|לא מבושל)(?![א-ת])/, COOKED_FOOD = /(?<!לא )מבושל|אפוי|אפויים|צלוי|צלויים/, DRY = /יבש|לא מבושל/, SKIN = /(?<!ללא |בלי )עור(?![א-ת])/;
+// תוספת, עיבוד או מותג שלא נזכרו בשם
+const EXTRA = /(?<!ללא |בלי |תוספת )(שמן|מרגרינה|חמאה|רוטב|ממולא)|(?<![א-ת])עם (?!מלח|קליפה)|כבוש|(?<!או )משומר|מטוגנ|מטוגן|מונבט|על בסיס|מקדונלדס|טבעול|מן הצומח|מתערובת/;
+// "דג סלמון", "בשר עוף": המאכל עצמו במילה השנייה. לבד הן כלליות מדי
+const GENERIC = ["דג", "בשר", "עופ"], BEFORE = [...GENERIC, "כדורי", "סלט", "גבינת", "אטרי", "תות"];
 
 // index: המאגר מוכן לחיפוש. own, recipes: רשימות
 export function createReader({ index, own = [], recipes = [] }) {
@@ -133,12 +142,13 @@ export function createReader({ index, own = [], recipes = [] }) {
   }
 
   function unitOf(food, { unit, size, number, host, usualUnit }) {
+    // "עם 2 חמאה" הן כפות, אבל "עם חצי אבוקדו" הוא חצי אבוקדו
     const fit = (name) => food.units.findIndex(([x]) => x === name), start = (name) => food.units.findIndex(([x]) => x.startsWith(name));
     const pick = (list) => list.find((i) => i >= 0) ?? -1;
     if (unit) return pick([size ? fit(`${unit} ${size}`) : -1, fit(unit), fit(`${unit} בינונית`), fit(`${unit} בינוני`), start(unit)]);
     if (size && fit(`יחידה ${size}`) >= 0) return fit(`יחידה ${size}`);
     if (number === undefined && usualUnit) return start(usualUnit);
-    if (host && (SPREAD.test(food.name) || (host === "hot" && MILK.test(food.name))) && pick([fit("כף"), fit("כפית")]) >= 0) return pick([fit("כף"), fit("כפית")]);
+    if (host && !(number !== undefined && WHOLE.test(food.name)) && (SPREAD.test(food.name) || (host === "hot" && MILK.test(food.name))) && pick([fit("כף"), fit("כפית")]) >= 0) return pick([fit("כף"), fit("כפית")]);
     // "במבה": יחידה של גרם אחד היא לא מנה
     const list = FIRST.map(fit).filter((i) => i >= 0), large = list.filter((i) => food.units[i][1] >= 5);
     return (number === undefined && large.length ? large : list)[0] ?? -1;
@@ -174,9 +184,9 @@ export function createReader({ index, own = [], recipes = [] }) {
       if (amount.host === "hot" && !given && !unit && MILK.test(food.name) && !food.units.some(([name]) => name === "כף")) n = MILK_SPOON; // אין במאגר כף למשקאות מהצומח. לפי כף חלב
       else if (grams !== undefined) { n = grams; if (amount.volume) notes.push("חישבנו כל מ״ל כגרם אחד."); }
       else {
-        const i = unitOf(food, { ...amount, usualUnit });
+        const olives = amount.host && !given && !unit && OLIVES.test(food.name), i = unitOf(food, { ...amount, usualUnit, ...(olives && { number: SOME_OLIVES }) });
         if (i < 0) notes.push(unit ? `אין במאגר משקל של ${unit} למאכל הזה. כמה גרם?` : "אין במאגר משקל של יחידה. כמה גרם?");
-        else { at = String(i); n = number ?? 1; }
+        else { at = String(i); n = number ?? (olives ? SOME_OLIVES : 1); }
       }
     }
     if (n !== undefined && (!given || vague)) notes.push("לא כתבת כמות מדויקת. זו הצעה שלנו.");
@@ -254,5 +264,26 @@ export function createReader({ index, own = [], recipes = [] }) {
     const bare = words.filter((x) => x.length > 3 && x.startsWith("ה")).map((x) => x.slice(1));
     return bare.length ? from(bare) : [];
   }
-  return { read, options, fill };
+  // שם אחד מצילום ארוחה (NUT-11), מול המאגר בלבד. רק התאמה בטוחה: כל מילה בשם, והמאכל עצמו בתחילת השם.
+  // עדיף מבושל על פני יבש או לא מבושל, ובלי תוספות שלא נראו. null: אין התאמה
+  function match(name) {
+    const base = (x) => stem(x).replace(/^(מבושל|אפוי|צלוי|קלוי)ת$/, "$1"), words = plantMilk(tokens(name));
+    const keep = (...without) => words.filter((x) => !without.some((test) => test.test(stem(x))));
+    const isFresh = words.some((x) => FRESH.test(stem(x))), isCooked = words.some((x) => COOKED.test(stem(x)));
+    const fits = (food) => (!isCooked || (COOKED_FOOD.test(food.name) && !DRY.test(food.name.replace(/יבשי?ם?, מבושל/, "")))) && !(isFresh && COOKED_FOOD.test(food.name)) && !SKIN.test(food.name);
+    for (const query of [keep(CUT), words, keep(CUT, FRESH, COOKED)]) {
+      const asked = query.map(base);
+      if (!query.length || asked.every((x) => x.length < 2 || GENERIC.includes(x) || COOKED.test(x))) continue;
+      const known = byCode.get(usual.get(keyOf(query))?.code);
+      if (known && fits(known)) return known;
+      const sure = (food) => { const has = tokens(food.name).map(base); return asked.every((x) => has.includes(x)) && (has[0] === asked[0] || (BEFORE.includes(has[0]) && has[1] === asked[0])); };
+      const { foods, close } = inIndex([query.join(" ")]), all1 = close ? [] : foods.filter(sure), dry = all1.some((x) => DRY.test(x.name));
+      const found = all1.filter((x) => fits(x) && (!AVOID.test(x.name.replace(/יבשי?ם?, מבושל/, "")) || query.some((word) => AVOID.test(word))));
+      const score = (x, i) => i + (EXTRA.test(x.name) && !query.some((word) => EXTRA.test(word)) ? 1000 : 0) + (dry && !isFresh && !COOKED_FOOD.test(x.name) ? 500 : 0);
+      const [best] = found.map((x, i) => [score(x, i), x]).sort((a, b) => a[0] - b[0]);
+      if (best) return best[1];
+    }
+    return null;
+  }
+  return { read, options, fill, match };
 }

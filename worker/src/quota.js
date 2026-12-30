@@ -23,6 +23,15 @@ export function createTable(sql) {
   sql.exec("CREATE TABLE IF NOT EXISTS recent (at INTEGER)");
 }
 
+// כמה נשאר, בלי לספור. code: למה אין יותר היום
+export function peek(sql, { uid, isTest, limits, now }) {
+  const day = quotaDay(now), count = (who) => sql.exec("SELECT count FROM usage WHERE day = ? AND who = ?", day, who).toArray()[0]?.count ?? 0;
+  const limit = isTest ? limits.testUser : limits.user, regular = count("all:regular");
+  const remaining = Math.max(0, limit - count(`user:${uid}`)), full = !(regular + count("all:test") < limits.total) || (!isTest && !(regular < limits.regular));
+  const code = remaining === 0 ? "USER_LIMIT" : full ? "TOTAL_LIMIT" : null;
+  return { remaining: code ? 0 : remaining, limit, ...(code && { code, resetsAt: nextReset(now) }) };
+}
+
 // בודק וסופר בפעולה אחת, בלי await באמצע. לכן שתי פניות יחד לא יכולות לעקוף את המכסה.
 // isRetry: ניסיון נוסף שלנו על אותה הודעה. נספר במכסה הכללית ובמגבלה לדקה, ולא במכסה האישית.
 export function take(sql, { uid, isTest, isRetry = false, limits, now }) {
@@ -38,7 +47,7 @@ export function take(sql, { uid, isTest, isRetry = false, limits, now }) {
   // הניסוח "לא קטן מ" חוסם גם כשהגדרה חסרה.
   if (!isRetry && !(usedByUser < userLimit)) return refuse("USER_LIMIT");
   if (!(regular + count("all:test") < limits.total)) return refuse("TOTAL_LIMIT");
-  if (!isTest && !(regular < Math.floor(limits.total / 2))) return refuse("TOTAL_LIMIT");
+  if (!isTest && !(regular < limits.regular)) return refuse("TOTAL_LIMIT");
 
   // המגבלה לדקה, לכל המשתמשים יחד. פנייה שנדחית כאן לא יורדת מהמכסה היומית.
   sql.exec("DELETE FROM recent WHERE at <= ?", now - 60_000);
