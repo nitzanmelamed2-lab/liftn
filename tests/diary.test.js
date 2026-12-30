@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { addDays, amountProblem, amountText, chosenGoal, fromFood, fromRecipe, targetOn, toComplete, totals, valuesOf } from "../app/nutrition/diary.js";
+import { addDays, amountProblem, amountText, chosenGoal, fromFood, fromRecipe, partOf, targetOn, toComplete, totals, valuesOf } from "../app/nutrition/diary.js";
 import { RECIPES } from "../app/nutrition/recipes.js";
 import { createFoodStore } from "../app/nutrition/store.js";
 import { calculate, lowest, macros, maintenance, manual, missingFor, offerFor, resting } from "../app/nutrition/target.js";
@@ -103,12 +103,14 @@ test("ארוחה חלקית מושלמת, ימים ויעדים", () => {
 const memory = () => { const data = {}; return new Proxy({ getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = v; }, removeItem: (k) => { delete data[k]; } }, { ownKeys: () => Object.keys(data), getOwnPropertyDescriptor: (_, k) => ({ value: data[k], enumerable: true, configurable: true }) }); };
 const today = "2026-12-30", clock = () => new Date("2026-12-30T10:00:00Z");
 function server() {
-  const s = { items: new Map(), days: new Map(), targets: [], weight: null, online: true, refuse: false, calls: 0 };
+  const s = { items: new Map(), meals: new Map(), prefs: {}, days: new Map(), targets: [], weight: null, online: true, refuse: false, calls: 0 };
   const go = () => { s.calls++; if (!s.online) throw new Error("offline"); };
   s.remote = {
     loadItems: async (from) => { go(); return [...s.items].filter(([, x]) => x.date >= from).map(([id, x]) => ({ ...x, id })); },
     saveItem: async (id, x) => { go(); if (s.refuse === id) throw Object.assign(new Error(), { code: "permission-denied" }); s.items.set(id, structuredClone(x)); },
     deleteItem: async (id) => { go(); s.items.delete(id); },
+    loadMeals: async () => { go(); return [...s.meals].map(([id, x]) => ({ ...x, id })); }, saveMeal: async (id, x) => { go(); s.meals.set(id, structuredClone(x)); }, deleteMeal: async (id) => { go(); s.meals.delete(id); },
+    loadPrefs: async () => { go(); return { ...s.prefs }; }, savePrefs: async (x) => { go(); s.prefs = { ...x }; },
     loadDays: async () => { go(); return [...s.days].map(([date, d]) => ({ ...d, date })); },
     saveDay: async (date, { delta, goal, changed }) => { go(); const old = s.days.get(date), keep = changed ? goal : old?.goal ?? goal, day = { cups: Math.min(40, Math.max(0, (old?.cups ?? 0) + delta)), ...(keep !== undefined && { goal: keep }) }; s.days.set(date, day); return { ...day }; },
     loadTargets: async () => { go(); return s.targets; }, loadWeight: async () => { go(); return s.weight; },
@@ -189,6 +191,29 @@ test("שתי טעינות במקביל: גם הראשונה מסתיימת רק 
   const real = s.remote.loadWeight; s.remote.loadWeight = async () => { await new Promise((r) => setTimeout(r, 5)); return real(); };
   const first = store.refresh({ food: true }), second = store.refresh({ food: true });
   await first; assert.equal(store.weight().weightKg, 65); await second;
+});
+
+test("NUT-09: ארוחה שמורה נשמרת, משתנה ונמחקת בלי לגעת ביומן, גם בלי חיבור", async () => {
+  const s = server(), storage = memory(), store = phone(s, storage), parts = [partOf(item({ note: "x" })), partOf({ ...item(), name: "ב", amount: 50 })];
+  assert.deepEqual(Object.keys(parts[0]).sort(), ["amount", "kind", "name", "per", "ref", "unit"]);
+  s.online = false; store.saveMeal({ name: "הבוקר שלי", items: parts }); await settle(store); assert.equal(store.waiting(), 1);
+  const again = phone(s, storage), [meal] = again.meals(); assert.equal(meal.name, "הבוקר שלי");
+  again.save(...meal.items.map((x) => ({ ...x, date: today, meal: "breakfast", status: "eaten" }))); const day = again.items(today); assert.equal(day.length, 2);
+  s.online = true; await settle(again); assert.equal(s.meals.size, 1); assert.deepEqual(Object.keys(s.meals.get(meal.id)).sort(), ["items", "name"]);
+  const undoEdit = again.saveMeal({ id: meal.id, name: "חדש", items: [parts[1]] }); await settle(again); assert.equal(s.meals.get(meal.id).items.length, 1); assert.deepEqual(again.items(today), day);
+  undoEdit(); await settle(again); assert.deepEqual(again.meal(meal.id), meal);
+  const undoDrop = again.dropMeal(meal.id); await settle(again); assert.equal(s.meals.size, 0); await again.refresh({ food: true }); assert.deepEqual(again.meals(), []); assert.deepEqual(again.items(today), day);
+  undoDrop(); await settle(again); assert.deepEqual(again.meals(), [meal]);
+  const undoNew = again.saveMeal({ name: "עוד", items: parts }); undoNew(); await settle(again); assert.equal(s.meals.size, 1);
+  await again.refresh({ food: false }); assert.deepEqual(again.meals(), []);
+  assert.equal(totals(parts).kcal, parts.reduce((sum, x) => sum + valuesOf(x).kcal, 0)); // בארוחה שמורה הכול נספר
+});
+
+test("העדפות התפריט: נשמרות, נשלחות, ולא נדרסות בטעינה", async () => {
+  const s = server(), store = phone(s); assert.deepEqual(store.prefs(), { kosher: false, vegetarian: false });
+  s.prefs = { kosher: true, vegetarian: false }; await store.refresh({ food: true }); assert.equal(store.prefs().kosher, true);
+  s.online = false; store.setPrefs({ vegetarian: true }); await settle(store); assert.equal(store.waiting(), 1);
+  s.online = true; await store.refresh({ food: true }); assert.deepEqual([store.prefs(), s.prefs, store.waiting()], [{ kosher: true, vegetarian: true }, { kosher: true, vegetarian: true }, 0]);
 });
 
 test("SAF-02: במעבר ל״ללא יעדים״ נשארים בטלפון רק המים, והמשקל לא נשמר בו בכלל", async () => {

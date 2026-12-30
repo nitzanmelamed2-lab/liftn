@@ -122,7 +122,8 @@ export function dayNav(date) {
   return el("div", { class: "flex items-center justify-between gap-2" }, arrow(-1, "caret-right", "היום הקודם"), el("p", { class: "font-strong text-lead text-center" }, date === todayInIsrael() ? `היום, ${dayText(date)}` : dayText(date)), arrow(1, "caret-left", "היום הבא"));
 }
 
-export function mealList({ food, redraw }, date, addTo) {
+// addTo, saveMeal: הוספה לארוחה, ושמירה שלה כארוחה שמורה. שתיהן מקבלות את מפתח הארוחה
+export function mealList({ food, redraw }, date, addTo, saveMeal) {
   const items = food.items(date), future = date > todayInIsrael();
   const act = (undo, text, key) => { redraw(key); offerUndo(text, () => { undo(); redraw(key); }); };
   const row = (item) => {
@@ -139,7 +140,8 @@ export function mealList({ food, redraw }, date, addTo) {
       el("div", { class: "flex flex-wrap items-center justify-between gap-2" }, el("h2", { id: `meal-${key}`, tabindex: "-1", "data-key": `meal-${key}` }, title, sum > 0 && el("span", { class: "text-body font-medium" }, ` · ${shownNumber(sum)} קל׳`)),
         el("button", { class: "btn-round bg-surface text-action", type: "button", "data-key": `add-${key}`, "aria-label": `הוספה ל${title}`, onclick: () => addTo(key) }, icon("plus", 22))),
       mine.length > 0 && el("ul", { class: "stack !gap-2.5" }, mine.map(row)),
-      left.length > 0 && el("button", { class: "btn btn-outline", type: "button", onclick: () => act(food.save(...left.map((item) => ({ ...item, status: "eaten" }))), `${title}: הכול סומן כנאכל.`, `meal-${key}`) }, left.length === mine.length ? "לסמן שהכול נאכל" : "לסמן שגם השאר נאכל"));
+      left.length > 0 && el("button", { class: "btn btn-outline", type: "button", onclick: () => act(food.save(...left.map((item) => ({ ...item, status: "eaten" }))), `${title}: הכול סומן כנאכל.`, `meal-${key}`) }, left.length === mine.length ? "לסמן שהכול נאכל" : "לסמן שגם השאר נאכל"),
+      mine.length > 0 && el("button", { class: "btn-text self-start !px-1", type: "button", "data-key": `keep-${key}`, onclick: () => saveMeal(key) }, "לשמור כארוחה שמורה", el("span", { class: "sr-only" }, `: ${title}`)));
   });
 }
 
