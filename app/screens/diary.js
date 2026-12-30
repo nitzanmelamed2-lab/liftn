@@ -20,6 +20,7 @@ const shownNumber = (n) => n.toLocaleString("he-IL");
 
 // ---- מים ----
 const WAVE = "M0 6Q12.5 0 25 6T50 6T75 6T100 6V110H0Z";
+const drops = () => svg("svg", { class: "drops", viewBox: "0 0 66 28", width: 47, height: 20, "aria-hidden": "true" }, ...[1, 23, 45].map((x) => svg("path", { d: `M${x + 10} 2C${x + 14} 8 ${x + 19} 12 ${x + 19} 17.5A9 9 0 0 1 ${x + 1} 17.5C${x + 1} 12 ${x + 6} 8 ${x + 10} 2Z` })));
 // settings: גם שינוי המספר היומי. ב"היום" מוצג רק העיגול
 export function waterCard({ profile, food, draw }, { settings = false, date = todayInIsrael() } = {}) {
   const usual = careful(profile) ? undefined : WATER.usual;
@@ -43,7 +44,7 @@ export function waterCard({ profile, food, draw }, { settings = false, date = to
     offerUndo("מספר הכוסות השתנה.", () => food.setGoal(date, before ?? usual ?? 0));
   }
   const box = settings && today && el("details", { class: "w-full" }, el("summary", { "data-key": "water-goal" }, "שינוי מספר הכוסות"),
-    el("div", { class: "stack !gap-2" }, el("div", { class: "flex items-center gap-3" }, fewer, amount, more), none,
+    el("div", { class: "stack !gap-2" }, el("div", { class: "flex flex-wrap items-center gap-3" }, fewer, amount, more), none,
       el("p", { class: "hint" }, `השינוי חל מהיום והלאה. כוס היא ${WATER.cupMl} מ״ל.`),
       el("p", { class: "hint" }, usual ? "8 כוסות הן נקודת התחלה, לפי משרד הבריאות: 8 עד 10 כוסות ביום. " : "", "הכמות שמתאימה משתנה מאדם לאדם. אם קיבלת הנחיה רפואית אחרת על שתייה, היא קובעת. ", el("a", { href: "credits.html#nutrition" }, "המקורות"))));
   function update() {
@@ -57,7 +58,7 @@ export function waterCard({ profile, food, draw }, { settings = false, date = to
     none.hidden = !careful(profile) || !goal;
   }
   update();
-  const node = el("section", { class: "card stack !gap-2 items-center", "aria-labelledby": "water" }, el("h2", { id: "water", class: "self-start flex items-center gap-2" }, el("span", { class: "text-action" }, icon("drop", 24)), "מים"),
+  const node = el("section", { class: "card deep drink stack !gap-2 items-center", "aria-labelledby": "water" }, el("h2", { id: "water", class: "self-start flex items-center gap-2" }, drops(), "מים"),
     add, el("div", { class: "flex flex-wrap justify-center gap-3" }, less, plus), live, box);
   const stop = food.subscribe(() => (node.isConnected ? update() : stop()));
   return node;
@@ -85,7 +86,7 @@ const notLoaded = () => el("p", { class: "hint" }, "היומן מהחשבון ע
 
 export function dayCard({ food }, date) {
   const target = food.target(date), sum = totals(food.items(date)), today = date === todayInIsrael();
-  return el("section", { class: "card stack", "aria-labelledby": "sum" }, el("h2", { id: "sum" }, "מה נאכל"),
+  return el("section", { class: "card deep kcal stack", "aria-labelledby": "sum" }, el("h2", { id: "sum" }, "מה נאכל"),
     target ? el("div", { class: "balance" }, el("div", { class: "flex flex-col items-center gap-1.5" }, bigRing(sum.kcal, target.kcal), el("p", { class: "font-strong" }, difference(sum.kcal, target.kcal))), el("dl", { class: "stack !gap-2.5 min-w-0" }, BARS.map(([key, name]) => meter(name, sum[key], target[key]))))
       : [el("p", { class: "text-heading font-strong" }, `${shownNumber(sum.kcal)} קלוריות`), el("dl", { class: "stack !gap-1.5" }, BARS.map(([key, name]) => meter(name, sum[key])))],
     sum.missing && el("p", { class: "hint" }, "לחלק מהמוצרים חסר ערך במאגר, ולכן הסיכום חלקי."),
@@ -96,7 +97,7 @@ export function dayCard({ food }, date) {
 // ב"היום": טבעת קטנה שמובילה ליומן
 export function todayCalories({ food }) {
   const date = todayInIsrael(), target = food.target(date), { kcal } = totals(food.items(date));
-  return el("section", { class: "card stack !gap-2 items-center", "aria-labelledby": "calories" }, el("h2", { id: "calories", class: "self-start flex items-center gap-2" }, el("span", { class: "text-action" }, icon("fork-knife", 24)), "קלוריות"),
+  return el("section", { class: "card deep kcal stack !gap-2 items-center", "aria-labelledby": "calories" }, el("h2", { id: "calories", class: "self-start flex items-center gap-2" }, icon("fork-knife", 24), "קלוריות"),
     target ? [bigRing(kcal, target.kcal), el("p", { class: "font-strong text-center" }, difference(kcal, target.kcal))] : el("p", { class: "font-strong my-auto" }, `${shownNumber(kcal)} קלוריות נאכלו`),
     el("a", { class: "btn-text", href: "#/nutrition" }, "ליומן"));
 }
