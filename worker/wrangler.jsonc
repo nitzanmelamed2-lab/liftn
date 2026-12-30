@@ -20,8 +20,12 @@
     "USER_LIMIT": 20,
     "TEST_USER_LIMIT": 60,
     "TOTAL_LIMIT": 400,
-    "MINUTE_LIMIT": 15
+    "MINUTE_LIMIT": 15,
+    // הפעלת הסוכן מהאפליקציה, לכל חשבון בדיקה.
+    "AGENT_DAILY_LIMIT": 30,
+    "AGENT_GAP_SECONDS": 20
   },
   // הערכים עצמם מגיעים מ-GitHub Secrets בזמן ההעלאה.
+  // AGENT_DISPATCH_TOKEN לא ברשימה: הוא נשמר רק ב-Cloudflare, וחוסר שלו לא עוצר את העלאת הצ׳ט.
   "secrets": { "required": ["GEMINI_API_KEY", "TEST_USERS"] }
 }

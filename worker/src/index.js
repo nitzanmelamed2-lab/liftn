@@ -1,5 +1,6 @@
 // השער בין האתר ל-Gemini: זהות, קלט, חירום, מכסה, נתוני אימונים, ורק אז פנייה (PRD 9.3).
 import { DurableObject } from "cloudflare:workers";
+import { createDispatchTable, dispatch, takeDispatch } from "./dispatch.js";
 import { TIMEOUT_MS, askGemini } from "./gemini.js";
 import { MAX_BYTES, parseInput } from "./input.js";
 import { buildInput, buildInstruction } from "./prompt.js";
@@ -27,6 +28,12 @@ export class Gate extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     createTable(ctx.storage.sql);
+    createDispatchTable(ctx.storage.sql);
+  }
+
+  takeDispatch(uid) {
+    const { env } = this;
+    return takeDispatch(this.ctx.storage.sql, { uid, now: Date.now(), limits: { daily: env.AGENT_DAILY_LIMIT, gapSeconds: env.AGENT_GAP_SECONDS } });
   }
 
   take(uid, isRetry) {
@@ -106,6 +113,21 @@ async function handle(request, env) {
   return [ok ? 200 : STATUS[result.code] ?? 502, result];
 }
 
+// "יש משהו חדש בשביל הסוכן". הבקשה עצמה כבר ב-Firestore, ולכן גוף הפנייה לא נקרא בכלל.
+async function handleAgent(request, env) {
+  const uid = await verifiedUid(request.headers.get("authorization"), env.FIREBASE_PROJECT_ID);
+  if (!uid) return [401, { code: "SIGN_IN" }];
+  if (!isTestUser(uid, env)) return [403, { code: "NOT_TEST_USER" }];
+  // אין טוקן: הצ׳ט ממשיך לעבוד, והריצה המתוזמנת מטפלת בבקשה.
+  const token = env.AGENT_DISPATCH_TOKEN?.trim();
+  if (!token) return [503, { code: "NO_TRIGGER" }];
+  const { ok, ...refused } = await env.GATE.get(env.GATE.idFromName("global"), { locationHint: "weur" }).takeDispatch(uid);
+  if (!ok) return [429, refused];
+  return await dispatch(token) ? [202, { started: true }] : [502, { code: "TRIGGER_FAILED" }];
+}
+
+const ROUTES = { "/message": handle, "/agent": handleAgent };
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("origin");
@@ -123,13 +145,14 @@ export default {
         },
       });
     }
-    if (request.method !== "POST" || new URL(request.url).pathname !== "/message") {
+    const { pathname } = new URL(request.url);
+    if (request.method !== "POST" || !Object.hasOwn(ROUTES, pathname)) {
       return Response.json({ code: "NOT_FOUND" }, { status: 404, headers });
     }
     let status;
     let body;
     try {
-      [status, body] = await handle(request, env);
+      [status, body] = await ROUTES[pathname](request, env);
     } catch {
       [status, body] = [503, { code: "SERVER" }];
     }
