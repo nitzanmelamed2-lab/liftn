@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { FieldValue, Firestore } from "@google-cloud/firestore";
 import { resolveAccount } from "./accounts.js";
 import { listEvents } from "./calendar.js";
-import { todayInIsrael } from "./dates.js";
+import { todayInIsrael } from "../app/agent/dates.js";
 import { SCENARIOS } from "./scenarios.js";
 import { seedScenario } from "./seed.js";
 import { toolsFor } from "./tools.js";

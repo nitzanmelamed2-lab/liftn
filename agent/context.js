@@ -1,7 +1,7 @@
 // מה ששייך לריצה אחת: משתמש, יומן, שבוע והצעה. מגיע מהסביבה, ולא מהסוכן.
 import { Firestore } from "@google-cloud/firestore";
 import { resolveAccount } from "./accounts.js";
-import { todayInIsrael, weekToPlan } from "./dates.js";
+import { todayInIsrael, weekToPlan } from "../app/agent/dates.js";
 
 export async function createContext(env = process.env) {
   const { LIFTN_RUN_ID: runId, LIFTN_RUN_TYPE: runType, LIFTN_PROPOSAL_ID: proposalId } = env;

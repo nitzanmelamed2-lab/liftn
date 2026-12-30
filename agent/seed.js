@@ -1,5 +1,5 @@
 // טוען מצב בדיקה סינתטי לחשבון בדיקה אחד, במקום הנתונים הקודמים שלו. ביומן Google לא נוגעים.
-import { addDays, weekday } from "./dates.js";
+import { addDays, weekday } from "../app/agent/dates.js";
 import { MEMORY, PLAN, SCENARIOS, setsFor } from "./scenarios.js";
 
 export async function seedScenario({ db, uid, today }, scenarioName) {

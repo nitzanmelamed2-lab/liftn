@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { resolveAccount } from "../accounts.js";
-import { israelInstant, israelTime, weekToPlan } from "../dates.js";
-import { availability, checkLoad, checkSchedule } from "../limits.js";
+import { israelInstant, israelTime, weekToPlan } from "../../app/agent/dates.js";
+import { availability, checkLoad, checkSchedule } from "../../app/agent/limits.js";
 import { PLAN } from "../scenarios.js";
 
 const code = (expected) => (error) => error.code === expected || error.message === expected;

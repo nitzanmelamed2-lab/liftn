@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import { FieldValue, Timestamp } from "@google-cloud/firestore";
 import { z } from "zod";
 import { busyEvents, writeWeek } from "./calendar.js";
-import { addDays, daysBetween, isDate, israelInstant, israelTime } from "./dates.js";
+import { addDays, daysBetween, isDate, israelInstant, israelTime } from "../app/agent/dates.js";
 import {
   availability, checkLoad, checkSchedule, DAY_END, DAY_START, PAIN_WINDOW_DAYS, painIn, ToolError,
-} from "./limits.js";
+} from "../app/agent/limits.js";
 import { EXERCISES } from "../app/workouts/exercises.js";
 import { MEDICAL } from "../app/agent/medical.js";
 

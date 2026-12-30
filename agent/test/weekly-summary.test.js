@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Firestore } from "@google-cloud/firestore";
 import { lastFullWeekStart } from "../../app/workouts/log.js";
-import { addDays, lastFullWeek, todayInIsrael } from "../dates.js";
+import { addDays, lastFullWeek, todayInIsrael } from "../../app/agent/dates.js";
 import { saveSummary, summarize, triggerOf } from "../weekly-summary.js";
 
 assert.ok(process.env.FIRESTORE_EMULATOR_HOST, "הבדיקות רצות רק מול אמולטור");

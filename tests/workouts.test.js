@@ -1,7 +1,7 @@
 // בניית התוכנית וההיגיון של הרישום (WRK-01 עד WRK-05, WRK-08, WRK-09, SAF-05).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { painIn } from "../agent/limits.js";
+import { painIn } from "../app/agent/limits.js";
 import { EXERCISES, GROUPS } from "../app/workouts/exercises.js";
 import { answersChanged, buildPlan, canStepUp, groupOf, MAX_MINUTES, missingAnswers, rebuildPlan, tooClose, weeklySets } from "../app/workouts/plan.js";
 import {

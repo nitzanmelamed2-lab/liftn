@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Firestore, Timestamp } from "@google-cloud/firestore";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { addDays, israelInstant, todayInIsrael, weekToPlan } from "../dates.js";
+import { addDays, israelInstant, todayInIsrael, weekToPlan } from "../../app/agent/dates.js";
 import { seedScenario } from "../seed.js";
 import { startFakeCalendar } from "./fake-calendar.js";
 

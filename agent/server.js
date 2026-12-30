@@ -3,7 +3,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createContext } from "./context.js";
-import { ToolError } from "./limits.js";
+import { ToolError } from "../app/agent/limits.js";
 import { callTool, describeTools } from "./tools.js";
 
 const ctx = await createContext();

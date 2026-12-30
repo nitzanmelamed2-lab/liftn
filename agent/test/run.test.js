@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Firestore, Timestamp } from "@google-cloud/firestore";
 import { allowedTools } from "../run.js";
-import { addDays, israelInstant, todayInIsrael, weekToPlan } from "../dates.js";
+import { addDays, israelInstant, todayInIsrael, weekToPlan } from "../../app/agent/dates.js";
 import { startFakeCalendar } from "./fake-calendar.js";
 
 const path = (name) => fileURLToPath(new URL(name, import.meta.url));
