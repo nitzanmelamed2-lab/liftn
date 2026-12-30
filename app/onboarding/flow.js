@@ -5,6 +5,9 @@ import { AXES, asToday, looksTyped, stepBody, suggestWeight, tenth } from "./bod
 export const LIMITS = { age: [18, 120], heightCm: [120, 230], weightKg: [30, 300], fatPercent: [3, 70], muscleKg: [5, 150] };
 export const inRange = (name, x) => x >= LIMITS[name][0] && x <= LIMITS[name][1];
 
+// שקילה שרחוקה מהקודמת ביותר מ-10%, לכל כיוון: שואלים אם המספר נכון. זו בדיקה של הקלדה, ולא של בריאות
+export const farWeight = (before, now) => before !== undefined && Math.abs(now - before) > before * 0.1 + 1e-9;
+
 export const GOALS = [
   ["loss", "ירידה במשקל", "trend-down"], ["keep", "שמירה על המשקל", "equals"], ["gain", "עלייה במשקל", "trend-up"],
   ["strength", "כוח", "barbell"], ["habit", "התמדה", "calendar-check"],
@@ -170,6 +173,11 @@ export function toRecords(answers) {
     ? clean({ weightKg: d.targetWeightKg, ...(canTargetFat(d) && { fatPercent: d.targetFatPercent, muscleKg: d.targetMuscleKg }) }) : null;
   return { profile, goal, weightKg: d.weightKg };
 }
+
+// "שינוי מטרות" מהפרופיל: רק הצעדים האלה, ורק התשובות שלהם. כל השאר נשאר כמו שהוא עכשיו בחשבון (UX-14)
+export const goalSteps = (draft) => stepsFor(draft).filter((name) => ["goal", "target"].includes(name));
+const GOAL_ANSWERS = ["goals", "targetWeightKg", "targetFatPercent", "targetMuscleKg", "muscleStep", "toneStep", "hair", "skin"];
+export const withGoalAnswers = (current, edited) => ({ ...current, ...Object.fromEntries(GOAL_ANSWERS.map((key) => [key, edited[key]])) });
 
 // מפרופיל קיים לתשובות, כדי לעדכן
 export const toDraft = (profile, goal, weightKg) => toSteps({
