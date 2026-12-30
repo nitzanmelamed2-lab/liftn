@@ -25,6 +25,7 @@ test("צבעים וגופנים מוגדרים רק ב-theme.css", () => {
 const PAPER = ["bg", "surface", "field", "pink-from", "pink-to", "lilac-from", "lilac-to", "week-from", "week-to", "note", "done"];
 const SHEETS = ["details-1", "details-2", "details-3", "exercise-1", "exercise-2", "exercise-3", "lia-card-1", "lia-card-2", "nitzan-card-1", "nitzan-card-2", "rose-from", "rose-to"];
 const DARK = ["fill-from", "fill-to", "fill-soft", "lia-1", "lia-2", "lia-3", "nitzan-1", "nitzan-2", "nitzan-3"];
+const DEEP = ["kcal-from", "kcal-to", "drink-from", "drink-to"];
 const check = (pairs, least) => { for (const [mark, under] of pairs) assert.ok(between(mark, under) >= least, `${mark} על ${under}: ${between(mark, under).toFixed(2)}`); };
 
 test("ניגודיות של טקסט: 4.5 לפחות", () => {
@@ -33,6 +34,7 @@ test("ניגודיות של טקסט: 4.5 לפחות", () => {
     ...PAPER.map((under) => ["action", under]), ...DARK.map((under) => ["on-dark", under]),
     ["on-light", "light-from"], ["on-light", "light-to"], ["on-light", "surface"], ["text", "studio"],
     ...["bg", "surface", "field", "pink-from", "pink-to"].map((under) => ["error", under]),
+    ...DEEP.map((under) => ["on-card", under]), ["on-water", "water"], ["on-water", "field"],
   ], 4.5);
 });
 
@@ -41,6 +43,7 @@ test("ניגודיות של מסגרות וסימנים: 3 לפחות", () => {
     ...["bg", "surface", "field", "pink-from", "pink-to", "lilac-from", "rose-from"].map((under) => ["outline", under]),
     ...["bg", "surface", "done", "pink-from", "week-from", "ring-track"].map((under) => ["action", under]),
     ["ring-dark", "fill-from"], ["ring-dark", "fill-to"], ["ring-dark", "ring-dark-track"], ["on-dark", "action"], ["text", "bg"], ["text", "done"],
+    ["water-edge", "field"], ["water-edge", "water"], ["water", "drink-from"], ["water", "drink-to"], ["on-off", "off"], ["off", "drink-from"], ["off", "drink-to"],
   ], 3);
 });
 

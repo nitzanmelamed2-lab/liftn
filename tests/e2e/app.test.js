@@ -1150,6 +1150,55 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     assert.equal((await kinds(email, "foodLog"))[0].date.stringValue, tomorrow.split("/").at(-1));
   });
 
+  test("כרטיסי הקלוריות והמים: טקסט, אייקונים ומיקוד קריאים על הרקע הכהה, בכל רוחב ובגופן של 200% (NUT-01, UX-10)", async () => {
+    // axe לא מודד טקסט על מעבר צבע. כאן נמדד הצבע בפועל מול שני הקצוות של הרקע
+    const measure = (page) => page.evaluate(() => {
+      const light = (c) => c.match(/[\d.]+/g).slice(0, 3).map((x) => x / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((sum, x, i) => sum + x * [0.2126, 0.7152, 0.0722][i], 0);
+      const ratio = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+      const bad = [], cards = [...document.querySelectorAll(".deep")];
+      let texts = 0;
+      for (const card of cards) {
+        const ends = getComputedStyle(card).backgroundImage.match(/rgb\([^)]+\)/g), box = card.getBoundingClientRect();
+        if (ends?.length !== 2) bad.push("אין רקע");
+        for (const node of card.querySelectorAll("*")) {
+          const own = [...node.childNodes].some((x) => x.nodeType === 3 && x.data.trim()), icon = node.matches("svg:not(.level, .drops)"), r = node.getBoundingClientRect();
+          if ((!own && !icon) || !r.width || node.closest(".sr-only, .dial > svg")) continue;
+          texts += 1;
+          const over = node.closest(".water, .dial, .btn, .btn-round"), grounds = !over ? ends : over.matches(".water") ? [getComputedStyle(over).backgroundColor, getComputedStyle(over.querySelector("path")).fill] : [getComputedStyle(over).backgroundColor];
+          for (const ground of grounds) if (ratio(getComputedStyle(node).color, ground) < 4.5) bad.push(`${node.textContent || node.closest("button")?.ariaLabel}: ${ratio(getComputedStyle(node).color, ground).toFixed(2)}`);
+          if (r.left < box.left - 1 || r.right > box.right + 1 || node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== "inline") bad.push(`חתוך: ${node.textContent}`);
+        }
+      }
+      return { bad, cards: cards.length, texts, side: document.documentElement.scrollWidth > innerWidth, drops: document.querySelectorAll(".drops[aria-hidden=true] > path").length };
+    });
+    const look = async (page, name, cards) => {
+      for (const [width, font] of [[360, ""], [390, ""], [1440, ""], [360, "200%"], [390, "200%"], [1440, "200%"]]) {
+        await page.setViewportSize({ width, height: 800 }); await page.evaluate((x) => { document.documentElement.style.fontSize = x; }, font); await page.waitForTimeout(40);
+        const { texts, ...seen } = await measure(page); assert.deepEqual(seen, { bad: [], cards, side: false, drops: 3 }, `${name}, ${width} ${font}`); assert.ok(texts >= 5, `${name}: ${texts}`);
+      }
+      await page.evaluate(() => { document.documentElement.style.fontSize = ""; }); await page.setViewportSize({ width: 390, height: 800 }); await checkPage(page, name);
+    };
+    const { page } = await signedUp(); await finish(page);
+    const today = async () => { await page.goto(`${app.url}#/today`); await at(page, "today"); await page.locator(".water").waitFor(); };
+    await today(); await look(page, "היום בלי יעד", 2); await nutrition(page); await page.getByText("שינוי מספר הכוסות").click(); await look(page, "תזונה בלי יעד", 2);
+    const less = page.locator("[data-key=water-less]"); // כבוי, ועדיין נראה
+    assert.equal(await less.getAttribute("aria-disabled"), "true"); assert.equal(await less.evaluate((x) => getComputedStyle(x).opacity), "1");
+    await setTarget(page); await addFood(page);
+    for (const cups of [1, 4, 8, 9]) { while (Number(await page.locator(".water .big").innerText()) < cups) await press(page, "הוספת כוס מים"); if (cups !== 4) await look(page, `תזונה, ${cups} כוסות`, 2); }
+    await page.getByText("שינוי מספר הכוסות").click(); await look(page, "תזונה עם יעד", 2);
+    // כל עצירה במקלדת: מסגרת לבנה על הרקע הכהה
+    const stops = await page.locator(".deep :is(a, button, summary)").count(); await page.locator(".deep :is(a, button, summary)").first().focus(); await page.keyboard.press("Shift+Tab");
+    let seen = 0; for (let i = 0; i < stops + 2; i++) { await page.keyboard.press("Tab"); const mark = await page.evaluate(() => { const x = document.activeElement, s = getComputedStyle(x); return x.closest(".deep") && [s.outlineStyle, s.outlineWidth, s.outlineColor].join(" "); }); if (mark) { seen += 1; assert.equal(mark, "solid 3px rgb(255, 255, 255)"); } }
+    assert.equal(seen, await page.locator(".deep :is(a, button, summary)").evaluateAll((all) => all.filter((x) => x.getBoundingClientRect().width).length));
+    await today(); await look(page, "היום עם יעד", 2);
+    const quiet = await signedUp(); await finish(quiet.page, { safety: "yes" }); await quiet.page.locator(".water").waitFor(); await look(quiet.page, "היום, ללא יעדים", 1); await nutrition(quiet.page); await quiet.page.getByText("שינוי מספר הכוסות").click(); await look(quiet.page, "תזונה, ללא יעדים", 1);
+    // ניגודיות גבוהה של המערכת: הטקסט בצבעי המערכת, והמספר על המים בצבע שלו
+    for (const contrast of ["light", "dark"]) {
+      const { page: forced } = await signedUp({ contrast }); await finish(forced); await forced.locator(".water").waitFor();
+      assert.deepEqual(await forced.evaluate(() => { const c = (x, name) => getComputedStyle(document.querySelector(x))[name]; return [c(".deep.drink", "backgroundImage"), c(".deep.drink h2", "color"), c(".deep.kcal h2 svg", "color"), c(".water .big", "color"), c(".water", "backgroundColor")]; }), ["none", ...Array(2).fill(contrast === "light" ? "rgb(0, 0, 0)" : "rgb(255, 255, 255)"), "rgb(18, 50, 74)", "rgb(255, 255, 255)"]);
+    }
+  });
+
   test("מים: ״היום״ ו״תזונה״, מספר אישי, בלי אינטרנט, יציאה, ובלי ברירת מחדל ב״ללא יעדים״ (NUT-01, SAF-02, UX-05)", async () => {
     const { page, email } = await planned({ worker: true }), cups = () => page.locator(".water .in").innerText(), tap = () => page.locator(".water").click(), less = () => press(page, "הורדת כוס מים"); await page.goto(`${app.url}#/today`); await at(page, "today"); await page.locator(".water").waitFor();
     assert.match(await cups(), /0\s+מתוך 8 כוסות/); await tap(); await press(page, "הוספת כוס מים"); assert.equal(await page.evaluate(() => document.activeElement.dataset.key), "water-more"); await tap(); assert.match(await cups(), /3\s+מתוך 8/); await less(); assert.match(await cups(), /2\s+מתוך 8/);
