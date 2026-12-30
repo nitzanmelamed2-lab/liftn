@@ -30,6 +30,7 @@ export function waterCard({ profile, food, draw }, { settings = false, date = to
   const change = (by) => { if (today && todayInIsrael() !== date) return draw(); food.addCups(date, by); live.textContent = text(); };
   const add = el("button", { class: "water", type: "button", "data-key": "water", onclick: () => change(1) }, fill, el("span", { class: "in" }, el("span", { class: "sr-only" }, "הוספת כוס מים. "), big, small));
   const less = el("button", { class: "btn-round bg-surface text-action", type: "button", "data-key": "water-less", "aria-label": "הורדת כוס מים", onclick: () => change(-1) }, icon("minus", 22));
+  const plus = el("button", { class: "btn-round bg-surface text-action", type: "button", "data-key": "water-more", "aria-label": "הוספת כוס מים", onclick: () => change(1) }, icon("plus", 22));
   const cups = (n) => (n === 1 ? "כוס אחת" : `${n} כוסות`);
   const text = () => { const goal = goalNow(); return goal ? `${food.cups(date)} מתוך ${cups(goal)}` : cups(food.cups(date)); };
 
@@ -57,7 +58,7 @@ export function waterCard({ profile, food, draw }, { settings = false, date = to
   }
   update();
   const node = el("section", { class: "card stack !gap-2 items-center", "aria-labelledby": "water" }, el("h2", { id: "water", class: "self-start flex items-center gap-2" }, el("span", { class: "text-action" }, icon("drop", 24)), "מים"),
-    add, less, live, box);
+    add, el("div", { class: "flex flex-wrap justify-center gap-3" }, less, plus), live, box);
   const stop = food.subscribe(() => (node.isConnected ? update() : stop()));
   return node;
 }
