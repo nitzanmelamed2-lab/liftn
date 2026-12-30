@@ -1,13 +1,13 @@
-// היומן, המים, היעדים, הארוחות השמורות וההעדפות לתפריט בטלפון, וסנכרון (UX-05). כל שינוי נשמר קודם כאן, ונשלח כשיש חיבור.
+// היומן, המים, היעדים, הארוחות השמורות, המוצרים האישיים, המועדפים וההעדפות לתפריט בטלפון, וסנכרון (UX-05). כל שינוי נשמר קודם כאן, ונשלח כשיש חיבור.
 // כמו app/workouts/store.js: הנתונים נקראים מהאחסון בכל פעולה. המשקל לא נשמר בטלפון, אלא רק בזיכרון.
 import { todayInIsrael } from "../workouts/log.js";
-import { addDays, chosenGoal, clampCups, targetOn } from "./diary.js";
+import { MOST_FAVORITES, addDays, chosenGoal, clampCups, recentOf, targetOn } from "./diary.js";
 
 const KEY = "liftn-food:", RETRY_MS = 20_000;
-const EMPTY = { items: {}, days: {}, targets: [], meals: {}, prefs: {}, loaded: false, refused: "" };
+const EMPTY = { items: {}, days: {}, targets: [], meals: {}, own: {}, prefs: {}, loaded: false, refused: "" };
 export const DAYS_BACK = 30, DAYS_AHEAD = 7; // הימים שנשמרים בטלפון, ושאפשר לפתוח
 
-// remote: loadItems, saveItem, deleteItem, loadMeals, saveMeal, deleteMeal, loadPrefs, savePrefs, loadDays, saveDay, loadTargets, loadWeight (app/data.js)
+// remote: loadItems, saveItem, deleteItem, loadMeals, saveMeal, deleteMeal, loadOwn, saveOwn, deleteOwn, loadPrefs, savePrefs, loadDays, saveDay, loadTargets, loadWeight (app/data.js)
 export function createFoodStore({ uid, remote, storage = globalThis.localStorage, now = () => new Date(), random = () => Math.random().toString(36).slice(2, 12) }) {
   const key = KEY + uid, listeners = new Set(), removed = new Set();
   let memory = null, running = null, again = false, problem = null, timer = null, closed = false, weight, newest = null;
@@ -25,13 +25,13 @@ export function createFoodStore({ uid, remote, storage = globalThis.localStorage
   }
   const tell = () => { for (const listener of listeners) listener(); };
   const dirtyDay = (day) => Boolean(day.delta || day.goalDirty);
-  const waiting = () => { const { items, meals, days, prefs } = read(); return [...Object.values(items), ...Object.values(meals), prefs].filter((x) => x.dirty).length + Object.values(days).filter(dirtyDay).length; };
+  const waiting = () => { const { items, meals, own, days, prefs } = read(); return [...Object.values(items), ...Object.values(meals), ...Object.values(own), prefs].filter((x) => x.dirty).length + Object.values(days).filter(dirtyDay).length; };
 
   async function push() {
     let refused = null;
     // פריט אחד שנדחה לא עוצר את האחרים
     const attempt = async (action) => { try { return [await action()]; } catch (error) { if (error?.code !== "permission-denied") throw error; refused = error; return null; } };
-    for (const [kind, send, erase] of [["items", remote.saveItem, remote.deleteItem], ["meals", remote.saveMeal, remote.deleteMeal]]) {
+    for (const [kind, send, erase] of [["items", remote.saveItem, remote.deleteItem], ["meals", remote.saveMeal, remote.deleteMeal], ["own", remote.saveOwn, remote.deleteOwn]]) {
       for (const [id, { dirty, rev, gone, ...item }] of Object.entries(read()[kind])) {
         if (!dirty) continue;
         if (!await attempt(() => (gone ? erase(id) : send(id, item)))) continue;
@@ -41,8 +41,12 @@ export function createFoodStore({ uid, remote, storage = globalThis.localStorage
         write({ [kind]: gone ? others : { ...list, [id]: { ...current, dirty: false } } });
       }
     }
-    const { dirty, rev, ...prefs } = read().prefs;
-    if (dirty && await attempt(() => remote.savePrefs(prefs)) && read().prefs.rev === rev) write({ prefs: { ...prefs, rev } });
+    // נשלח רק מה שהשתנה, ולכן מכשיר אחד לא דורס מועדפים או העדפות של מכשיר אחר
+    const { dirty, rev, edits, ...prefs } = read().prefs;
+    if (dirty) {
+      const answer = await attempt(() => remote.savePrefs(edits ?? { set: { kosher: Boolean(prefs.kosher), vegetarian: Boolean(prefs.vegetarian) } }));
+      if (answer && read().prefs.rev === rev) write({ prefs: { ...answer[0], rev } });
+    }
     for (const [date, day] of Object.entries(read().days)) {
       if (!dirtyDay(day)) continue;
       const goal = chosenGoal(read().days, date), delta = day.delta ?? 0;
@@ -74,11 +78,11 @@ export function createFoodStore({ uid, remote, storage = globalThis.localStorage
   }
 
   async function load(food, isNewest) {
-    if (food === false) { weight = null; write({ items: {}, targets: [], meals: {}, prefs: {}, refused: "" }); }
+    if (food === false) { weight = null; write({ items: {}, targets: [], meals: {}, own: {}, prefs: {}, refused: "" }); }
     await sync();
     const today = todayInIsrael(now()), before = read();
-    const [days, items, targets, latest, meals, prefs] = await Promise.all([remote.loadDays(),
-      ...(food ? [remote.loadItems(addDays(today, -DAYS_BACK)), remote.loadTargets(), remote.loadWeight(), remote.loadMeals(), remote.loadPrefs()] : [])]);
+    const [days, items, targets, latest, meals, own, prefs] = await Promise.all([remote.loadDays(),
+      ...(food ? [remote.loadItems(addDays(today, -DAYS_BACK)), remote.loadTargets(), remote.loadWeight(), remote.loadMeals(), remote.loadOwn(), remote.loadPrefs()] : [])]);
     if (closed) return;
     if (!isNewest()) return newest; // התחילה טעינה חדשה יותר, אולי אחרי מעבר ל"ללא יעדים". מחכים לה
     const state = read(), next = { days: Object.fromEntries(days.map(({ date, ...day }) => [date, day])) };
@@ -91,6 +95,7 @@ export function createFoodStore({ uid, remote, storage = globalThis.localStorage
       };
       next.items = merged("items", items);
       next.meals = merged("meals", meals);
+      next.own = merged("own", own);
       if (!state.prefs.dirty && state.prefs.rev === before.prefs.rev) next.prefs = { ...prefs, ...(state.prefs.rev && { rev: state.prefs.rev }) };
       if (state.targets === before.targets || JSON.stringify(state.targets) === JSON.stringify(before.targets)) { next.targets = targets; weight = latest; }
       next.loaded = true;
@@ -147,9 +152,33 @@ export function createFoodStore({ uid, remote, storage = globalThis.localStorage
     },
     dropMeal: (id) => remove(id, "meals"),
 
+    // ---- מוצרים אישיים (NUT-08). הערכים מועתקים ליומן, ולכן שינוי או מחיקה לא משנים ימים קודמים ----
+    ownFoods: () => Object.entries(read().own).filter(([, x]) => !x.gone).map(bare).sort((a, b) => a.name.localeCompare(b.name, "he")),
+    ownFood: (id) => { const x = read().own[id]; return x && !x.gone ? bare([id, x]) : null; },
+    saveOwn({ id = random(), name, unit, per }) {
+      const old = read().own[id];
+      removed.delete(id);
+      put(id, { name, unit, per }, "own");
+      tell(); sync();
+      return { id, undo: () => { if (old && !old.gone) { put(id, { name: old.name, unit: old.unit, per: old.per }, "own"); tell(); sync(); } else remove(id, "own"); } };
+    },
+    dropOwn: (id) => remove(id, "own"),
+
+    // ---- מועדפים ואחרונים ----
+    recent: (count) => recentOf(Object.entries(read().items).filter(([, x]) => !x.gone && (x.kind !== "own" || (read().own[x.ref] && !read().own[x.ref].gone))).map(bare), count),
+    favorites: () => read().prefs.favorites ?? [],
+    // מחזירה false כשהרשימה מלאה
+    setFavorite(id, on) {
+      const { prefs } = read(), { favorites = [], edits } = prefs, others = favorites.filter((x) => x !== id);
+      if (on && others.length >= MOST_FAVORITES) return false;
+      write({ prefs: { ...prefs, favorites: on ? [...others, id] : others, edits: { ...edits, stars: { ...edits?.stars, [id]: on } }, dirty: true, rev: (prefs.rev ?? 0) + 1 } });
+      tell(); sync();
+      return true;
+    },
+
     // ---- העדפות לתפריט: כשר לפי המרכיבים, וצמחוני ----
     prefs: () => { const { kosher = false, vegetarian = false } = read().prefs; return { kosher, vegetarian }; },
-    setPrefs(change) { const { prefs } = read(); write({ prefs: { ...prefs, ...change, dirty: true, rev: (prefs.rev ?? 0) + 1 } }); tell(); sync(); },
+    setPrefs(change) { const { prefs } = read(); write({ prefs: { ...prefs, ...change, edits: { ...prefs.edits, set: { ...prefs.edits?.set, ...change } }, dirty: true, rev: (prefs.rev ?? 0) + 1 } }); tell(); sync(); },
 
     // ---- מים. נשלח ההפרש, ולכן שני מכשירים באותו יום לא דורסים זה את זה ----
     cups,

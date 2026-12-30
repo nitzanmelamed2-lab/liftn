@@ -51,6 +51,17 @@ export const addDays = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) 
 // היעד שהיה בתוקף באותו יום: האחרון שנשמר עד סופו (NUT-17). targets: מהחדש לישן
 export const targetOn = (targets, date) => targets.find((target) => target.from <= date) ?? null;
 
+// ---- אחרונים ומועדפים (NUT-08). מזהה: "food:15", "recipe:own-01" או "own:..." ----
+export const MOST_FAVORITES = 100; // כמו ב-firestore.rules
+// האחרונים מחושבים מהיומן שבטלפון, ולכן "ביטול" מתקן גם אותם. כל דבר פעם אחת, מהחדש לישן
+export function recentOf(items, count) {
+  const seen = new Map();
+  for (const { kind, ref, name } of [...items].sort((a, b) => b.createdAt - a.createdAt)) if (ref && !seen.has(`${kind}:${ref}`)) seen.set(`${kind}:${ref}`, name);
+  return [...seen].slice(0, count).map(([id, name]) => ({ id, name }));
+}
+
+export const withStars = (saved, stars) => [...saved.filter((id) => !(id in stars)), ...Object.keys(stars).filter((id) => stars[id])].slice(-MOST_FAVORITES);
+
 // ---- ארוחות שמורות (NUT-09) ----
 export const MEAL_LIMITS = { items: 12, name: 60 }; // כמו ב-firestore.rules
 // מה שנשמר מכל פריט: בלי יום, מצב והערה

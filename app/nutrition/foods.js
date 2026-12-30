@@ -17,4 +17,5 @@ export function loadFoods() {
 }
 // undefined: המאגר עוד לא נטען. null: אין מאכל כזה
 export const foodOf = (code) => (byCode ? byCode.get(code) ?? null : undefined);
+export const foodIndex = () => index;
 export const searchFoods = (text) => (index ? search(index, text) : { foods: [], close: false });

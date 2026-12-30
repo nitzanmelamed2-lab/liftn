@@ -149,7 +149,7 @@ export function mealList({ food, redraw }, date, addTo, saveMeal) {
       !future && el("button", { class: "tick", type: "button", "data-key": `tick-${item.id}`, "aria-pressed": String(eaten), "aria-label": `${item.name}, נאכל`,
         onclick: () => act(food.save({ ...item, status: eaten ? "planned" : "eaten" }), eaten ? "סומן כמתוכנן." : "סומן כנאכל.", `tick-${item.id}`) }, icon("check", 22)),
       el("a", { class: "grow basis-[9rem] flex items-center gap-2 text-text no-underline font-body min-h-11", href: `#/nutrition/item/${item.id}`, "data-key": item.id },
-        words(item.name, `${amountText(item)}${eaten ? "" : " · מתוכנן"}`, item.note), el("span", { class: "count" }, kcal === undefined ? "?" : shownNumber(kcal), el("span", {}, "קל׳"))));
+        words(item.name, `${amountText(item)}${eaten ? "" : " · מתוכנן"}`, item.kind === "own" && "ערכים שהזנת", item.note), el("span", { class: "count" }, kcal === undefined ? "?" : shownNumber(kcal), el("span", {}, "קל׳"))));
   };
   return MEALS.map(([key, title]) => {
     const mine = items.filter((item) => item.meal === key), left = future ? [] : toComplete(mine), sum = totals(mine).kcal;
@@ -206,7 +206,7 @@ export function itemScreen(frame, { food, back, redraw }, id) {
   el("div", { class: "field" }, el("label", { for: "note" }, "הערה, לא חובה"), el("div", { class: "field-box" }, el("span", { class: "badge" }, icon("pencil-simple", 24)), el("input", { class: "input", id: "note", name: "note", type: "text", maxlength: LIMITS.note, autocomplete: "off", value: item.note ?? "" }))),
   el("button", { class: "btn", type: "submit" }, "שמירה"));
   draw();
-  return frame(item.name, form, el("button", { class: "btn-text", type: "button", onclick: () => leave(food.drop(id), "הוסר מהיומן.", `meal-${item.meal}`) }, icon("trash", 22), "הסרה מהיומן"));
+  return frame(item.name, item.kind === "own" && el("p", { class: "hint" }, "ערכים שהזנת במוצר אישי."), form, el("a", { class: "btn btn-outline", href: `#/nutrition/item/${id}/swap`, "data-key": "swap" }, "החלפה באותן קלוריות"), el("button", { class: "btn-text", type: "button", onclick: () => leave(food.drop(id), "הוסר מהיומן.", `meal-${item.meal}`) }, icon("trash", 22), "הסרה מהיומן"));
 }
 const NAMES = [["protein", "חלבון"], ["carbs", "פחמימות"], ["fat", "שומן"]];
 export function valuesText(item) {

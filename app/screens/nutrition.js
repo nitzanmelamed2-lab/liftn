@@ -1,18 +1,23 @@
-// תזונה: היומן והמים של היום, תפריט יומי, ארוחות שמורות (NUT-09), מתכונים עם סינון (REC-01 עד REC-08), וחיפוש מאכלים במאגר "צמרת" (NUT-05, NUT-15).
+// תזונה: היומן והמים של היום, תפריט יומי, ארוחות שמורות (NUT-09), כתיבה חופשית (NUT-06), מוצרים אישיים ומועדפים (NUT-08), החלפה (NUT-07), מתכונים עם סינון (REC-01 עד REC-08), וחיפוש מאכלים במאגר "צמרת" (NUT-05, NUT-15).
 // למי שבלי יעדים: רק מים, מתכונים ומאכלים, והערכים סגורים עד שלוחצים (SAF-02).
 import { el, icon } from "../ui/dom.js";
 import { numberField, readNumber } from "../ui/form.js";
 import { backButton, backTo, facts, go, headline, me, words } from "../ui/parts.js";
 import { syncStatus } from "../workouts/screens.js";
 import { todayInIsrael } from "../workouts/log.js";
-import { loadFoods, foodOf, searchFoods } from "../nutrition/foods.js";
+import { foodIndex, loadFoods, foodOf, searchFoods } from "../nutrition/foods.js";
 import { GROUPS, KOSHER, ideas, isEmpty, labels, matching, mealAt, notKosher, ways } from "../nutrition/recipe-filter.js";
 import { GRAM, amountProblem, fromFood, fromRecipe, mealNow, mealOfRecipe } from "../nutrition/diary.js";
+import { MINE } from "../nutrition/own.js";
 import { pictureOf } from "../nutrition/pictures.js";
 import { recipeOf } from "../nutrition/recipes.js";
 import { addForm, careful, dayCard, dayNav, dayPath, itemScreen, mealList, openDay, otherDay, targetOffer, valuesText, waterCard } from "./diary.js";
 import { MEALS_PATH, NEW, draftOf, mealEditor, mealScreen, mealsScreen, partForm } from "./meals.js";
+import { prepare, search } from "../nutrition/search.js";
 import { menuPath, menuScreen } from "./menu.js";
+import { NEW_OWN, OWN_PATH, favoriteButton, ownEditor, ownList, ownRow, ownScreen } from "./own.js";
+import { swapScreen } from "./swap.js";
+import { WRITE_PATH, writeScreen } from "./write.js";
 import { targetScreen } from "./target.js";
 
 const HOME = "nutrition", RECIPES = "nutrition/recipes", FOODS = "nutrition/foods", PAGE = 30;
@@ -20,8 +25,9 @@ const ICONS = { בוקר: "coffee", צהריים: "bowl-food", ערב: "cooking-
 const NOT_CERTIFIED = "הכשרות לפי המרכיבים בלבד. זו לא תעודת כשרות.";
 
 // menu, draft, into: התפריט המוצע, והארוחה השמורה שעורכים (menu.js, meals.js).
+// write, ownName: הכתיבה החופשית שבודקים, ושם שהוקלד בחיפוש ומתאים למוצר חדש.
 // date, meal: לאן מוסיפים. ריק: היום, והארוחה לפי השעה. הסינון והחיפוש נשארים כשחוזרים ממתכון או ממאכל, ונמחקים ביציאה מהחשבון
-const fresh = () => ({ filter: {}, open: false, query: "", limit: PAGE, date: null, meal: null, from: HOME, menu: null, draft: null, into: null });
+const fresh = () => ({ filter: {}, open: false, query: "", limit: PAGE, date: null, meal: null, from: HOME, menu: null, draft: null, into: null, write: null, ownName: "" });
 let state = fresh();
 export function forgetNutrition() { state = fresh(); }
 
@@ -63,11 +69,12 @@ const toHome = () => backTo(`#/${dayPath(state.date ?? todayInIsrael())}`, "לת
 const frameWith = (link) => (title, ...content) => el("main", { class: "page with-nav" }, top(link()), el("h1", { tabindex: "-1" }, title), ...content);
 const plainFrame = frameWith(toHome), mealsFrame = frameWith(() => backTo(`#/${MEALS_PATH}`, "לארוחות השמורות"));
 // ברשימות: חזרה ליומן, או לארוחה שבונים
+const plainFrameTo = (path) => frameWith(() => (path === FOODS ? backTo(`#/${FOODS}`, "חזרה לחיפוש") : path ? backTo(`#/${path}`, "למוצרים שלי") : listBack()));
 const listBack = () => (state.into ? backTo(`#/${state.into}`, "לארוחה השמורה") : toHome());
-const kit = (frame) => ({ frame, dishThumb, state, notCertified: NOT_CERTIFIED });
+const kit = (frame) => ({ frame, dishThumb, state, notCertified: NOT_CERTIFIED, addingTo, foodsNotLoaded: notLoaded });
 function home(context, date) {
   const { profile, food } = context, isToday = date === todayInIsrael(), full = !careful(profile);
-  const addTo = (meal) => { state.meal = meal; context.go(FOODS); };
+  const addTo = (meal) => { state.meal = meal; if (state.write) state.write.meal = meal; context.go(FOODS); };
   const saveMeal = (key) => { state.draft = draftOf(food.items(date).filter((item) => item.meal === key)); context.go(NEW); };
   const meal = mealAt(new Date().getHours());
   const link = (href, name, title, line, tone, key = href) => el("li", {}, el("a", { class: "row", href: `#/${href}`, "data-key": key }, thumb(name, tone), words(title, line), go()));
@@ -76,8 +83,10 @@ function home(context, date) {
     !full && waterCard(context, { settings: true }),
     syncStatus(food),
     profile.partial && el("p", { class: "notice" }, "כדי לפתוח את יומן האכילה צריך חיבור לאינטרנט. מים אפשר לרשום גם עכשיו."),
+    // לפני הארוחות, כדי שלא יהיו מתחת לכל מה שנרשם
+    full && el("ul", { class: "stack !gap-3 wide-2" }, date >= todayInIsrael() && link(menuPath(date), "list-checks", "תפריט יומי", "הצעה לפי היעד, מהמתכונים", 0, "menu"), link(MEALS_PATH, "stack", "ארוחות שמורות", "ארוחות שחוזרים אליהן", 1), link(WRITE_PATH, "pencil-simple", "כתיבה חופשית", "כותבים מה אכלת, ומאשרים", 2)),
     full && mealList(context, date, addTo, saveMeal),
-    el("ul", { class: "stack !gap-3 wide-2" }, full && date >= todayInIsrael() && link(menuPath(date), "list-checks", "תפריט יומי", "הצעה לפי היעד, מהמתכונים", 0, "menu"), full && link(MEALS_PATH, "stack", "ארוחות שמורות", "ארוחות שחוזרים אליהן", 1), link(FOODS, "magnifying-glass", "חיפוש מאכל", "ערכים ממאגר משרד הבריאות", 1), link(RECIPES, "book-open", "מתכונים", "102 מתכונים, עם סינון", 2)),
+    el("ul", { class: "stack !gap-3 wide-2" }, link(FOODS, "magnifying-glass", "חיפוש מאכל", "ערכים ממאגר משרד הבריאות", 1), link(RECIPES, "book-open", "מתכונים", "102 מתכונים, עם סינון", 2)),
     isToday && el("section", { class: "part", "aria-labelledby": "ideas" }, el("h2", { id: "ideas" }, meal === "נשנוש" ? "רעיונות לנשנוש" : `רעיונות לארוחת ${meal}`), el("ul", { class: "stack !gap-3 wide-2" }, ideas(meal, todayInIsrael()).map(recipeRow))),
     el("p", { class: "hint" }, "צילום ארוחה עוד לא נבנה."));
 }
@@ -147,6 +156,7 @@ function recipePage(context, id) {
     dishPicture(recipe) ?? thumb(ICONS[recipe.meal]),
     el("h1", { tabindex: "-1" }, recipe.name),
     el("p", { class: "hint" }, [recipe.meal, ...recipe.styles].join(" · ")),
+    !careful(profile) && favoriteButton(context, `recipe:${id}`),
     recipeFacts(recipe),
     warning && el("p", { class: "notice" }, warning),
     el("p", { class: "hint" }, NOT_CERTIFIED),
@@ -163,26 +173,45 @@ function recipePage(context, id) {
 const SOURCE = "מקור: מאגר התזונה, משרד הבריאות, data.gov.il";
 const notLoaded = (retry) => el("div", { class: "alert stack", role: "alert" }, el("p", {}, "מאגר המאכלים לא נטען. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב."), el("button", { class: "btn btn-light", type: "button", onclick: retry }, "ניסיון נוסף"));
 
-function foodList() {
+const FEW = 8;
+function foodList({ profile, food: diary }) {
+  state.from = FOODS;
+  const full = !careful(profile), own = full ? prepare(diary.ownFoods()) : [];
   const mine = state, status = el("p", { class: "font-strong", role: "status" }), place = el("div", { class: "stack" });
   const input = el("input", { class: "input", id: "food", type: "text", inputmode: "search", autocomplete: "off", enterkeyhint: "search", maxlength: 60, value: mine.query, "data-key": "food", "aria-describedby": "food-hint", oninput: () => { mine.query = input.value; mine.limit = PAGE; update(); } });
   const row = (food, i) => el("li", {}, el("a", { class: "row plain", href: `#/${FOODS}/${food.code}`, "data-key": food.code }, words(food.name), go()));
   let ready = false;
+  // לפני שמקלידים: מועדפים ואחרונים (NUT-08)
+  const PATHS = { food: FOODS, recipe: RECIPES, own: OWN_PATH }, KINDS = { food: "", recipe: "מתכון", own: MINE };
+  function known(id, name) {
+    const [kind, ref] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
+    const text = kind === "food" ? foodOf(ref)?.name ?? name : kind === "recipe" ? recipeOf(ref)?.name : diary.ownFood(ref)?.name;
+    return text && PATHS[kind] && ((group) => el("li", {}, el("a", { class: "row plain", href: `#/${PATHS[kind]}/${ref}`, "data-key": group === "favorites" ? ref : `${group}-${ref}` }, words(text, KINDS[kind]), go())));
+  }
+  function before() {
+    const stars = diary.favorites(), group = (key, title, list) => { const rows = list.map((make) => make && make(key)).filter(Boolean); return rows.length > 0 && el("section", { class: "part", "aria-labelledby": key }, el("h2", { id: key }, title), el("ul", { class: "stack !gap-2.5 wide-2" }, rows)); };
+    return [group("favorites", "מועדפים", [...stars].reverse().map((id) => known(id))), group("recent", "אחרונים", diary.recent(FEW + stars.length).filter(({ id }) => !stars.includes(id)).slice(0, FEW).map(({ id, name }) => known(id, name)))].filter(Boolean);
+  }
   function update() {
+    if (full && mine.query.trim().length < 2) { status.textContent = ready ? "" : status.textContent; return place.replaceChildren(...before()); }
     if (!ready) return;
+    const typed = mine.query.trim(), ownFound = search(own, typed), mineFirst = ownFound.close ? [] : ownFound.foods;
     const { foods, close } = searchFoods(mine.query), shown = foods.slice(0, mine.limit);
-    status.textContent = mine.query.trim().length < 2 ? "" : !foods.length ? "לא נמצא מאכל כזה. אפשר לנסות מילה אחת, או שם אחר." : close ? "לא נמצאה התאמה מדויקת. אולי התכוונת:" : foods.length === 1 ? "מאכל אחד" : `${foods.length} מאכלים`;
-    place.replaceChildren(...(shown.length ? [el("ul", { class: "stack !gap-2.5 wide-2" }, shown.map(row))] : []),
-      ...(foods.length > shown.length ? [el("button", { class: "btn btn-outline", type: "button", onclick: () => { const first = mine.limit; mine.limit += PAGE; update(); place.querySelectorAll("li > a")[first].focus(); } }, "להציג עוד")] : []));
+    status.textContent = typed.length < 2 ? "" : mineFirst.length && (close || !foods.length) ? "" : !foods.length ? "לא נמצא מאכל כזה. אפשר לנסות מילה אחת, או שם אחר." : close ? "לא נמצאה התאמה מדויקת. אולי התכוונת:" : foods.length === 1 ? "מאכל אחד" : `${foods.length} מאכלים`;
+    place.replaceChildren(...(mineFirst.length ? [el("section", { class: "part", "aria-labelledby": "mine" }, el("h2", { id: "mine" }, "המוצרים שלי"), el("ul", { class: "stack !gap-2.5 wide-2" }, mineFirst.map(ownRow)))] : []), ...(shown.length && !(mineFirst.length && close) ? [el("ul", { class: "stack !gap-2.5 wide-2" }, shown.map(row))] : []),
+      ...(foods.length > shown.length ? [el("button", { class: "btn btn-outline", type: "button", onclick: () => { const first = mine.limit; mine.limit += PAGE; update(); place.querySelectorAll("li > a")[mineFirst.length + first].focus(); } }, "להציג עוד")] : []),
+      ...(full && typed.length >= 2 && (close || !foods.length) ? [el("a", { class: "btn btn-outline", href: `#/${NEW_OWN}`, onclick: () => { state.ownName = typed; } }, "ליצור מוצר אישי")] : []));
   }
   function load() {
-    status.textContent = "טוענים את מאגר המאכלים…"; place.replaceChildren();
+    status.textContent = "טוענים את מאגר המאכלים…"; place.replaceChildren(); update();
     return loadFoods().then(() => { ready = true; update(); }, () => { status.textContent = ""; place.replaceChildren(notLoaded(() => { input.focus(); load(); })); });
   }
-  load();
+  if (foodIndex()) { ready = true; update(); } else load();
   return el("main", { class: "page with-nav" }, top(listBack()), el("h1", { tabindex: "-1" }, "חיפוש מאכל"),
     el("form", { role: "search", class: "field", onsubmit: (event) => { event.preventDefault(); input.blur(); } }, el("label", { for: "food" }, "שם המאכל"), el("div", { class: "field-box" }, el("span", { class: "badge" }, icon("magnifying-glass", 24)), input), el("p", { class: "hint", id: "food-hint" }, "למשל: עגבנייה, לחם מלא, יוגורט")),
-    status, place, el("p", { class: "hint" }, SOURCE));
+    status, place,
+    full && el("div", { class: "stack !gap-2.5 wide-2" }, el("a", { class: "btn btn-outline", href: `#/${OWN_PATH}`, "data-key": "own" }, icon("cookie", 22), "המוצרים שלי"), !state.into && el("a", { class: "btn btn-outline", href: `#/${WRITE_PATH}`, "data-key": "write" }, icon("pencil-simple", 22), "כתיבה חופשית")),
+    el("p", { class: "hint" }, SOURCE));
 }
 
 const round = (n) => Math.round(n * 10) / 10;
@@ -212,7 +241,7 @@ function foodPage(context, code) {
   show();
   const parts = { make: () => fromFood(food, unitOf()), readAmount: read, fields: [...pick, result] };
   const { date, note } = addingTo(context), full = !careful(profile);
-  return frame(food.name, full && !state.into && note,
+  return frame(food.name, full && !state.into && note, full && favoriteButton(context, `food:${code}`),
     full ? el("section", { class: "card stack", "aria-labelledby": "values" }, el("h2", { id: "values" }, "ערכים תזונתיים"),
       state.into ? partForm(context, kit(), parts) : addForm(context, { date, meal: state.meal ?? mealNow(new Date().getHours()), ...parts }))
       : valuesCard(profile, "ערכים תזונתיים", ...pick, result),
@@ -227,9 +256,17 @@ export function nutritionScreen(context, [section, id, ...rest]) {
     if (id === "new" && !rest.length) return mealEditor(context, kit(mealsFrame));
     return rest.length === 0 ? mealScreen(context, kit(mealsFrame), id) : rest.length === 1 && rest[0] === "edit" ? mealEditor(context, kit(mealsFrame), id) : null;
   }
+  if (section === "own" && full) {
+    const mine = kit((title, ...content) => plainFrameTo(state.from === FOODS && id !== undefined ? FOODS : id ? OWN_PATH : null)(title, ...content));
+    if (!id) return ownList(context, mine);
+    if (id === "new" && !rest.length) return ownEditor(context, mine);
+    return rest.length === 0 ? ownScreen(context, mine, id) : rest.length === 1 && rest[0] === "edit" ? ownEditor(context, mine, id) : null;
+  }
+  if (section === "item" && full && id && rest.length === 1 && rest[0] === "swap") return swapScreen(context, kit(frameWith(() => backTo(`#/nutrition/item/${id}`, "למאכל ביומן"))), id);
   if (rest.length) return null;
+  if (section === "write" && full && !id) { state.into = null; return writeScreen(context, { ...kit(plainFrame), draw: context.draw }); }
   if (!section || (section === "day" && full && id && openDay(id) && id !== todayInIsrael())) {
-    state.from = section ? `${HOME}/day/${id}` : HOME; state.date = id ?? null; state.meal = null; state.draft = state.into = null;
+    state.from = section ? `${HOME}/day/${id}` : HOME; state.date = id ?? null; state.meal = null; state.draft = state.into = null; state.ownName = "";
     return home(context, id ?? todayInIsrael());
   }
   if (section === "menu" && full && (!id || (openDay(id) && id > todayInIsrael()))) {
@@ -238,7 +275,7 @@ export function nutritionScreen(context, [section, id, ...rest]) {
     return menuScreen(context, kit(plainFrame), date);
   }
   if (section === "recipes") { if (!id) { state.from = RECIPES; return recipeList(); } return recipePage(context, id); }
-  if (section === "foods") return id ? foodPage(context, id) : foodList();
+  if (section === "foods") return id ? foodPage(context, id) : foodList(context);
   if (section === "target" && full && !id) return targetScreen(plainFrame, context);
   if (section === "item" && full && id) return itemScreen(plainFrame, context, id);
   return null;
