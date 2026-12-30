@@ -1,7 +1,6 @@
 // עריכה של הצעה שמחכה לאישור (UX-08). בלי Claude: רק בדיקות.
 // הבקשה מגיעה מהדפדפן, ולכן כל שדה בה נחשב לא אמין. כאן נקבע מה מותר, ולא במסך.
 import { randomUUID } from "node:crypto";
-import { FieldValue } from "@google-cloud/firestore";
 import { z } from "zod";
 import { isDate, israelTime } from "../app/agent/dates.js";
 import { checkLoad, checkRest, checkSchedule, ToolError } from "../app/agent/limits.js";
