@@ -977,7 +977,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await saveSet(page, "goblet-squat", 102.25, 10);
     for (const width of [360, 390]) {
       await page.setViewportSize({ width, height: 780 });
-      for (const path of ["today", "workouts", "workouts/session/full-a", log, base, `${base}/pain`, "nutrition", "progress", "coaches", "coaches/chat", "profile", "settings", "start/schedule", "start/coach", "workouts/videos", "workouts/videos/lmC_rTb7Ax4", "nutrition/recipes", "nutrition/recipes/nhlbi-02", "nutrition/recipes/own-01", "nutrition/foods", "nutrition/foods/15", "nutrition/target"]) {
+      for (const path of ["today", "workouts", "workouts/session/full-a", log, base, `${base}/pain`, "nutrition", "progress", "coaches", "coaches/chat", "profile", "settings", "start/schedule", "start/coach", "workouts/videos", "workouts/videos/lmC_rTb7Ax4", "nutrition/recipes", "nutrition/recipes/nhlbi-02", "nutrition/recipes/own-01", "nutrition/foods", "nutrition/foods/15", "nutrition/target", "nutrition/menu", "nutrition/meals", "nutrition/meals/new"]) {
         await page.evaluate(() => localStorage.setItem("liftn-videos", "1"));
         await page.goto(`${app.url}#/${path}`); await at(page, path); await page.locator("h1").waitFor();
         // בגודל רגיל אף מילה בכותרת לא נשברת באמצע
@@ -1135,7 +1135,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.locator('a[href^="#/nutrition/item/"]', { hasText: "חלב" }).click(); await press(page, "הסרה מהיומן"); await at(page, "nutrition"); await page.waitForFunction(() => document.querySelectorAll(".tick").length === 1);
     await until(async () => (await kinds(email, "foodLog")).length === 1, "לא נמחק בשרת"); await press(page, "ביטול"); await page.waitForFunction(() => document.querySelectorAll(".tick").length === 2); assert.equal(await state(), all);
     await until(async () => (await kinds(email, "foodLog")).length === 2, "לא חזר בשרת"); await page.reload(); await page.locator(".tick").nth(1).waitFor(); assert.equal(await ringText(page), "660 קלוריות מתוך 2,100");
-    await page.goto(`${app.url}#/today`); await at(page, "today"); await page.getByRole("heading", { name: "קלוריות", exact: true }).waitFor(); assert.equal(await ringText(page), "660 קלוריות מתוך 2,100"); await checkPage(page, "היום עם יומן");
+    await page.goto(`${app.url}#/today`); await at(page, "today"); await page.getByRole("heading", { name: "קלוריות", exact: true }).waitFor(); assert.equal(await page.locator(".value .sr-only").innerText(), "660 קלוריות מתוך 2,100. עוד 1,440 עד היעד."); await checkPage(page, "היום עם יומן");
   });
 
   test("יום אחר: מסומן, עם ״להיום״, ותכנון למחר לא נספר (UX-03, NUT-02, NUT-17)", async () => {
@@ -1159,6 +1159,9 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await today(); await dish("own-18"); assert.equal(await page.locator(".dish .track").count(), 0); assert.equal(await page.locator(".duo").getByRole("link", { name: "לקביעת יעד" }).count(), 1);
     await setTarget(page); await add("a", "own-13", 9); await add("b", "own-02", 5); await add("c", "own-07", 1, { date: { stringValue: "2026-01-01" } });
     await today(); await dish("own-02"); assert.equal(await page.locator(".dish .track").count(), 1);
+    // הסרה מחליפה את התמונה, ו"ביטול" מחזיר אותה
+    const remove = async () => { await nutrition(page, "nutrition/item/b"); await press(page, "הסרה מהיומן"); await at(page, "nutrition"); };
+    await remove(); await page.goto(`${app.url}#/today`); await dish("own-13"); await press(page, "ביטול"); await today(); await dish("own-02");
     assert.deepEqual(await page.locator(".plate").evaluate((x) => [x.getAttribute("aria-hidden"), x.firstChild.alt]), ["true", ""]);
     assert.match(await page.locator(".value .sr-only").textContent(), /^200 קלוריות מתוך 2,100\. עוד 1,900 עד היעד\.$/);
     for (const [width, spare] of [[360, false], [390, false], [1440, true], [2560, true]]) {
@@ -1228,6 +1231,54 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     }
   });
 
+  const tomorrow = () => new Date(Date.parse(`${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date())}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+  test("תפריט: בלי יעד, הצעה, החלפה, כמות, הסרה, העדפות, לחיצה כפולה, תפוס וביטול (NUT-01, NUT-04, REC-10, SAF-04, UX-01)", async () => {
+    const { page, email } = await signedUp(); await finish(page); const day = tomorrow(), path = `nutrition/menu/${day}`, home = `nutrition/day/${day}`, sum = () => page.locator("[aria-labelledby=menu-sum] [role=status]").innerText();
+    await nutrition(page, "nutrition/menu"); await page.getByText("ולכן צריך קודם לקבוע יעד").waitFor(); await checkPage(page, "תפריט בלי יעד"); await setTarget(page);
+    await nutrition(page, home); await page.getByRole("link", { name: /^תפריט יומי/ }).click(); await at(page, path); const cards = page.locator("section[aria-labelledby^=menu-]:has(img)"); await cards.nth(3).waitFor(); await checkPage(page, "תפריט");
+    const kcal = Number((await sum()).match(/^([\d,]+) קלוריות/)[1].replace(",", "")); assert.ok(kcal >= 2100 && kcal <= 2205); assert.equal((await kinds(email, "foodLog")).length, 0);
+    // האזהרה לפני הכפתור, וקישור למרכיבים ליד כל מנה. חוזרים לאותה הצעה
+    assert.ok(await page.evaluate(() => { const warn = [...document.querySelectorAll("[aria-labelledby=menu-sum] .notice")].find((x) => x.textContent.includes("לא בודק אלרגיות")), add = document.querySelector("[data-key=menu-add]"); return Boolean(warn.compareDocumentPosition(add) & 4) && warn.nextElementSibling === add; }));
+    const text = () => page.locator("main").innerText(), one = await text(), names = () => cards.locator(".name").allInnerTexts(), before = await names();
+    assert.equal(await page.getByRole("link", { name: /^למרכיבים של/ }).count(), 4); await page.getByRole("link", { name: `למרכיבים של ${before[1]}`, exact: true }).click(); await page.getByRole("heading", { name: "מרכיבים", exact: true }).waitFor(); await press(page, "חזרה"); await at(page, path); await cards.nth(3).waitFor(); assert.equal(await text(), one);
+    await page.getByRole("button", { name: `החלפה של ${before[1]}`, exact: true }).click(); await page.getByText("המנה הוחלפה.").waitFor(); const after = await names(); assert.notEqual(after[1], before[1]); assert.deepEqual([after[0], after[2], after[3]], [before[0], before[2], before[3]]); assert.equal(await page.evaluate(() => document.activeElement.dataset.key), "lunch-swap");
+    await press(page, "ביטול"); assert.equal(await text(), one);
+    // כמות: עד 3 מנות
+    const more = page.locator('[data-key="snack-plus"]'); for (let i = 0; i < 6 && await more.getAttribute("aria-disabled") !== "true"; i++) await more.click(); await more.click({ force: true }); assert.ok((await cards.nth(3).innerText()).includes("3 מנות")); assert.equal(await more.getAttribute("aria-disabled"), "true"); assert.match(await sum(), /מעל היעד/);
+    await page.getByRole("button", { name: /^הסרה של/ }).first().click(); await page.waitForFunction(() => document.querySelectorAll("section[aria-labelledby^=menu-]:has(img)").length === 3); assert.match(await sum(), /עד היעד|מעל היעד|בדיוק היעד/); await press(page, "ביטול"); await cards.nth(3).waitFor();
+    // העדפות נשמרות בחשבון
+    await page.getByText("צמחוני", { exact: true }).click(); await page.waitForFunction(() => document.activeElement.dataset.key === "pref-vegetarian"); await page.getByText("כשר לפי המרכיבים", { exact: true }).click(); assert.ok(!(await text()).includes("בשרי")); await page.getByText("זו לא תעודת כשרות", { exact: false }).waitFor();
+    await until(async () => { const [saved] = await kinds(email, "nutritionSettings"); return saved?.vegetarian.booleanValue && saved?.kosher.booleanValue; }, "ההעדפות לא נשמרו");
+    // לחיצה כפולה לא מוסיפה פעמיים
+    const chosen = await names(); await page.evaluate(() => { const add = document.querySelector("[data-key=menu-add]"); add.click(); add.click(); }); await at(page, home); await page.waitForFunction(() => document.querySelectorAll('a[href^="#/nutrition/item/"]').length === 4);
+    await until(async () => (await kinds(email, "foodLog")).length === 4, "התפריט לא נשמר"); assert.ok((await kinds(email, "foodLog")).every((x) => x.status.stringValue === "planned" && x.date.stringValue === day)); assert.deepEqual((await kinds(email, "foodLog")).map((x) => x.name.stringValue).sort(), [...chosen].sort());
+    await nutrition(page, path); await page.getByText("אין ארוחה פנויה", { exact: false }).waitFor();
+    await nutrition(page, home); await page.locator('a[href^="#/nutrition/item/"]').first().click(); await press(page, "הסרה מהיומן"); await at(page, home); await nutrition(page, path); await cards.first().waitFor(); assert.equal(await cards.count(), 1); await page.getByText("התפריט כולל רק ארוחות פנויות: ארוחת בוקר.", { exact: false }).waitFor();
+    assert.ok(!(await names()).some((name) => chosen.slice(1).includes(name))); await press(page, "להוסיף ליומן"); await at(page, home); await press(page, "ביטול"); await page.waitForFunction(() => document.querySelectorAll('a[href^="#/nutrition/item/"]').length === 3); await until(async () => (await kinds(email, "foodLog")).length === 3, "הביטול לא נשמר");
+    // הארוחה נתפסה בזמן שההצעה פתוחה
+    await nutrition(page, path); await cards.first().waitFor(); const other = await page.evaluate(() => { const key = Object.keys(localStorage).find((x) => x.startsWith("liftn-food:")), data = JSON.parse(localStorage[key]), [first] = Object.values(data.items); data.items.zz = { ...first, meal: "breakfast" }; localStorage[key] = JSON.stringify(data); document.querySelector("[data-key=menu-add]").click(); return location.hash; });
+    assert.equal(other, `#/${path}`); await page.getByText("שום דבר לא נוסף פעמיים.", { exact: false }).waitFor(); assert.equal((await kinds(email, "foodLog")).length, 3);
+    await logout(page);
+  });
+
+  test("ארוחות שמורות: מהיומן ומאפס, עריכה, הוספה ליום, מחיקה וביטול, והיומן לא משתנה (NUT-04, NUT-09, UX-01)", async () => {
+    const { page, email } = await signedUp(); await finish(page); await setTarget(page);
+    await nutrition(page, "nutrition/recipes/own-01"); await press(page, "הוספה ליומן"); await at(page, "nutrition"); await until(async () => (await kinds(email, "foodLog")).length === 1, "לא נשמר"); const log = JSON.stringify(await kinds(email, "foodLog"));
+    await page.getByRole("button", { name: /^לשמור כארוחה שמורה/ }).click(); await at(page, "nutrition/meals/new"); await press(page, "שמירת הארוחה"); await page.getByText("צריך לתת שם לארוחה.").waitFor(); await page.fill("#name", "הבוקר שלי");
+    // מוסיפים מאכל לטיוטה, ולא ליומן
+    await page.getByRole("link", { name: "הוספת מאכל" }).click(); await at(page, "nutrition/foods"); await page.fill("#food", "חלב 3%"); await page.locator('a[href="#/nutrition/foods/15"]').click(); await page.locator("#unit").waitFor(); assert.equal(await page.getByRole("button", { name: "הוספה ליומן" }).count(), 0); await press(page, "הוספה לארוחה השמורה"); await at(page, "nutrition/meals/new"); await page.locator("#amount-1").waitFor(); assert.equal(await page.inputValue("#name"), "הבוקר שלי"); await checkPage(page, "עריכת ארוחה");
+    await page.getByRole("button", { name: /^הסרה של/ }).last().click(); await page.waitForFunction(() => !document.querySelector("#amount-1")); await press(page, "ביטול"); await page.locator("#amount-1").waitFor(); await page.fill("#amount-0", "0"); await press(page, "שמירת הארוחה"); await page.getByText("צריך להזין מספר גדול מ-0.").waitFor(); await page.fill("#amount-0", "2"); await page.getByText(/^סך הכול: 660 קלוריות/).waitFor();
+    await press(page, "שמירת הארוחה"); await at(page, "nutrition/meals"); const row = page.getByRole("link", { name: /^הבוקר שלי/ }); await row.waitFor(); await checkPage(page, "ארוחות שמורות"); await until(async () => (await kinds(email, "savedMeals")).length === 1, "הארוחה לא נשמרה"); assert.equal(JSON.stringify(await kinds(email, "foodLog")), log);
+    // הוספה למחר, כמתוכנן
+    await row.click(); await page.locator("#date").waitFor(); await checkPage(page, "ארוחה שמורה"); const day = tomorrow(); await page.selectOption("#date", day); assert.equal(await page.getByRole("button", { name: "הוספה ליומן" }).count(), 0); await page.selectOption("#meal", "lunch");
+    await page.evaluate(() => { const add = [...document.querySelectorAll("form button")].find((x) => x.textContent === "הוספה כמתוכנן"); add.click(); add.click(); }); await at(page, `nutrition/day/${day}`); await page.waitForFunction(() => document.querySelectorAll('a[href^="#/nutrition/item/"]').length === 2); await until(async () => (await kinds(email, "foodLog")).length === 3, "לא נוסף ליום"); const three = JSON.stringify(await kinds(email, "foodLog"));
+    // עריכה ומחיקה לא נוגעות ביומן
+    await nutrition(page, "nutrition/meals"); await row.click(); await page.getByRole("link", { name: "עריכה" }).click(); await page.locator("#amount-1").waitFor(); await page.fill("#name", "בוקר קטן"); await page.getByRole("button", { name: /^הסרה של/ }).first().click(); await page.waitForFunction(() => !document.querySelector("#amount-1")); await press(page, "שמירת הארוחה"); await at(page, "nutrition/meals"); await until(async () => (await kinds(email, "savedMeals"))[0].name.stringValue === "בוקר קטן", "העריכה לא נשמרה");
+    await page.getByRole("link", { name: /^בוקר קטן/ }).click(); await press(page, "מחיקת הארוחה השמורה"); await at(page, "nutrition/meals"); await page.getByText("עוד אין ארוחות שמורות.").waitFor(); await until(async () => (await kinds(email, "savedMeals")).length === 0, "לא נמחק"); await press(page, "ביטול"); await page.getByRole("link", { name: /^בוקר קטן/ }).waitFor(); await until(async () => (await kinds(email, "savedMeals")).length === 1, "לא חזר");
+    assert.equal(JSON.stringify(await kinds(email, "foodLog")), three); await page.reload(); await page.getByRole("link", { name: /^בוקר קטן/ }).waitFor();
+    await page.goto(`${app.url}#/nutrition/meals/none`); await at(page, "nutrition/meals"); await logout(page);
+  });
+
   test("מים: ״היום״ ו״תזונה״, מספר אישי, בלי אינטרנט, יציאה, ובלי ברירת מחדל ב״ללא יעדים״ (NUT-01, SAF-02, UX-05)", async () => {
     const { page, email } = await planned({ worker: true }), cups = () => page.locator(".water").innerText(), tap = () => page.locator(".water").click(), less = () => press(page, "הורדת כוס מים"); await page.goto(`${app.url}#/today`); await at(page, "today"); await page.locator(".water").waitFor();
     assert.match(await cups(), /0\s+מתוך 8 כוסות/); await tap(); await press(page, "הוספת כוס מים"); assert.equal(await page.evaluate(() => document.activeElement.dataset.key), "water-more"); await tap(); assert.match(await cups(), /3\s+מתוך 8/); await less(); assert.match(await cups(), /2\s+מתוך 8/);
@@ -1240,7 +1291,8 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await logout(page); assert.equal(await page.evaluate(() => Object.keys(localStorage).some((name) => name.startsWith("liftn-food"))), false);
     const quiet = await signedUp(); await finish(quiet.page, { safety: "yes" }); await quiet.page.locator(".water").click(); assert.match(await quiet.page.locator(".water").innerText(), /1\s+כוס$/);
     await nutrition(quiet.page); await quiet.page.getByText("שינוי מספר הכוסות").click(); assert.equal(await quiet.page.getByText(/8 כוסות/).count(), 0); await checkPage(quiet.page, "מים בלי יעדים"); await press(quiet.page, "יותר כוסות ביום"); assert.match(await quiet.page.locator(".water").innerText(), /1\s+מתוך כוס אחת/); await press(quiet.page, "בלי מספר קבוע"); assert.match(await quiet.page.locator(".water").innerText(), /1\s+כוס$/);
-    for (const path of ["nutrition/target", "nutrition/day/2026-01-01", "nutrition/item/x"]) { await quiet.page.goto(`${app.url}#/${path}`); await at(quiet.page, "nutrition"); }
+    assert.equal(await quiet.page.locator('a[href*="nutrition/menu"], a[href*="nutrition/meals"]').count(), 0);
+    for (const path of ["nutrition/target", "nutrition/day/2026-01-01", "nutrition/item/x", "nutrition/menu", "nutrition/meals", "nutrition/meals/new", "nutrition/meals/x", "nutrition/meals/x/edit"]) { await quiet.page.goto(`${app.url}#/${path}`); await at(quiet.page, "nutrition"); }
     await nutrition(quiet.page, "nutrition/recipes/own-01"); assert.equal(await quiet.page.getByText("הוספה ליומן").count(), 0);
   });
 
@@ -1268,7 +1320,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const { page } = await started(), log = await page.evaluate(() => location.hash.slice(2)), base = log.split("/exercise")[0];
     for (const width of [360, 390, 1280]) {
       await page.setViewportSize({ width, height: 780 });
-      for (const path of ["today", "workouts", "nutrition", "progress", "coaches", "workouts/session/full-a", log, base, `${base}/swap/goblet-squat`, `${base}/pain`, "coaches/chat", "settings", "settings/delete", "workouts/videos", "workouts/videos/u1zhPBMSMjk", "nutrition/recipes", "nutrition/recipes/nhlbi-02", "nutrition/foods", "nutrition/foods/15", "nutrition/target"]) {
+      for (const path of ["today", "workouts", "nutrition", "progress", "coaches", "workouts/session/full-a", log, base, `${base}/swap/goblet-squat`, `${base}/pain`, "coaches/chat", "settings", "settings/delete", "workouts/videos", "workouts/videos/u1zhPBMSMjk", "nutrition/recipes", "nutrition/recipes/nhlbi-02", "nutrition/foods", "nutrition/foods/15", "nutrition/target", "nutrition/menu", "nutrition/meals", "nutrition/meals/new"]) {
         await page.goto(`${app.url}#/${path}`); await at(page, path);
         const link = page.getByRole("link", { name: "הפרופיל שלי", exact: true }), box = await link.boundingBox(), main = await page.locator("main").boundingBox();
         assert.equal(await link.count(), 1, path);

@@ -25,7 +25,7 @@ export function totals(items) {
   const sum = { kcal: 0, protein: 0, fat: 0, carbs: 0 };
   let missing = false;
   for (const item of items) {
-    if (item.status !== "eaten") continue;
+    if (item.status && item.status !== "eaten") continue; // בארוחה שמורה אין מצב, והכול נספר
     const values = valuesOf(item);
     for (const key of Object.keys(sum)) { if (key in values) sum[key] = tenth(sum[key] + values[key]); else missing = true; }
   }
@@ -50,6 +50,11 @@ export const toComplete = (items) => items.filter((item) => item.status === "pla
 export const addDays = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
 // היעד שהיה בתוקף באותו יום: האחרון שנשמר עד סופו (NUT-17). targets: מהחדש לישן
 export const targetOn = (targets, date) => targets.find((target) => target.from <= date) ?? null;
+
+// ---- ארוחות שמורות (NUT-09) ----
+export const MEAL_LIMITS = { items: 12, name: 60 }; // כמו ב-firestore.rules
+// מה שנשמר מכל פריט: בלי יום, מצב והערה
+export const partOf = (item) => Object.fromEntries(["kind", "ref", "name", "unit", "amount", "per"].filter((key) => item[key] !== undefined).map((key) => [key, item[key]]));
 
 // ---- מים ----
 export const WATER = { cupMl: 200, usual: 8, max: 20, most: 40 };
