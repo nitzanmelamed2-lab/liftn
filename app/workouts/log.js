@@ -2,7 +2,7 @@
 import { EXERCISES } from "./exercises.js";
 import { replaceWith } from "./plan.js";
 
-// אותם אזורים, אותם פלגי גוף ואותו חלון זמן כמו ב-agent/limits.js. בדיקה משווה ביניהם.
+// אותם אזורים, אותם פלגי גוף ואותו חלון זמן כמו ב-app/agent/limits.js. בדיקה משווה ביניהם.
 export const PAIN_DAYS = 14;
 export const PAIN_AREAS = {
   knee: ["ברך", ["lower"]], hip: ["ירך", ["lower"]], ankle: ["קרסול", ["lower"]], back: ["גב", ["lower", "upper", "core"]],
@@ -12,7 +12,7 @@ const ALL = ["lower", "upper", "core"];
 export const LIMITS = { weightKg: [0, 300], reps: [1, 100], seconds: [1, 600] };
 
 export const todayInIsrael = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(now);
-// יום ראשון של השבוע האחרון שהסתיים. בדיקה משווה ל-agent/dates.js
+// יום ראשון של השבוע האחרון שהסתיים. בדיקה משווה ל-app/agent/dates.js
 export function lastFullWeekStart(today) {
   const date = new Date(`${today}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() - date.getUTCDay() - 7);

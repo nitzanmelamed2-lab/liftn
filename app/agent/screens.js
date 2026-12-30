@@ -8,19 +8,20 @@ import { speak } from "../onboarding/flow.js";
 import { todayInIsrael } from "../workouts/log.js";
 import { DAYS, count, nameOf, offerUndo, painText, targetText } from "../workouts/screens.js";
 import { MEDICAL } from "./medical.js";
-import { STATES, failedText, isRunning, onToday, proposalState } from "./status.js";
+import { refusedText } from "./edit.js";
+import { STATES, canAsk, editOf, failedText, isOpen, isRunning, onToday, proposalState } from "./status.js";
 
 const agentText = (text, props = {}) => el("p", { class: "agent-text", ...props }, fixDirection(text ?? ""));
-const short = (date) => `${Number(date.slice(8))}.${Number(date.slice(5, 7))}`;
-const dayOf = (date) => `יום ${DAYS[new Date(date).getUTCDay()]}, ${short(date)}`;
+export const short = (date) => `${Number(date.slice(8))}.${Number(date.slice(5, 7))}`;
+export const dayOf = (date) => `יום ${DAYS[new Date(date).getUTCDay()]}, ${short(date)}`;
 const moment = (ms) => `${dayOf(todayInIsrael(new Date(ms)))}, ${new Date(ms).toLocaleTimeString("he-IL", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" })}`;
 const weekText = (p) => `${short(p.weekFrom)} עד ${short(p.weekTo)}`;
 const stateLine = (key) => el("p", { class: "state", "data-state": key, "data-key": "state", tabindex: "-1" }, icon(STATES[key][0], 22), STATES[key][1]);
-const page = ({ leave }, title, ...content) => el("main", { class: "page with-nav" }, el("div", { class: "topbar" }, backButton("חזרה", leave), me()), el("h1", { tabindex: "-1" }, title), ...content);
+export const page = ({ leave }, title, ...content) => el("main", { class: "page with-nav" }, el("div", { class: "topbar" }, backButton("חזרה", leave), me()), el("h1", { tabindex: "-1" }, title), ...content);
 const link = (to, name, title, text) => el("a", { class: "row plain", href: `#/${to}` }, el("span", { class: "text-action" }, icon(name, 24)), words(title, text), goIcon());
-const alertLine = () => el("p", { class: "alert", role: "alert" });
-const OFFLINE = "הנתונים של הסוכן לא נטענו. צריך חיבור לאינטרנט.";
-const problemOf = (error, changed) => (error?.code === "permission-denied" ? changed : "לא נשמר. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.");
+export const alertLine = () => el("p", { class: "alert", role: "alert" });
+export const OFFLINE = "הנתונים של הסוכן לא נטענו. צריך חיבור לאינטרנט.";
+export const problemOf = (error, changed) => (error?.code === "permission-denied" ? changed : "לא נשמר. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.");
 
 // ---- מה הסוכן עושה (UX-09) ----
 const REGULAR = "בהדגמה הזאת הסוכן פועל רק בחשבונות הבדיקה, כי הוא מתחבר ליומן Google. בחשבון שלך הוא לא פועל ולא קורא נתונים. התוכנית, הרישום והשיחה עם המאמנות עובדים כרגיל.";
@@ -34,7 +35,7 @@ const about = (open) => el("details", { class: "more", open, "data-key": "about"
     el("p", { class: "hint" }, "המידע נשלח ל-Claude של Anthropic. לכן מזינים כאן רק נתונים בדויים.")));
 
 // ---- הכרטיס ב"היום" ----
-const BUTTONS = { question: ["#/agent", "לשאלה"], pending: [null, "לצפייה בהצעה"], approved: [null, "לפרטים ולביטול"] };
+const BUTTONS = { waiting: ["#/agent", "לפרטים ולביטול"], question: ["#/agent", "לשאלה"], pending: [null, "לצפייה בהצעה"], approved: [null, "לפרטים ולביטול"] };
 function card(state, title, ...more) {
   const [href, text] = BUTTONS[state.key] ?? (state.proposal ? [null, "לפרטים"] : ["#/agent", "לפרטים"]);
   return el("section", { class: "card stack !gap-3", "aria-labelledby": "agent" },
@@ -78,9 +79,23 @@ export function agentHome(context) {
     agent.failed() && el("p", { class: "notice" }, "אין חיבור כרגע. זה המצב האחרון שנטען."),
     state.key === "question" ? questionCard(context, state.question) : state.proposal || state.key !== "idle" ? card(state, state.proposal ? "ההצעה האחרונה" : "הסוכן")
       : el("section", { class: "card stack !gap-3", "aria-labelledby": "agent" }, el("h2", { id: "agent" }, "הסוכן"), stateLine("idle"), el("p", {}, state.text)),
-    el("p", { class: "hint" }, "בשלב הזה מפעילים את הסוכן ידנית ב-GitHub. בקשה מתוך האפליקציה עוד לא נבנתה."),
+    lateNote(agent), askWeek(context, state),
     about(!agent.proposals().length),
     link("agent/runs", "list-checks", "יומן הסוכן", "מה נבדק, מה נשקל ומה נבחר"), link("agent/memory", "brain", "זיכרון המאמן", "מה הסוכן זוכר. אפשר לתקן ולמחוק"));
+}
+// ---- בקשה מהאפליקציה (AGT-04, AGT-12) ----
+const lateNote = (agent) => agent.late() && ["waiting", "checking", "approved"].includes(agent.state().key)
+  && el("p", { class: "notice", role: "status" }, "ההפעלה המיידית לא הצליחה, אבל הכול שמור. הסוכן בודק לבד בערך פעמיים בשעה.");
+function askWeek({ agent, redraw }, state) {
+  const alert = alertLine(), waiting = state.key === "waiting";
+  if (!waiting && !canAsk(state)) return null;
+  const [name, action, changed] = waiting ? ["ביטול הבקשה", () => agent.cancelRequest(), "אי אפשר לבטל, כי הסוכן כבר התחיל. ההצעה תחכה להחלטה שלך."]
+    : ["בקשת הצעה לשבוע", () => agent.askWeek(), "הבקשה לא נשמרה, כי כבר יש בקשה פתוחה."];
+  return el("div", { class: "stack !gap-3" }, alert, el("button", { class: waiting ? "btn btn-outline" : "btn", type: "button", "data-key": "ask-week", onclick: async (event) => {
+    alert.textContent = "";
+    try { await busy(event.currentTarget, action); } catch (error) { alert.textContent = problemOf(error, changed); return; }
+    redraw("state");
+  } }, name), !waiting && el("p", { class: "hint" }, "הסוכן יקרא את האימונים, הכאב והשעות הפנויות ביומן, ויציע שבוע. שום דבר לא משתנה בלי אישור."));
 }
 const retry = ({ agent, redraw }) => el("button", { class: "btn btn-outline", type: "button", onclick: async (event) => { await busy(event.currentTarget, () => agent.refresh()); redraw(); } }, "ניסיון נוסף");
 
@@ -96,7 +111,8 @@ function weekView(title, sessions, id, before) {
     gone.length > 0 && el("p", { class: "day-plan" }, `לא יתקיימו בשבוע הזה: ${gone.map((s) => s.name).join("; ")}`));
 }
 // מסך שהנתונים שלו נטענים אחרי שהוא מוצג
-function loading(load, draw) {
+// now: הנתונים, אם הם כבר בזיכרון. אז המסך מצויר מיד, והמיקוד נשמר
+function loading(load, draw, now) {
   const place = el("div", { class: "stack" });
   const run = async (key) => {
     if (!place.childElementCount) place.replaceChildren(el("p", { role: "status" }, "טוענים…"));
@@ -108,43 +124,50 @@ function loading(load, draw) {
       place.replaceChildren(el("p", { class: "notice", role: "alert" }, OFFLINE), el("button", { class: "btn btn-outline", type: "button", onclick: () => run() }, "ניסיון נוסף"));
     }
   };
-  run();
+  if (now) place.replaceChildren(...draw(now, run).flat(3).filter(Boolean)); else run();
   return place;
 }
 
 export function proposalScreen(context, id) {
   const { agent, profile } = context, say = speak(profile.address), title = "ההצעה לשבוע";
-  const place = loading(() => agent.find(id), (p, again) => {
+  const draw = (p, again) => {
     if (!p) return [el("p", {}, "ההצעה לא נמצאה."), el("a", { class: "btn btn-outline", href: "#/agent" }, "להתאמת השבוע")];
-    const { key, text } = proposalState(p, Date.now()), alert = alertLine(), actions = el("div", { class: "stack !gap-3" });
-    const button = (name, style, action, changed) => el("button", { class: `btn${style}`, type: "button", onclick: async () => {
+    const now = Date.now(), { key, text } = proposalState(p, now, { autoSince: agent.autoSince() }), alert = alertLine(), actions = el("div", { class: "stack !gap-3" });
+    const request = editOf(agent.request(), p), checking = key === "pending" && isOpen(request, now), refused = key === "pending" && request?.status === "failed" && request;
+    const names = new Map([...(p.before ?? []), ...(p.after ?? [])].flatMap((s) => [[s.sessionId, s.name], ...s.exercises.map((e) => [e.exerciseId, nameOf(e)])]));
+    const button = (name, style, action, changed) => el("button", { class: `btn${style}`, type: "button", "data-key": name, onclick: async () => {
       const all = [...actions.querySelectorAll("button")];
       alert.textContent = "";
       all.forEach((b) => { b.disabled = true; });
       try { await action(); await again("state"); } catch (error) { alert.textContent = problemOf(error, changed); all.forEach((b) => { b.disabled = false; }); if (error?.code === "permission-denied") { await agent.refresh(); await again("state"); place.prepend(alert); } }
     } }, name);
     const lost = "ההחלטה לא נשמרה, כי ההצעה כבר השתנתה או שפג תוקפה.";
-    if (key === "pending") actions.append(el("p", { class: "hint" }, `אפשר לאשר עד ${moment(p.expiresAt)}. האישור הוא לשבוע הזה בלבד. לשינוי בהצעה: כרגע אפשר לדחות. עריכה עוד לא נבנתה.`),
-      button("אישור ההצעה", "", () => agent.decide(p.id, "approved"), lost), button("דחיית ההצעה", " btn-outline", () => agent.decide(p.id, "rejected"), lost));
+    if (checking) actions.append(...(request.status === "waiting" ? [button("ביטול העריכה", " btn-outline", () => agent.cancelRequest(), "אי אפשר לבטל, כי הבדיקה כבר התחילה.")] : []));
+    else if (key === "pending") actions.append(el("p", { class: "hint" }, `אפשר לאשר עד ${moment(p.expiresAt)}. האישור הוא לשבוע הזה בלבד, ואחריו היומן מתעדכן לבד.`),
+      button("אישור ההצעה", "", () => agent.decide(p.id, "approved"), lost), el("a", { class: "btn btn-outline", href: `#/agent/proposal/${p.id}/edit`, "data-key": "edit" }, "עריכת ההצעה"), button("דחיית ההצעה", " btn-outline", () => agent.decide(p.id, "rejected"), lost));
     if (key === "approved") actions.append(button("ביטול האישור", " btn-outline", () => agent.cancel(p.id), "אי אפשר לבטל, כי הביצוע כבר התחיל."));
+    if (p.replacedBy) actions.append(el("a", { class: "btn", href: `#/agent/proposal/${p.replacedBy}`, "data-key": "next" }, "לגרסה החדשה"));
     const areas = p.painAreas ?? [];
-    return [el("p", { class: "text-muted font-medium" }, weekText(p)), stateLine(key), el("p", {}, text),
+    return [el("p", { class: "text-muted font-medium" }, weekText(p)), stateLine(checking ? "checking" : key), el("p", {}, checking ? STATES.checking[2] : text), lateNote(agent),
+      refused && el("p", { class: "notice", role: "alert" }, `העריכה לא נשמרה, וההצעה המקורית נשארה. ${fixDirection(refusedText(refused, (x) => names.get(x)))}`),
       agentText(p.summary, { class: "agent-text text-lead font-strong" }),
+      p.calendarChecked === false && ["pending", "approved"].includes(key) && el("p", { class: "notice" }, "היומן לא נבדק, כי הוא לא היה זמין. ייתכן שהזמנים תפוסים. השרת יבדוק אותם לפני הביצוע, ולא יכתוב על זמן תפוס."),
       areas.length > 0 && el("p", { class: "notice" }, painText(areas, say), " העומס באזור לא עולה."),
-      el("section", { class: "part", "aria-labelledby": "why" }, el("h2", { id: "why" }, "למה"), agentText(p.reason)),
+      el("section", { class: "part", "aria-labelledby": "why" }, el("h2", { id: "why" }, "למה"), p.editedFrom && el("p", { class: "hint" }, "ההצעה נערכה על ידך. ההסבר והסיכום נכתבו לגרסה שלפני העריכה."), agentText(p.reason)),
       el("div", { class: "stack wide-2" }, weekView("לפני: התוכנית הקבועה", p.before ?? [], "before"), weekView("אחרי: ההצעה", p.after ?? [], "after", p.before ?? [])),
       alert, actions, link("agent/runs", "list-checks", "יומן הסוכן", "מה נבדק ואילו חלופות נשקלו")];
-  });
+  };
+  const place = loading(() => agent.find(id), draw, agent.proposals().find((p) => p.id === id));
   return page(context, title, place);
 }
 
 // ---- יומן ריצות (AGT-08) ----
 const TYPES = { proposal: "תכנון שבוע", execute: "ביצוע הצעה" };
 function runView(run, i) {
-  const running = isRunning(run, Date.now()), key = running ? (run.runType === "execute" ? "executing" : "planning") : run.status === "done" ? "done" : "failed", { log } = run;
+  const running = isRunning(run, Date.now()), key = running ? (run.runType === "execute" ? "executing" : "planning") : ["done", "cancelled"].includes(run.status) ? run.status : "failed", { log } = run;
   const bullets = (items) => el("ul", { class: "list-disc ps-5 stack !gap-1" }, items.map((text) => el("li", { class: "agent-text" }, fixDirection(text)))), head = (text) => el("h3", { class: "font-strong mt-1" }, text);
   return el("li", {}, el("details", { class: "more", open: i === 0, "data-key": run.id }, el("summary", { class: "line" }, el("span", { class: "words" }, el("strong", { class: "block" }, TYPES[run.runType] ?? "ריצה"),
-    el("span", { class: "hint block" }, `${moment(run.startedAt)}. ${key === "done" ? "הסתיימה" : STATES[key][1]}`)), el("span", { class: "turns" }, icon("caret-down", 18))),
+    el("span", { class: "hint block" }, `${moment(run.startedAt)}. ${key === "done" ? "הסתיימה" : key === "cancelled" ? "בוטלה לפני הכתיבה ליומן" : STATES[key][1]}`)), el("span", { class: "turns" }, icon("caret-down", 18))),
   el("div", { class: "inside" }, key === "failed" && el("p", { class: "notice" }, failedText(run)),
     log ? [head("מה נבדק"), bullets(log.checked), head("אילו חלופות נשקלו"), bullets(log.alternatives.map((a) => `${a.option}. לא נבחרה: ${a.whyNot}`)), head("מה נבחר"), agentText(log.choice), head("למה"), agentText(log.reason)]
       : el("p", {}, running ? "היומן נכתב בסוף הריצה." : "לא נשמר יומן לריצה הזאת."))));

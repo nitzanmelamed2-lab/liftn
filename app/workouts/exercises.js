@@ -1,5 +1,5 @@
 // 24 התרגילים (WRK-08). הניסוח שלנו, לפי המקורות שליד כל תרגיל. ניסוח בשם פועל, כדי שיתאים לכל לשון פנייה.
-// region: האזור שהסוכן קורא (agent/limits.js). load: מה רושמים בשדה המשקל. בלי load אין שדה משקל.
+// region: האזור שהסוכן קורא (app/agent/limits.js). load: מה רושמים בשדה המשקל. בלי load אין שדה משקל.
 // breath: נשיפה במאמץ. unread: המקור עוד לא נקרא במלואו [לאימות].
 // kind: big = כמה מפרקים, focused = ממוקד, core = בטן. unit: מה סופרים, אם לא חזרות.
 const NASM = "https://www.nasm.org/resource-center/exercise-library/";

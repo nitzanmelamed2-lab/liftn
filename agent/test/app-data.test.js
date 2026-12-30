@@ -8,7 +8,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { applyChange, finishWorkout, startWorkout, weightChanges } from "../../app/workouts/log.js";
 import { buildPlan } from "../../app/workouts/plan.js";
-import { addDays, todayInIsrael, weekToPlan } from "../dates.js";
+import { addDays, todayInIsrael, weekToPlan } from "../../app/agent/dates.js";
 import { startFakeCalendar } from "./fake-calendar.js";
 
 assert.ok(process.env.FIRESTORE_EMULATOR_HOST, "הבדיקות רצות רק מול אמולטור");

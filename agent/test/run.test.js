@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Firestore, Timestamp } from "@google-cloud/firestore";
 import { allowedTools } from "../run.js";
-import { addDays, israelInstant, todayInIsrael, weekToPlan } from "../dates.js";
+import { addDays, israelInstant, todayInIsrael, weekToPlan } from "../../app/agent/dates.js";
 import { startFakeCalendar } from "./fake-calendar.js";
 
 const path = (name) => fileURLToPath(new URL(name, import.meta.url));
@@ -119,6 +119,24 @@ test("mark-access: כותבת רק את הסימון, וכל שאר הנתוני
   assert.equal(JSON.parse(mark).enabled, true);
   assert.deepEqual(rest, before);
   assert.equal(fake.writes, writes);
+});
+
+test("check: רצה בלי מספר חשבון, ובלי עבודה Claude לא מופעל. calendar-off: רק בחשבון 2", async () => {
+  // Claude המזויף היה נכשל, ולכן ההצלחה מוכיחה שהוא לא הופעל
+  assert.deepEqual((({ status, code }) => [status, code])(await run("login", { task: "check" })), ["ok", null]);
+  assert.equal((await run("login", { task: "calendar-off" })).code, "ACCOUNT_2_ONLY");
+});
+
+test("ביטול שהגיע בזמן הריצה נרשם כ״בוטלה״, ולא כתקלה (AGT-12)", async () => {
+  const db = new Firestore({ projectId }), { from: weekFrom, to: weekTo } = weekToPlan(todayInIsrael());
+  for (const d of (await db.collection("users/dana/proposals").where("status", "==", "approved").get()).docs) await d.ref.update({ status: "expired" });
+  const ref = db.collection("users/dana/proposals").doc();
+  await ref.set({ status: "approved", weekFrom, weekTo, after: [], expiresAt: Timestamp.fromDate(israelInstant(addDays(weekFrom, 2))) });
+  const running = run("ok-slow", { task: "execute" });
+  while (!(await db.collection("users/dana/agentRuns").where("status", "==", "running").get()).size) await new Promise((r) => { setTimeout(r, 50); });
+  await ref.update({ status: "cancelled" });
+  assert.equal((await running).code, null);
+  assert.equal((await db.collection("users/dana/agentRuns").where("status", "==", "cancelled").get()).size, 1);
 });
 
 test("יומן שלא שותף עוצר לפני שהנתונים משתנים", async () => {
