@@ -1,10 +1,12 @@
 // היומן והמים (NUT-01 עד NUT-04, UX-01, UX-03). בלשון ניטרלית: "מעל היעד", בלי שיפוט ובלי פיצוי (SAF-04).
 import { el, icon, svg } from "../ui/dom.js";
 import { numberField, readNumber, selectField, showProblems } from "../ui/form.js";
+import { still } from "../ui/motion.js";
 import { ring, words } from "../ui/parts.js";
 import { todayInIsrael } from "../workouts/log.js";
 import { DAYS, offerUndo } from "../workouts/screens.js";
 import { LIMITS, MEALS, WATER, addDays, amountProblem, amountText, toComplete, totals, valuesOf } from "../nutrition/diary.js";
+import { pictureOf } from "../nutrition/pictures.js";
 import { DAYS_AHEAD, DAYS_BACK } from "../nutrition/store.js";
 import { offerFor } from "../nutrition/target.js";
 
@@ -19,24 +21,28 @@ export function openDay(date, today = todayInIsrael()) {
 const shownNumber = (n) => n.toLocaleString("he-IL");
 
 // ---- מים ----
-const WAVE = "M0 6Q12.5 0 25 6T50 6T75 6T100 6V110H0Z";
+// first: גובה הנקודה הראשונה. לגל האחורי גובה הפוך, ולכן הוא מציץ מעל הקדמי
+const wavePath = (first) => `M0 7Q12.5 ${first} 25 7${[50, 75, 100, 125, 150, 175, 200, 225, 250, 275, 300].map((x) => `T${x} 7`).join("")}V14H0Z`;
+const wave = (name, first) => svg("svg", { class: name, viewBox: "0 0 300 14", preserveAspectRatio: "none" }, svg("path", { d: wavePath(first) }));
+// המים זזים קצת אחרי לחיצה, ונעצרים. שני הגלים זזים לכיוונים הפוכים, ותמיד מסתיימים באותו מקום
+const sway = (level) => { if (!still()) [["back", "-16.667%"], ["front", "16.667%"]].forEach(([name, by]) => level.querySelector(`.${name}`).animate([{ transform: `translateX(${by})` }, { transform: "none" }], { duration: 2000, easing: "ease-out" })); };
 const drops = () => svg("svg", { class: "drops", viewBox: "0 0 66 28", width: 47, height: 20, "aria-hidden": "true" }, ...[1, 23, 45].map((x) => svg("path", { d: `M${x + 10} 2C${x + 14} 8 ${x + 19} 12 ${x + 19} 17.5A9 9 0 0 1 ${x + 1} 17.5C${x + 1} 12 ${x + 6} 8 ${x + 10} 2Z` })));
-// settings: גם שינוי המספר היומי. ב"היום" מוצג רק העיגול
+// settings: גם שינוי המספר היומי. המים ממלאים את כל הכרטיס
 export function waterCard({ profile, food, draw }, { settings = false, date = todayInIsrael() } = {}) {
   const usual = careful(profile) ? undefined : WATER.usual;
   const today = date === todayInIsrael(), goalNow = () => food.goal(date) ?? usual;
-  const fill = svg("svg", { class: "level", viewBox: "0 0 100 110", preserveAspectRatio: "none", "aria-hidden": "true" }, svg("path", { d: WAVE }));
+  const level = el("div", { class: "level", "aria-hidden": "true" }, wave("back", 14), wave("front", 0), el("span", {}));
   const big = el("span", { class: "big" }), small = el("span", {}), live = el("p", { class: "sr-only", role: "status" });
   // האפליקציה נשארה פתוחה אחרי חצות: מציירים את היום החדש, ולא מוסיפים כוס לאתמול
-  const change = (by) => { if (today && todayInIsrael() !== date) return draw(); food.addCups(date, by); live.textContent = text(); };
-  const add = el("button", { class: "water", type: "button", "data-key": "water", onclick: () => change(1) }, fill, el("span", { class: "in" }, el("span", { class: "sr-only" }, "הוספת כוס מים. "), big, small));
-  const less = el("button", { class: "btn-round bg-surface text-action", type: "button", "data-key": "water-less", "aria-label": "הורדת כוס מים", onclick: () => change(-1) }, icon("minus", 22));
-  const plus = el("button", { class: "btn-round bg-surface text-action", type: "button", "data-key": "water-more", "aria-label": "הוספת כוס מים", onclick: () => change(1) }, icon("plus", 22));
+  const change = (by) => { if (today && todayInIsrael() !== date) return draw(); food.addCups(date, by); sway(level); live.textContent = text(); };
+  const add = el("button", { class: "water", type: "button", "data-key": "water", onclick: () => change(1) }, el("span", { class: "sr-only" }, "הוספת כוס מים. "), big, small);
+  const less = el("button", { class: "btn-round", type: "button", "data-key": "water-less", "aria-label": "הורדת כוס מים", onclick: () => change(-1) }, icon("minus", 22));
+  const plus = el("button", { class: "btn-round", type: "button", "data-key": "water-more", "aria-label": "הוספת כוס מים", onclick: () => change(1) }, icon("plus", 22));
   const cups = (n) => (n === 1 ? "כוס אחת" : `${n} כוסות`);
   const text = () => { const goal = goalNow(); return goal ? `${food.cups(date)} מתוך ${cups(goal)}` : cups(food.cups(date)); };
 
-  const amount = el("p", { class: "font-strong", role: "status" }), fewer = el("button", { class: "btn-round bg-surface text-action", type: "button", "data-key": "goal-less", "aria-label": "פחות כוסות ביום", onclick: () => setGoal((goalNow() || 1) - 1) }, icon("minus", 22));
-  const more = el("button", { class: "btn-round bg-surface text-action", type: "button", "data-key": "goal-more", "aria-label": "יותר כוסות ביום", onclick: () => setGoal((goalNow() || 0) + 1) }, icon("plus", 22));
+  const amount = el("p", { class: "font-strong", role: "status" }), fewer = el("button", { class: "btn-round", type: "button", "data-key": "goal-less", "aria-label": "פחות כוסות ביום", onclick: () => setGoal((goalNow() || 1) - 1) }, icon("minus", 22));
+  const more = el("button", { class: "btn-round", type: "button", "data-key": "goal-more", "aria-label": "יותר כוסות ביום", onclick: () => setGoal((goalNow() || 0) + 1) }, icon("plus", 22));
   const none = el("button", { class: "btn-text !px-0 self-start", type: "button", onclick: () => { setGoal(0); more.focus(); } }, "בלי מספר קבוע");
   function setGoal(goal) {
     const before = food.goal(date);
@@ -51,15 +57,15 @@ export function waterCard({ profile, food, draw }, { settings = false, date = to
     const goal = goalNow(), n = food.cups(date), part = goal ? Math.min(1, n / goal) : n ? 0.5 : 0;
     big.textContent = n;
     small.textContent = goal ? `מתוך ${cups(goal)}` : n === 1 ? "כוס" : "כוסות";
-    fill.style.transform = `translateY(${100 - part * 100}%)`;
+    level.style.transform = `translateY(${100 - part * 100}%)`;
     // לא disabled: המיקוד במקלדת היה נעלם (UX-04)
     less.setAttribute("aria-disabled", n === 0);
     amount.textContent = goal ? `${cups(goal)} ביום` : "בלי מספר קבוע";
     none.hidden = !careful(profile) || !goal;
   }
   update();
-  const node = el("section", { class: "card deep drink stack !gap-2 items-center", "aria-labelledby": "water" }, el("h2", { id: "water", class: "self-start flex items-center gap-2" }, drops(), "מים"),
-    add, el("div", { class: "flex flex-wrap justify-center gap-3" }, less, plus), live, box);
+  const node = el("section", { class: "card drink show stack !gap-2 items-center", "aria-labelledby": "water" }, el("h2", { id: "water", class: "self-start flex items-center gap-2" }, drops(), "מים"), level,
+    el("div", { class: "view" }, add, el("div", { class: "steps-pair" }, less, plus)), live, box);
   const stop = food.subscribe(() => (node.isConnected ? update() : stop()));
   return node;
 }
@@ -86,7 +92,7 @@ const notLoaded = () => el("p", { class: "hint" }, "היומן מהחשבון ע
 
 export function dayCard({ food }, date) {
   const target = food.target(date), sum = totals(food.items(date)), today = date === todayInIsrael();
-  return el("section", { class: "card deep kcal stack", "aria-labelledby": "sum" }, el("h2", { id: "sum" }, "מה נאכל"),
+  return el("section", { class: "card stack", "aria-labelledby": "sum" }, el("h2", { id: "sum" }, "מה נאכל"),
     target ? el("div", { class: "balance" }, el("div", { class: "flex flex-col items-center gap-1.5" }, bigRing(sum.kcal, target.kcal), el("p", { class: "font-strong" }, difference(sum.kcal, target.kcal))), el("dl", { class: "stack !gap-2.5 min-w-0" }, BARS.map(([key, name]) => meter(name, sum[key], target[key]))))
       : [el("p", { class: "text-heading font-strong" }, `${shownNumber(sum.kcal)} קלוריות`), el("dl", { class: "stack !gap-1.5" }, BARS.map(([key, name]) => meter(name, sum[key])))],
     sum.missing && el("p", { class: "hint" }, "לחלק מהמוצרים חסר ערך במאגר, ולכן הסיכום חלקי."),
@@ -94,12 +100,23 @@ export function dayCard({ food }, date) {
     !food.loaded() && notLoaded(),
     today && el("a", { class: target ? "btn-text !px-0 self-start" : "btn btn-outline", href: "#/nutrition/target", "data-key": "target" }, target ? "היעד שלי" : "לקביעת יעד"));
 }
-// ב"היום": טבעת קטנה שמובילה ליומן
+// ב"היום": המתכון האחרון שנוסף היום, ובלי מתכון תמונה קבועה. קישוט בלבד
+const USUAL_DISH = "own-18";
+function plate(items) {
+  const { ref } = items.findLast((item) => item.kind === "recipe" && pictureOf(item.ref)) ?? { ref: USUAL_DISH };
+  const image = el("img", { decoding: "async", src: pictureOf(ref, "small"), alt: "", width: 192, height: 192 });
+  image.addEventListener("error", () => image.remove());
+  return el("span", { class: "plate", "aria-hidden": "true" }, image);
+}
 export function todayCalories({ food }) {
-  const date = todayInIsrael(), target = food.target(date), { kcal } = totals(food.items(date));
-  return el("section", { class: "card deep kcal stack !gap-2 items-center", "aria-labelledby": "calories" }, el("h2", { id: "calories", class: "self-start flex items-center gap-2" }, icon("fork-knife", 24), "קלוריות"),
-    target ? [bigRing(kcal, target.kcal), el("p", { class: "font-strong text-center" }, difference(kcal, target.kcal))] : el("p", { class: "font-strong my-auto" }, `${shownNumber(kcal)} קלוריות נאכלו`),
-    el("a", { class: "btn-text", href: "#/nutrition" }, "ליומן"));
+  const date = todayInIsrael(), target = food.target(date), items = food.items(date), { kcal } = totals(items), picture = plate(items);
+  const dial = target ? ring(kcal / target.kcal, picture) : el("span", { class: "dial" }, picture);
+  dial.classList.add("large", "dish");
+  const value = target ? [el("p", { class: "sr-only" }, `${shownNumber(kcal)} קלוריות מתוך ${shownNumber(target.kcal)}. ${difference(kcal, target.kcal)}.`),
+    el("span", { "aria-hidden": "true", class: "big" }, shownNumber(kcal)), el("span", { "aria-hidden": "true" }, `מתוך ${shownNumber(target.kcal)}`), el("span", { "aria-hidden": "true", class: "spare font-strong mt-1" }, difference(kcal, target.kcal))]
+    : [el("span", { class: "big" }, shownNumber(kcal)), " ", el("span", {}, "קלוריות נאכלו"), el("a", { class: "btn-text", href: "#/nutrition/target", "data-key": "target" }, "לקביעת יעד")];
+  return el("section", { class: "card show stack !gap-2 items-center", "aria-labelledby": "calories" }, el("h2", { id: "calories", class: "self-start flex items-center gap-2" }, icon("fork-knife", 24), "קלוריות"),
+    el("div", { class: "view" }, dial, el("div", { class: "value" }, value, el("a", { class: "btn-text underline underline-offset-4", href: "#/nutrition" }, "ליומן"))));
 }
 
 // NUT-19: הנתונים השתנו. היעד נשאר עד שמאשרים
