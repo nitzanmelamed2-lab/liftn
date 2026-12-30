@@ -8,6 +8,7 @@ import { speak } from "../onboarding/flow.js";
 import { painNow, todayInIsrael, weekDays } from "../workouts/log.js";
 import { comingUp, thisWeek } from "../workouts/week.js";
 import { todayCard } from "../agent/screens.js";
+import { doneFor, markDays, stillAhead } from "../activities/types.js";
 import { ACTIVITIES, DAYS, planRow, week } from "../workouts/screens.js";
 import { careful, todayCalories, waterCard } from "./diary.js";
 import { summaryCard } from "./summary.js";
@@ -24,14 +25,14 @@ function greeting() {
 }
 
 // ראש המסך: האימון הבא מהתוכנית. בלי תוכנית: קישור לבנייה שלה. when: לפי מה המאמנת אומרת משפט
-function nextUp(store, today) {
+function nextUp(store, activities, today) {
   const plan = store.plan(), workouts = store.workouts(), open = workouts.find((w) => w.status === "in_progress");
   const link = (href, text) => ({ href, text });
   if (open) return { small: "אימון פתוח", name: open.name, lines: ["אפשר להמשיך מאיפה שעצרת."], button: link(`#/workouts/log/${open.id}`, "להמשיך את האימון"), when: "open" };
   if (!plan) return store.loaded() ? { small: "התוכנית שלך", name: "עוד לא נבנתה", lines: ["היא נבנית מהתשובות שלך בשאלון."], button: link("#/workouts", "לבניית התוכנית"), when: "none" } : { small: "התוכנית שלך", name: "טוענים…", lines: [] };
-  const [next] = comingUp(plan, store.weeks(), workouts, today);
+  const [next] = stillAhead(comingUp(plan, store.weeks(), workouts, today), activities, today);
   if (!next) return { small: "התוכנית שלך", name: "אין אימונים השבוע", lines: ["אפשר לעדכן את הימים בשאלון."], button: link("#/start/schedule", "עדכון הימים") };
-  const done = workouts.some((w) => w.date === today && w.status === "done");
+  const done = workouts.some((w) => w.date === today && w.status === "done") || (plan.activities ?? []).some((a) => a.weekday === new Date(today).getUTCDay() && doneFor(activities, a.type, today));
   const small = `האימון הבא: ${next.in === 0 ? "היום" : next.in === 1 ? "מחר" : `יום ${DAYS[next.weekday]}`}`, when = next.in === 0 ? "today" : done ? "done" : "rest";
   if (next.type) return { small, name: ACTIVITIES[next.type][0], lines: [next.type === "machines" ? "אימון בסטודיו." : "אפשר לבחור סרטון."], button: next.type === "machines" ? link("#/workouts", "לתוכנית השבועית") : link(`#/workouts/videos/type/${next.type}`, "לסרטונים"), when };
   return { small, name: next.name, lines: [`בערך ${next.minutes} דקות`, next.exercises.length === 1 ? "תרגיל אחד" : `${next.exercises.length} תרגילים`], button: link(`#/workouts/session/${next.sessionId}`, next.in === 0 ? "להתחיל" : "לאימון"), when };
@@ -61,8 +62,15 @@ const weekStrip = (days) => el("ul", { class: "week", "aria-label": "השבוע"
   el("small", { "aria-hidden": "true" }, LETTERS[weekday]), el("span", { "aria-hidden": "true" }, String(Number(date.slice(8)))), el("span", { class: "dot" }))));
 
 const AHEAD = 3;
-function ahead(store, today) {
-  const plan = store.plan(), open = store.workouts().find((w) => w.status === "in_progress"), all = plan ? comingUp(plan, store.weeks(), store.workouts(), today) : [];
+// שורה אחת בלבד, גם כשמתוכננות שתי פעילויות: המסך מלא. אחרי שהראשונה נרשמה מופיעה הבאה (WRK-07, WRK-13)
+function addRow(store, activities, today) {
+  const next = (store.plan()?.activities ?? []).find((a) => a.weekday === new Date(today).getUTCDay() && !doneFor(activities, a.type, today));
+  return el("a", { class: "row plain", "data-key": "add-activity", href: `#/workouts/activity/new${next ? `/plan/${next.type}/${today}` : ""}` }, el("span", { class: "text-action" }, icon(next ? "check-circle" : "plus", 24)),
+    words(next ? `לסמן כבוצע: ${ACTIVITIES[next.type][0]}` : "הוספת פעילות"), goIcon());
+}
+
+function ahead(store, activities, today) {
+  const plan = store.plan(), open = store.workouts().find((w) => w.status === "in_progress"), all = plan ? stillAhead(comingUp(plan, store.weeks(), store.workouts(), today), activities, today) : [];
   const items = (open ? all.filter((x) => x.sessionId !== open.sessionId) : all.slice(1)).slice(0, AHEAD);
   const left = 6 - new Date(`${today}T00:00:00Z`).getUTCDay();
   return items.length > 0 && el("section", { class: "part", "aria-labelledby": "ahead" }, el("h2", { id: "ahead" }, items.every((x) => x.in <= left) ? "בהמשך השבוע" : "האימונים הבאים"),
@@ -71,14 +79,15 @@ function ahead(store, today) {
 
 export function today(context) {
   const { profile, store, agent } = context;
-  const date = todayInIsrael(), next = nextUp(store, date), workouts = store.workouts();
+  const date = todayInIsrael(), activities = context.activities.list(), plan = thisWeek(store.plan(), store.weeks(), store.workouts(), date), next = nextUp(store, activities, date), workouts = store.workouts();
   return screen({ head: todayHero(profile, next), nav: true },
     hello(profile, next.when, painNow(workouts, date).areas.length > 0),
     todayCard(agent, date),
-    weekStrip(weekDays(thisWeek(store.plan(), store.weeks(), workouts, date), workouts, date)),
+    weekStrip(markDays(weekDays(plan, workouts, date), activities, plan ?? undefined)),
+    addRow(store, activities, date),
     el("div", { class: "duo" }, !careful(profile) && todayCalories(context), waterCard(context)),
     summaryCard({ profile, store }),
-    ahead(store, date));
+    ahead(store, activities, date));
 }
 
 const notBuilt = (title) => ({ profile }) => screen({ head: hero("today", coachOf(profile), logo("small", 5.6), el("div", { class: "words" }, el("h1", { tabindex: "-1", class: title.length > 6 && "long" }, title)), me()), nav: true },
