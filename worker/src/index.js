@@ -5,7 +5,7 @@ import { TIMEOUT_MS, askGemini } from "./gemini.js";
 import { MAX_BYTES, parseInput } from "./input.js";
 import { buildInput, buildInstruction } from "./prompt.js";
 import { createTable, take } from "./quota.js";
-import { PAIN_NOTE, cautions, checkReply, emergencyReply, fixBreath, hasForeignLetters, needsGentle, needsPainNote, saidMissed } from "./safety.js";
+import { PAIN_NOTE, cautions, checkReply, emergencyReply, fixBreath, hasForeignLetters, needsGentle, needsPainNote, topicsOf } from "./safety.js";
 import { verifiedUid } from "./token.js";
 import { cautionOf, pretend, readTraining, summarize } from "./training.js";
 
@@ -69,7 +69,7 @@ export class Gate extends DurableObject {
     const { hasPain, isCareful } = cautionOf(training), isGentle = needsGentle(chat);
     // גם פנייה שנכשלת אחרי הנקודה הזאת נספרת, כי ייתכן ש-Google ספרה אותה.
     const { debug, ...answer } = await this.ask(uid, {
-      instruction: buildInstruction({ ...chat, isGentle, isCareful, missed: saidMissed(chat) }),
+      instruction: buildInstruction({ ...chat, isGentle, isCareful, ...topicsOf(chat) }),
       input: buildInput(chat, summarize(training)), model: env.GEMINI_MODEL, apiKey: env.GEMINI_API_KEY,
     }, deadline);
     if (answer.ok) {

@@ -103,9 +103,26 @@ export const fixBreath = (reply) => reply
   .replace(new RegExp(`${NOT}לעצור${BREATH}`, "g"), "לעצור ולנוח")
   .replace(new RegExp(`${NOT}נעצור${BREATH}`, "g"), "נעצור וננוח");
 
-// רק מה שהמשתמשת כתבה. דוגמה על החמצה נשלחת ל-Gemini רק אז (prompt.js).
+// רק מה שהמשתמשת כתבה. הכלל על החמצה נשלח ל-Gemini רק אז (prompt.js).
 const MISSED = anyOf("פי?ספס", "החמצ", "החסרתי", "דילגתי", "הברזתי", "לא (?:הגעתי|התאמנתי|הלכתי|הספקתי|עשיתי)", "לא יצא לי", "missed", "skipped");
 export const saidMissed = ({ message, history }) => [message, ...history.filter((line) => line.from === "user").map((line) => line.text)].map(plain).some((text) => MISSED.test(text));
+
+const WILL = anyOf(
+  "אין לי (?:היום |עכשיו |כבר )?(?:כוח(?! ל(?!התאמן|אימון))|חשק|מוטיבציה|רצון)", "לא בא לי (?:להתאמן|על אימון|ללכת|לקום|לזוז)", "(?:בא|מתחשק) לי (?:לוותר|להפסיק|לפרוש)",
+  "קשה לי (?:להתמיד|להגיע|לקום|להתחיל|לשמור על)", "מתעצלת?" + END, "עצלנית?" + END, "לא מצליחה? להתמיד",
+);
+const RECORD = anyOf(
+  "(?:שברתי|עשיתי|קבעתי|הגעתי ל|יש לי|היה לי)(?: \\S+){0,2} ?שיא" + END, `${START}שיא (?:חדש|אישי)`, "(?:סיימתי|השלמתי|עשיתי)(?: את)? כל ה?(?:אימונים|סטים|תוכנית)",
+  "(?<!לא )הצלחתי", "(?:הרמתי|עשיתי|החזקתי)(?: \\S+){0,5} (?:לראשונה|בפעם הראשונה|יותר מ)", "התמדתי",
+);
+// ירידה במשקל או באכילה היא לא הישג שחוגגים (SAF-02)
+const BODY_TALK = anyOf("ירדתי", "לרדת", "רזיתי", "להרזות", "שמנ", "קלורי", "דיאט", "צום" + END, "לא (?:אכלתי|לאכול)", "נשקלתי", "שקלתי");
+// missed: גם מההיסטוריה, כי "אז מה עושים?" ממשיך את הנושא. example: רק מההודעה עצמה.
+export function topicsOf(chat) {
+  const text = plain(chat.message);
+  const example = MISSED.test(text) ? "missed" : WILL.test(text) ? "will" : RECORD.test(text) && !BODY_TALK.test(text) ? "record" : null;
+  return { missed: saidMissed(chat), example };
+}
 
 // ---- אזהרה של תרגיל, מילה במילה מהקובץ. הקוד מצרף אותה, כי המודל שכח אותה ----
 const spelling = { "bench-press": "לחיצת ה?חזה (?:ב|עם ה?)מוט" };
