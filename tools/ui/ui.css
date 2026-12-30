@@ -354,6 +354,10 @@
   /* לפחות 200 פיקסלים לכל צד, ולכן ברוחב מלא (כללי YouTube) */
   .player { @apply block -mx-[18px]; background: var(--studio); width: calc(100% + 36px); aspect-ratio: 16 / 9; min-height: 200px; border: 0; }
 
+  /* הדגמה בתוך "איך עושים": עד קצות התיבה, ונמוך מספיק כדי שגם "עצירה" תיראה. כשהיא מתנגנת שום דבר לא צף מעליה */
+  .demo .player { @apply -mx-4; width: calc(100% + 2rem); max-height: calc(60 * var(--dvh)); }
+  :root:has(.demo .player) .dock { position: relative; bottom: auto; }
+
   .fill { @apply grow; }
   .actions { @apply mt-auto pt-4 flex flex-col gap-1; }
 
@@ -413,6 +417,7 @@
   .toast { @apply fixed inset-x-[18px] z-20 min-h-14 mx-auto max-w-[32rem] flex items-center gap-3 rounded-button shadow-nav bg-surface text-text font-medium ps-5 pe-2 py-1; bottom: calc(20px + env(safe-area-inset-bottom)); }
   :root:has(.nav, .dock) .toast { bottom: calc(20px + 4.75rem + env(safe-area-inset-bottom)); }
   .toast:empty { display: none; }
+  :root:has(.demo .player) .toast { position: static; margin-inline: 0; max-width: none; }
 
   /* הסוכן: מצב באייקון ובמילים, ולא רק בצבע */
   .state { @apply inline-flex items-center gap-2 self-start min-h-9 px-3 py-1 rounded-full bg-surface font-strong wrap-anywhere; border: 1.5px solid var(--outline); }

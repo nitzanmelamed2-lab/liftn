@@ -1,6 +1,8 @@
 // הסרטונים שליה וניצן אישרו ב-29.12.2026 (WRK-06). רק הם מותרים, וה-AI לא מוסיף קישורים.
 // title, level, area ו-equipment נכתבו אצלנו. original ו-channel הם השם והערוץ בדיוק כמו ב-YouTube, ונבדקים ב-tools/videos/check.mjs.
 // levelEstimated: הרמה לא כתובה בכותרת, והיא הערכה שלנו.
+import { DEMOS } from "./demos.js";
+
 export const VIDEOS = [
   { youtubeId: "2mkR5LPhOC4", title: "פילאטיס למתחילות, כל הגוף", original: "30 MIN FULL BODY WORKOUT || At-Home Beginner Pilates (No Equipment)", minutes: 31, type: "פילאטיס", level: "מתחילות", area: "כל הגוף", equipment: "מזרן בלבד", language: "אנגלית", channel: "Move With Nicole", levelEstimated: false },
   { youtubeId: "NyP_waVgL1w", title: "פילאטיס למתחילות, 25 דקות", original: "25 MIN FULL BODY PILATES WORKOUT FOR BEGINNERS (No Equipment)", minutes: 26, type: "פילאטיס", level: "מתחילות", area: "כל הגוף", equipment: "מזרן בלבד", language: "אנגלית", channel: "Move With Nicole", levelEstimated: false },
@@ -100,13 +102,20 @@ export const VIDEOS = [
 
 const BY_ID = new Map(VIDEOS.map((video) => [video.youtubeId, video]));
 export const videoOf = (id) => BY_ID.get(id) ?? null;
+export const demoOf = (exerciseId) => (Object.hasOwn(DEMOS, exerciseId) ? DEMOS[exerciseId] : null);
+const DEMO_IDS = new Set(Object.values(DEMOS).map((demo) => demo.youtubeId));
 
-// המקום היחיד שבונה כתובות של YouTube, ורק ממזהה שברשימה
-function approved(id) {
-  if (!BY_ID.has(id)) throw new Error("הסרטון לא ברשימה המאושרת");
+// המקום היחיד שבונה כתובות של YouTube, ורק ממזהה שברשימה: סרטוני האימון כאן, וההדגמות ב-demos.js
+function approved(id, list = BY_ID) {
+  if (!list.has(id)) throw new Error("הסרטון לא ברשימה המאושרת");
   return id;
 }
-export const watchUrl = (id) => `https://www.youtube.com/watch?v=${approved(id)}`;
+export const watchUrl = (id) => `https://www.youtube.com/watch?v=${approved(id, DEMO_IDS.has(id) ? DEMO_IDS : BY_ID)}`;
 // autoplay: הנגן נטען רק אחרי לחיצה, ולכן לא צריך ללחוץ פעמיים
 export const playerUrl = (id) => `https://www.youtube-nocookie.com/embed/${approved(id)}?autoplay=1&playsinline=1&hl=he`;
+// הדגמה: בלופ ובלי קול. YouTube חוזר על סרטון בודד רק כשהמזהה שלו מופיע גם ב-playlist
+export function demoUrl(exerciseId) {
+  const id = approved(demoOf(exerciseId)?.youtubeId, DEMO_IDS);
+  return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&loop=1&playlist=${id}&mute=1&playsinline=1&hl=he`;
+}
 export const imageUrl = (id, size = "mqdefault") => `https://i.ytimg.com/vi/${approved(id)}/${size}.jpg`;
