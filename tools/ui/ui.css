@@ -184,11 +184,21 @@
   .meter > .bar { @apply basis-full h-2 mt-1 rounded-full overflow-hidden; background: var(--ring-track); }
   .bar > span { @apply block size-full bg-action; transform-origin: right; }
   /* המים: העיגול מתמלא. הטקסט כהה, וקריא גם על המילוי */
-  .water { @apply relative inline-flex items-center justify-center shrink-0 rounded-full overflow-hidden bg-surface text-text font-strong cursor-pointer; width: 7.5rem; height: 7.5rem; border: 2px solid var(--action); touch-action: manipulation; }
+  .water { @apply relative inline-flex items-center justify-center shrink-0 rounded-full overflow-hidden font-strong cursor-pointer; width: 7.5rem; height: 7.5rem; background: var(--field); color: var(--on-water); border: 2px solid var(--water-edge); touch-action: manipulation; }
   .water > .level { @apply absolute inset-0 size-full; transition: transform 0.5s; }
-  .water > .level > path { fill: var(--thumb-lilac-2); }
+  .water > .level > path { fill: var(--water); }
   .water > .in { @apply relative flex flex-col items-center text-small leading-tight; }
-  .btn-round[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+  .btn-round[aria-disabled="true"] { background: var(--off) !important; color: var(--on-off) !important; cursor: default; }
+  /* קלוריות ומים: כרטיס כהה. כל מה שעליו לבן, גם מסגרת המיקוד */
+  .deep { color: var(--on-card); }
+  .deep.kcal { background: linear-gradient(150deg, var(--kcal-from), var(--kcal-to)); }
+  .deep.drink { background: linear-gradient(150deg, var(--drink-from), var(--drink-to)); }
+  .deep :is(a:not(.btn), .btn-text, .hint) { color: inherit; }
+  .deep :focus-visible { outline-color: var(--on-card); }
+  .deep .dial { @apply text-text; }
+  .deep .bar { background: var(--ring-dark-track); }
+  .deep .bar > span { background: var(--ring-dark); }
+  .drops { @apply shrink-0; fill: var(--water); stroke: var(--on-card); stroke-width: 1.5; }
   /* סימון "נאכל": ✓ ולא רק צבע */
   .tick { @apply inline-flex items-center justify-center size-11 shrink-0 cursor-pointer bg-surface; border: 2px solid var(--outline); border-radius: 14px; }
   .tick > svg { visibility: hidden; }
@@ -335,6 +345,12 @@
   @media (forced-colors: active) {
     .box, .btn, .btn-square, .set, .rest, .water, .meter > .bar, .nav, .week, .fact, .state { border: 1px solid; }
     .choice:has(:checked), .day:has(:checked) > .pill, .nav a[aria-current], .week > .now { border: 4px solid Highlight; }
+    /* המספר נשאר קריא מעל המים, והפסים נראים */
+    .deep :is(.dial, .water, .bar) { forced-color-adjust: none; }
+    .deep, .deep .dial, .deep .btn-round { border: 1px solid CanvasText; }
+    .drops { stroke: CanvasText; }
+    .deep :focus-visible { outline-color: CanvasText; }
+    .btn-round[aria-disabled="true"] { color: GrayText !important; border: 1px solid GrayText; }
   }
 
   /* רישום סט. המשקל גדול, והסטים מתחתיו: בוצע, נוכחי, ועוד לא הגיע */
