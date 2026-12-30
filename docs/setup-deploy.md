@@ -37,6 +37,10 @@
 
 ההעלאה האוטומטית מעלה רק את האתר. את הכללים מפרסמות ידנית, **בכל פעם ש-`firestore.rules` משתנה**.
 
+**הדרך הקצרה:** ב-PR ששינה את הכללים כתובה פקודה אחת ל-[Cloud Shell](https://shell.cloud.google.com/?project=liftn-app). היא מריצה את `tools/publish-rules.sh`, שמפרסם רק את הקובץ הזה.
+
+**ביד, אם הפקודה לא עובדת:**
+
 1. פותחות את [`firestore.rules`](../firestore.rules) ב-GitHub ולוחצות על סמל ההעתקה.
 2. פותחות את [לשונית Rules](https://console.firebase.google.com/project/liftn-app/firestore/rules).
 3. מוחקות את כל מה שכתוב שם, מדביקות ולוחצות **Publish**.

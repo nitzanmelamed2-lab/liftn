@@ -12,6 +12,9 @@ import {
 import { OWNED } from "../app/owned.js";
 import { PAIN_AREAS } from "../app/workouts/log.js";
 import { buildPlan } from "../app/workouts/plan.js";
+import { RECIPES } from "../app/nutrition/recipes.js";
+import { fromFood, fromRecipe } from "../app/nutrition/diary.js";
+import { calculate, lowest, macros, maintenance, manual } from "../app/nutrition/target.js";
 
 let env;
 const PATH = "users/dana/connectionTest/latest";
@@ -406,12 +409,118 @@ test("כאב: רק אזור מהרשימה, בלי טקסט חופשי, ואי �
   await assertSucceeds(setDoc(doc(db, "users/dana/workouts/all"), workout({ pain: Object.keys(PAIN_AREAS).map((area) => ({ area })) })));
 });
 
+// ---- תזונה ----
+const eater = (more) => ({ age: 30, acceptedDemo: true, onboarded: true, noTargets: false, pauseLoadChanges: false, sex: "f", heightCm: 165, activity: "low", goals: ["loss"], days: [0], workoutTypes: ["gym"], ...more });
+async function person(d, weightKg) {
+  const { weightKg: _, ...profile } = d;
+  await seed("users/dana/profile/main", { ...profile, updatedAt: Timestamp.now() });
+  await seed("users/dana/weights/w1", { weightKg, createdAt: Timestamp.now() });
+}
+let targetCount = 0;
+const saveTarget = ({ kcal, protein, fat, carbs }, more = {}, uid = "dana") => setDoc(doc(as(uid), `users/dana/nutritionTargets/t${++targetCount}`), { source: "calculated", kcal, protein, fat, carbs, weightId: "w1", createdAt: serverTimestamp(), ...more });
+const withMacros = (kcal, d) => ({ kcal, ...macros(kcal, d) });
+
+test("יעד מחושב: מה שהאפליקציה מחשבת נשמר, ועשר קלוריות פחות נחסמות (SAF-01, NUT-17)", async () => {
+  for (const [more, weightKg] of [[{}, 65], [{}, 80], [{ age: 60, heightCm: 150 }, 60], [{ goals: ["gain"], activity: "medium" }, 65], [{ age: 25, heightCm: 170 }, 52], [{ sex: "m", age: 35, heightCm: 178, activity: "high" }, 85], [{ days: [] }, 50], [{ sex: "m", heightCm: 230 }, 300], [{ heightCm: 120 }, 30], [{ age: 78 }, 120]]) {
+    const d = eater({ ...more, weightKg });
+    await person(d, weightKg);
+    const { kcal, protein, fat, carbs } = calculate(d);
+    await assertSucceeds(saveTarget({ kcal, protein, fat, carbs }));
+    if (!d.goals.includes("gain")) await assertFails(saveTarget(withMacros(kcal - 10, d)));
+  }
+});
+
+test("יעד ידני: אותו גבול כמו באפליקציה (SAF-01)", async () => {
+  for (const [more, weightKg] of [[{}, 65], [{}, 80], [{ age: 25, heightCm: 170 }, 52], [{ sex: "m" }, 90], [{ sex: "m", age: 60 }, 60], [{ age: 85 }, 60]]) {
+    const d = eater({ ...more, weightKg }), { kcal: min } = lowest(d);
+    await person(d, weightKg);
+    const { target } = manual(min, d);
+    await assertSucceeds(saveTarget(target, { source: "manual" }));
+    const limit = Math.max(d.sex === "f" ? 1200 : 1500, weightKg / (d.heightCm / 100) ** 2 < 18.5 ? maintenance(d) : weightKg / (d.heightCm / 100) ** 2 < 25 ? maintenance(d) * .9 : 0);
+    await assertFails(saveTarget(withMacros(Math.ceil(limit) - 1, d), { source: "manual" }));
+    await assertFails(saveTarget(withMacros(800, d), { source: "manual" }));
+  }
+});
+
+test("יעד: מעל גיל 78 רק ידני, ב״ללא יעדים״ בכלל לא, ובלי נתון חסר (SAF-01, SAF-02)", async () => {
+  const d = eater({ age: 79, weightKg: 65 }), good = withMacros(2300, d);
+  await person(d, 65); await assertFails(saveTarget(good)); await assertSucceeds(saveTarget(good, { source: "manual" }));
+  await seed("users/dana/profile/main", { age: 30, acceptedDemo: true, onboarded: true, noTargets: true, pauseLoadChanges: false, heightCm: 165, activity: "low" });
+  for (const source of ["calculated", "manual"]) await assertFails(saveTarget(good, { source }));
+  for (const missing of ["sex", "heightCm", "activity", "noTargets"]) { const { [missing]: _, ...rest } = eater(); await seed("users/dana/profile/main", rest); await assertFails(saveTarget(good)); }
+  await person(eater(), 65); await assertSucceeds(saveTarget(good));
+  await assertFails(saveTarget(good, { weightId: "w9" })); await assertFails(saveTarget(good, { weightId: "../goals/g" }));
+});
+
+test("יעד: מבנה סגור, יחסים בטווח, בלי שינוי של יעד קודם ובלי אחרים (NUT-17)", async () => {
+  await person(eater(), 65);
+  const good = withMacros(2100, eater({ weightKg: 65 }));
+  await assertSucceeds(saveTarget(good));
+  for (const bad of [{ source: "agent" }, { extra: 1 }, { createdAt: Timestamp.fromMillis(0) }, { kcal: "2100" }, { kcal: 2100.5 }, { kcal: 10001 }, { protein: 0 }, { protein: 250 }, { fat: 10 }, { carbs: 20 }, { fat: -50 }]) await assertFails(saveTarget({ ...good, ...bad }, bad));
+  await assertFails(saveTarget(good, {}, "noa"));
+  const [first] = (await getDocs(collection(as("dana"), "users/dana/nutritionTargets"))).docs;
+  await assertFails(updateDoc(doc(as("dana"), first.ref.path), { kcal: 2200 })); await assertFails(getDoc(doc(as("noa"), first.ref.path)));
+  await assertFails(deleteDoc(doc(as("noa"), first.ref.path))); await assertSucceeds(deleteDoc(doc(as("dana"), first.ref.path)));
+});
+
+const eaten = (more) => ({ ...fromFood({ code: "15", name: "חלב", kcal: 60, protein: 3.3, fat: 3, carbs: 4.7, fiber: null }), amount: 100, date: "2026-12-30", meal: "lunch", status: "eaten", note: "", createdAt: Date.now(), updatedAt: serverTimestamp(), ...more });
+const LOG = "users/dana/foodLog/a1";
+test("יומן: הבעלים מוסיפה, משנה ומוחקת, ורק במבנה הזה (NUT-02 עד NUT-04)", async () => {
+  await person(eater(), 65);
+  const db = as("dana"), ref = doc(db, LOG);
+  await assertSucceeds(setDoc(ref, eaten())); await assertSucceeds(setDoc(ref, eaten({ status: "planned", amount: 0.5, meal: "snack", note: "בלי סוכר" })));
+  await assertFails(setDoc(ref, eaten({ date: "2026-12-31" }))); // פריט לא עובר ליום אחר
+  for (const bad of [{ status: "x" }, { meal: "brunch" }, { amount: 0 }, { amount: 6000 }, { amount: "1" }, { note: "x".repeat(201) }, { name: "" }, { name: "x".repeat(201) }, { unit: 1 }, { per: { kcal: -1 } }, { per: { kcal: 6000 } }, { per: { bmi: 1 } }, { per: "x" }, { kind: "photo" }, { date: "30.12" }, { extra: 1 }, { updatedAt: Timestamp.fromMillis(0) }]) await assertFails(setDoc(doc(db, "users/dana/foodLog/bad"), eaten(bad)), JSON.stringify(bad));
+  for (const other of [as("noa"), guest()]) { await assertFails(getDoc(doc(other, LOG))); await assertFails(setDoc(doc(other, LOG), eaten())); await assertFails(deleteDoc(doc(other, LOG))); }
+  await assertSucceeds(deleteDoc(ref));
+  for (const [i, recipe] of RECIPES.entries()) if (i % 10 === 0) await assertSucceeds(setDoc(doc(db, `users/dana/foodLog/r${i}`), eaten({ ...fromRecipe(recipe), amount: 2 })));
+});
+
+test("״ללא יעדים״: אין יומן, ארוחות שמורות או מוצרים אישיים, ויש מים (SAF-02)", async () => {
+  await seed("users/dana/profile/main", { age: 30, acceptedDemo: true, onboarded: true, noTargets: true, pauseLoadChanges: false });
+  const db = as("dana"), part = { kind: "own", name: "x", unit: "מנה", amount: 1, per: { kcal: 5 } }, now = { updatedAt: serverTimestamp() };
+  await assertFails(setDoc(doc(db, LOG), eaten()));
+  await assertFails(setDoc(doc(db, "users/dana/savedMeals/m"), { name: "x", items: [part], ...now }));
+  await assertFails(setDoc(doc(db, "users/dana/ownFoods/f"), { name: "x", unit: "מנה", per: {}, ...now }));
+  await assertSucceeds(setDoc(doc(db, "users/dana/nutritionDays/2026-12-30"), { date: "2026-12-30", cups: 3, ...now }));
+});
+
+test("מים: יום אחד בכל מסמך, ורק במספרים סבירים", async () => {
+  const db = as("dana"), ref = doc(db, "users/dana/nutritionDays/2026-12-30"), day = (more) => ({ date: "2026-12-30", cups: 3, updatedAt: serverTimestamp(), ...more });
+  await assertSucceeds(setDoc(ref, day())); await assertSucceeds(setDoc(ref, day({ cups: 0, goal: 10 }))); await assertSucceeds(setDoc(ref, day({ goal: 0 })));
+  for (const bad of [{ cups: -1 }, { cups: 41 }, { cups: 1.5 }, { goal: 21 }, { goal: -1 }, { goal: "8" }, { date: "2026-12-29" }, { note: "x" }]) await assertFails(setDoc(ref, day(bad)));
+  await assertFails(setDoc(doc(db, "users/dana/nutritionDays/x"), day({ date: "x" })));
+  for (const other of [as("noa"), guest()]) { await assertFails(getDoc(doc(other, ref.path))); await assertFails(setDoc(doc(other, ref.path), day())); }
+});
+
+test("ארוחות שמורות, מוצרים אישיים והעדפות: מבנה סגור וגודל מוגבל (NUT-08, NUT-09)", async () => {
+  await person(eater(), 65);
+  const db = as("dana"), now = { updatedAt: serverTimestamp() }, part = { kind: "food", ref: "15", name: "חלב", unit: "כוס (240 גרם)", amount: 1.5, per: { kcal: 144, protein: 7.92, fat: 7.2, carbs: 11.28, fiber: 0 } };
+  const meal = (items, more) => setDoc(doc(db, "users/dana/savedMeals/m"), { name: "הבוקר שלי", items, ...now, ...more });
+  await assertSucceeds(meal(Array(12).fill(part)));
+  await assertFails(meal(Array(13).fill(part))); await assertFails(meal([])); await assertFails(meal([part], { name: "" })); await assertFails(meal([part], { extra: 1 }));
+  for (let i = 0; i < 12; i++) await assertFails(meal(Array.from({ length: 12 }, (_, at) => (at === i ? { ...part, amount: -1 } : part))));
+  await assertFails(meal([{ ...part, status: "eaten" }]));
+  const food = (more) => setDoc(doc(db, "users/dana/ownFoods/f"), { name: "עוגה של סבתא", unit: "פרוסה", per: { kcal: 300 }, ...now, ...more });
+  await assertSucceeds(food()); for (const bad of [{ name: "" }, { name: "x".repeat(61) }, { unit: "" }, { per: { kcal: "1" } }, { extra: 1 }]) await assertFails(food(bad));
+  const settings = (more, id = "main") => setDoc(doc(db, `users/dana/nutritionSettings/${id}`), { favorites: ["food:15"], recent: ["recipe:own-01"], vegetarian: true, kosher: false, ...now, ...more });
+  await assertSucceeds(settings()); await assertFails(settings({}, "other"));
+  for (const bad of [{ favorites: Array(101).fill("a") }, { favorites: ["x".repeat(6001)] }, { recent: "x" }, { kosher: "כן" }, { extra: 1 }]) await assertFails(settings(bad));
+  for (const path of ["savedMeals/m", "ownFoods/f", "nutritionSettings/main"]) { await assertFails(getDoc(doc(as("noa"), `users/dana/${path}`))); await assertFails(deleteDoc(doc(as("noa"), `users/dana/${path}`))); await assertSucceeds(deleteDoc(doc(db, `users/dana/${path}`))); }
+});
+
+test("הנתון שחסר, השקילה והיעד נשמרים יחד (NUT-17)", async () => {
+  const { sex, activity, ...rest } = eater(); await seed("users/dana/profile/main", { ...rest, updatedAt: Timestamp.now() });
+  const db = as("dana"), save = (kcal) => { const batch = writeBatch(db), time = serverTimestamp(); batch.update(doc(db, "users/dana/profile/main"), { sex, activity, updatedAt: time }); batch.set(doc(db, "users/dana/weights/new"), { weightKg: 65, createdAt: time }); batch.set(doc(db, "users/dana/nutritionTargets/first"), { source: "calculated", ...withMacros(kcal, eater({ weightKg: 65 })), weightId: "new", createdAt: time }); return batch.commit(); };
+  await assertFails(save(1800)); await assertSucceeds(save(2100));
+});
+
 test("מחיקת חשבון: כל האוספים, רק הבעלים, ורק אחרי הזנת סיסמה (ACC-04)", async () => {
   for (const name of OWNED) {
     const path = `users/dana/${name}/x`;
     await seed(path, { status: "approved" });
     for (const db of [as("noa", 10), guest()]) await assertFails(deleteDoc(doc(db, path)));
-    if (!["goals", "coachMemory"].includes(name)) await assertFails(deleteDoc(doc(as("dana"), path)));
+    if (!["goals", "coachMemory", "nutritionTargets", "foodLog", "savedMeals", "ownFoods", "nutritionSettings"].includes(name)) await assertFails(deleteDoc(doc(as("dana"), path)));
     await assertSucceeds(getDocs(collection(as("dana"), `users/dana/${name}`)));
     await assertSucceeds(deleteDoc(doc(as("dana", 10), path)));
   }
