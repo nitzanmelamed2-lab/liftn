@@ -44,19 +44,18 @@
   --outline: #8B6573;
   --error: #8E1F2F;
 
-  /* כרטיסי הקלוריות והמים: רקע כהה, וכל מה שעליו לבן */
-  --kcal-from: #7A2340;
-  --kcal-to: #4A0F28;
-  --drink-from: #5B4478;
-  --drink-to: #38264F;
-  --on-card: #FFFFFF;
-  /* העיגול של המים. הטקסט קריא גם על המים וגם על הלבן */
-  --water: #8CCBEA;
-  --water-edge: #1F6A98;
+  /* כרטיס המים: הרקע, המים מלמעלה למטה, והגל שמאחור. הטקסט קריא על כולם */
+  --water-card-from: #E9F4F9;
+  --water-card-to: #F4F3F9;
+  --water-from: #A6D6EC;
+  --water-to: #7FBFE0;
+  --water-back: #C8E3F1;
   --on-water: #12324A;
-  /* כפתור כבוי על רקע כהה */
-  --off: #CFC4DA;
-  --on-off: #5B4478;
+  --drop: #5FB0DC;
+  --drop-edge: #1F6A98;
+  /* כפתור כבוי */
+  --off: #D3DFE8;
+  --on-off: #4A6072;
 
   /* הרקע מאחורי המאמנת: מרכז, אמצע וקצה */
   --lia-1: #8D3553;
