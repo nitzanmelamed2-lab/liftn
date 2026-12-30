@@ -1,6 +1,6 @@
 // מחליף את Google Calendar בבדיקות: רק הפעולות שאנחנו משתמשות בהן.
 import { createServer } from "node:http";
-import { israelInstant, israelTime } from "../dates.js";
+import { israelInstant, israelTime } from "../../app/agent/dates.js";
 
 export async function startFakeCalendar() {
   const calendars = new Map();

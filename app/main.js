@@ -19,6 +19,8 @@ import { send } from "./chat/client.js";
 import { createChat, forgetChat } from "./chat/conversation.js";
 import { chatScreen } from "./chat/screen.js";
 import { createAgent } from "./agent/state.js";
+import { triggerAgent } from "./agent/trigger.js";
+import { editScreen } from "./agent/editor.js";
 import { agentHome, forgetAgent, memoryScreen, proposalScreen, runsScreen } from "./agent/screens.js";
 import { step } from "./onboarding/screens.js";
 import { allowedStep, forStorage, targetProblem, toDraft, toRecords, withGoals } from "./onboarding/flow.js";
@@ -149,7 +151,7 @@ async function render({ quiet } = {}) {
   if (first === "settings") return show(second === "delete" ? deleteAccount(context) : settings(context), null);
   if (first === "agent") {
     const before = visited.at(-2), leave = () => (before && /^(today|workouts|coaches|profile|agent)/.test(before) ? history.back() : redirect(second ? "agent" : "coaches"));
-    const make = { undefined: agentHome, runs: runsScreen, memory: memoryScreen, proposal: rest.length === 1 && proposalScreen }[second];
+    const make = { undefined: agentHome, runs: runsScreen, memory: memoryScreen, proposal: rest.length === 1 ? proposalScreen : rest.length === 2 && rest[1] === "edit" && editScreen }[second];
     if (!make) return redirect("agent");
     if (second && agent.access() === false) return redirect("agent");
     return show(make({ ...context, leave, redraw: (key) => { nextFocus = key; return render(); } }, rest[0]), "coaches", { quiet, focus });
@@ -196,7 +198,9 @@ function agentChanged() {
   if (state !== "ready") return;
   store.refreshWeeks();
   const typing = [...root.querySelectorAll("textarea")].some((field) => field.value.trim() || field === document.activeElement);
-  if (!typing && ["today", "profile", "agent"].includes(path())) render({ quiet: true });
+  // הצעה: אחרי לחיצה המסך מתעדכן בעצמו. עריכה פתוחה לא נבנית מחדש
+  const proposal = /^agent\/proposal\/[^/]+$/.test(path()) && !agent.acting();
+  if (!typing && (proposal || ["today", "profile", "agent"].includes(path()))) render({ quiet: true });
 }
 const FOOD_PATHS = /^(today|nutrition(\/day\/.*)?)$/;
 // היומן, המים והיעד. תקלה לא עוצרת את שאר המסך: נשאר מה שבטלפון
@@ -278,7 +282,7 @@ async function enter(next) {
   state = "loading";
   store ??= createStore({ uid: next.uid, remote: workoutsRemote(next.uid) });
   food ??= createFoodStore({ uid: next.uid, remote: nutritionRemote(next.uid) });
-  agent ??= createAgent({ remote: agentRemote(next.uid), onChange: agentChanged, watching: () => !document.hidden && /^(today|agent)(\/proposal\/.*)?$/.test(path()) });
+  agent ??= createAgent({ remote: agentRemote(next.uid), trigger: () => triggerAgent(next), onChange: agentChanged, watching: () => !document.hidden && /^(today|agent)(\/proposal\/.*)?$/.test(path()) });
   render();
   // UX-05: בלי חיבור נכנסים עם מה ששמור בטלפון
   const kept = store.profile();

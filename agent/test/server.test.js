@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Firestore, Timestamp } from "@google-cloud/firestore";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { addDays, israelInstant, todayInIsrael, weekToPlan } from "../dates.js";
+import { addDays, israelInstant, todayInIsrael, weekToPlan } from "../../app/agent/dates.js";
 import { seedScenario } from "../seed.js";
 import { startFakeCalendar } from "./fake-calendar.js";
 
@@ -124,10 +124,27 @@ test("זיכרון: בלי מידע רפואי", async () => {
   assert.equal((await call("get_coach_memory")).items.length, 2);
 });
 
-test("יומן שלא קיים מדווח כלא זמין", async () => {
+test("PRD 11.3: היומן לא זמין. בתכנון ההצעה נשמרת, והשרת מסמן שלא נבדקה. בביצוע לא ממשיכים", async () => {
   fake.down = [CALENDARS[1]];
   const { call } = await connect("1");
-  assert.equal((await call("get_calendar_availability", week)).error, "CALENDAR_NOT_SHARED");
+  assert.equal((await call("get_calendar_availability", week)).available, false);
+  assert.equal((await call("save_proposal", { ...proposal(), calendarChecked: true })).error, "BAD_INPUT"); // רק השרת קובע
+  const heavier = proposal(); heavier.sessions[0].exercises[0].weightKg = 42.5;
+  assert.equal((await call("save_proposal", heavier)).error, "PAIN_BLOCKS_INCREASE"); // שאר הגבולות חלים
+  assert.equal((await call("save_proposal", proposal())).calendarChecked, false);
+  const [saved] = await proposalsOf("dana");
+  assert.deepEqual([saved.data().status, saved.data().calendarChecked, saved.data().busy], ["pending", false, []]);
+  const { call: run } = await connect("1", "execute", await given("dana", "approved"));
+  assert.equal((await run("get_calendar_availability", week)).error, "CALENDAR_NOT_SHARED");
+  assert.equal((await run("save_proposal", proposal())).error, "CALENDAR_NOT_SHARED");
+  assert.equal(fake.writes, 0);
+});
+
+test("ההצעה שומרת שעות תפוסות בלבד, בלי כותרות", async () => {
+  fake.add(CALENDARS[1], "a", day(3), "10:00", "11:00");
+  await (await connect("1")).call("save_proposal", proposal());
+  const [saved] = await proposalsOf("dana");
+  assert.deepEqual([saved.data().calendarChecked, saved.data().busy], [true, [{ date: day(3), start: "10:00", minutes: 60 }]]);
 });
 
 test("ההצעה תקפה עד תחילת האימון הראשון שבה", async () => {

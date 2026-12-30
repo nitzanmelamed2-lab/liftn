@@ -115,7 +115,12 @@ const millis = (data) => Object.fromEntries(Object.entries(data).map(([key, x]) 
 const read = async (uid, name, order, count) => (await getDocs(query(mine(uid, name), orderBy(order, "desc"), limit(count)))).docs.map((d) => ({ ...millis(d.data()), id: d.id }));
 const agentDoc = (uid, name, id) => doc(db, "users", uid, name, id);
 export const agentRemote = (uid) => ({
-  hasAccess: async () => (await getDoc(agentDoc(uid, "agentAccess", "main"))).data()?.enabled === true,
+  // autoSince: ממתי אישור מבוצע לבד. קובע השרת
+  loadAccess: async () => { const data = (await getDoc(agentDoc(uid, "agentAccess", "main"))).data(); return { enabled: data?.enabled === true, autoSince: data?.autoSince?.toMillis() ?? null }; },
+  loadRequest: async () => { const data = (await getDoc(agentDoc(uid, "agentRequests", "current"))).data(); return data ? millis(data) : null; },
+  // fields: kind, ובעריכה גם proposalId ו-sessions. הכללים מתירים בקשה פתוחה אחת
+  request: (fields) => setDoc(agentDoc(uid, "agentRequests", "current"), { ...fields, status: "waiting", createdAt: serverTimestamp() }),
+  cancelRequest: () => updateDoc(agentDoc(uid, "agentRequests", "current"), { status: "cancelled", cancelledAt: serverTimestamp() }),
   loadProposals: () => read(uid, "proposals", "createdAt", 5),
   loadProposal: async (id) => { const data = (await getDoc(agentDoc(uid, "proposals", id))).data(); return data ? { ...millis(data), id } : null; },
   loadQuestion: async () => (await read(uid, "agentQuestions", "createdAt", 1))[0] ?? null,

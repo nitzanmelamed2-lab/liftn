@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { FieldValue, Timestamp } from "@google-cloud/firestore";
 import { resolveAccount } from "./accounts.js";
 import { eventId, getEvent, listEvents, putEvent } from "./calendar.js";
-import { addDays, israelInstant, todayInIsrael, weekToPlan, ZONE } from "./dates.js";
+import { addDays, israelInstant, todayInIsrael, weekToPlan, ZONE } from "../app/agent/dates.js";
 import { PLAN } from "./scenarios.js";
 import { callTool } from "./tools.js";
 

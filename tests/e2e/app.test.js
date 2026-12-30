@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { after, before, describe, test } from "node:test";
 import { promisify } from "node:util";
 import { lastFullWeekStart, todayInIsrael } from "../../app/workouts/log.js";
+import { startFakeCalendar } from "../../agent/test/fake-calendar.js";
 import { WORKER_URL } from "../../app/chat/client.js";
 import { recipeOf } from "../../app/nutrition/recipes.js";
 import { allDocuments, clear, put, resetCodes, start, users } from "./harness.js";
@@ -334,10 +335,17 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const { page, email } = await signedUp(options);
     await finish(page);
     const uid = await uidOf(email), save = (path, data) => put(`users/${uid}/${path}`, fieldsOf(data).mapValue.fields);
-    await save("agentAccess/main", { enabled: true });
+    await save("agentAccess/main", { enabled: true, autoSince: ago(600) });
+    // ה-Worker מזויף: שום בקשה לא יוצאת לרשת. start: מה הוא עונה
+    const calls = [], worker = { calls, start: () => [202, { started: true }] };
+    await page.context().route(`${WORKER_URL}/agent`, async (route) => {
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization" } });
+      calls.push([route.request().method(), route.request().postData(), Boolean(route.request().headers().authorization)]);
+      const [status, json] = worker.start(); await route.fulfill({ status, json, headers: { "access-control-allow-origin": "*" } });
+    });
     for (const [path, data] of Object.entries(documents)) await save(path, data);
     await page.reload(); await page.waitForSelector(".hero");
-    return { page, email, save };
+    return { page, email, save, uid, worker };
   }
   // הגדלה ל-200%, ורווח בין המסך לתוכן גם בטלפון הכי צר (UX-10)
   const large = async (page, name) => {
@@ -400,13 +408,79 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await app.disconnect(page, false); await press(page, "אישור ההצעה"); await stateOf(page, "approved");
   });
 
+  // הריצה של GitHub, עם הקוד האמיתי: agent/run.js, שרת ה-MCP והכללים. רק Claude ויומן Google מזויפים
+  const runCheck = (uid, calendar) => promisify(execFile)(process.execPath, ["agent/run.js", "check"], { env: { PATH: process.env.PATH, FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080", GOOGLE_CLOUD_PROJECT: "demo-liftn", AGENT_TEST_USERS: uid,
+    AGENT_CALENDARS: "one@group.calendar.google.com", LIFTN_CALENDAR_URL: calendar.url, CLAUDE_BIN: new URL("../../agent/test/fake-claude.js", import.meta.url).pathname, LIFTN_LOCAL_LOGIN: "1", FAKE_CLAUDE: "work" } });
+  // חוזרים לאפליקציה: היא בודקת מה חדש, בלי טעינה מחדש
+  const wake = (page) => page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  const planFor = async (page) => {
+    await page.goto(`${app.url}#/workouts`); await page.check("[name=experience][value=some]");
+    await page.getByRole("button", { name: "בניית התוכנית" }).click(); await page.getByRole("heading", { name: "השבוע שלי" }).waitFor();
+  };
+
+  test("הסוכן: המסלול המלא מהאפליקציה: בקשה, עריכה, אישור וביצוע (AGT-04, UX-08)", async () => {
+    const calendar = await startFakeCalendar();
+    try {
+      const { page, email, uid, worker } = await agentAccount(); await planFor(page);
+      const docs = async (name) => Object.entries(await documentsOf(email)).filter(([path]) => path.startsWith(`${name}/`)).map(([path, fields]) => ({ id: path.split("/")[1], ...plain({ mapValue: { fields } }) }));
+      await page.goto(`${app.url}#/agent`); await page.getByRole("button", { name: "בקשת הצעה לשבוע" }).waitFor(); await checkPage(page, "לפני בקשה"); await large(page, "לפני בקשה");
+      await press(page, "בקשת הצעה לשבוע"); await stateOf(page, "waiting"); await checkPage(page, "בקשה מחכה"); await large(page, "בקשה מחכה");
+      assert.deepEqual(worker.calls, [["POST", null, true]]); // בלי תוכן
+      await runCheck(uid, calendar); await wake(page); await stateOf(page, "pending");
+      const [first] = await docs("proposals"); assert.equal(first.status, "pending"); assert.equal(calendar.writes, 0);
+      // עריכה: בעיה מופיעה ליד השדה, ולא נשלחת
+      await page.goto(`${app.url}#/agent/proposal/${first.id}`); await page.getByRole("link", { name: "עריכת ההצעה" }).click(); await at(page, `agent/proposal/${first.id}/edit`);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/edit-360.png`, fullPage: true });
+      await checkPage(page, "עריכה"); await large(page, "עריכה");
+      await page.fill("#s0e0-sets", "9"); await press(page, "שמירת העריכה"); await page.getByText("הכי הרבה שאפשר").waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement.id), "s0e0-sets"); assert.equal((await docs("agentRequests"))[0].kind, "week");
+      await page.fill("#s0e0-sets", ""); await press(page, "שמירת העריכה"); await page.getByText("סטים: מ-1 עד 10").waitFor();
+      await page.fill("#s0e0-sets", String(first.after[0].exercises[0].sets)); await page.fill("#s0-start", "16:30"); await page.fill("#s0e0-weightKg", "0");
+      await press(page, "שמירת העריכה"); await stateOf(page, "checking"); await at(page, `agent/proposal/${first.id}`); await checkPage(page, "עריכה נבדקת");
+      assert.equal(await page.getByRole("button", { name: "אישור ההצעה" }).count(), 0);
+      await runCheck(uid, calendar); await wake(page); await page.getByRole("link", { name: "לגרסה החדשה" }).click(); await stateOf(page, "pending"); await page.getByText("ההצעה נערכה על ידך").waitFor();
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/new-version-360.png`, fullPage: true });
+      assert.equal(calendar.writes, 0);
+      await press(page, "אישור ההצעה"); await stateOf(page, "approved"); assert.equal(worker.calls.length, 3);
+      await runCheck(uid, calendar); await wake(page); await stateOf(page, "done");
+      const all = await docs("proposals"); assert.deepEqual(all.map((p) => p.status).sort(), ["done", "expired"]);
+      const starts = [...calendar.events("one@group.calendar.google.com").values()].map((e) => e.start.dateTime.slice(11, 16)).sort(); assert.equal(starts.length, first.after.length); assert.equal(starts[0], "16:30");
+      await page.goto(`${app.url}#/agent`); await page.getByRole("button", { name: "בקשת הצעה לשבוע" }).waitFor();
+    } finally { await calendar.stop(); }
+  });
+
+  test("הסוכן: ביטול בקשה, הפעלה שלא הצליחה, שרת שדוחה עריכה, ואישור ישן (AGT-12, PRD 11.3)", async () => {
+    const calendar = await startFakeCalendar();
+    try {
+      const { page, email, uid, save, worker } = await agentAccount(); await planFor(page);
+      const requestNow = async () => plain({ mapValue: { fields: (await documentsOf(email))["agentRequests/current"] } });
+      worker.start = () => [503, { code: "NO_TRIGGER" }];
+      await page.goto(`${app.url}#/agent`); await press(page, "בקשת הצעה לשבוע"); await page.getByText("ההפעלה המיידית לא הצליחה").waitFor(); await checkPage(page, "הפעלה שלא הצליחה");
+      await press(page, "ביטול הבקשה"); await stateOf(page, "idle"); assert.equal((await requestNow()).status, "cancelled");
+      await runCheck(uid, calendar); assert.equal(Object.keys(await documentsOf(email)).filter((path) => path.startsWith("agentRuns/")).length, 0);
+      // היומן לא זמין: ההצעה נשמרת, והמסך אומר שלא נבדקה
+      worker.start = () => [202, {}]; calendar.down = ["one@group.calendar.google.com"];
+      await press(page, "בקשת הצעה לשבוע"); await runCheck(uid, calendar); await wake(page); await page.getByRole("link", { name: "לצפייה בהצעה" }).click();
+      await page.getByText("היומן לא נבדק").waitFor(); await checkPage(page, "היומן לא נבדק"); await large(page, "היומן לא נבדק");
+      // השרת דוחה את העריכה, הסיבה מופיעה והערכים נשמרים לניסיון הבא
+      await page.getByRole("link", { name: "עריכת ההצעה" }).click(); await page.fill("#s0-start", "07:15"); await press(page, "שמירת העריכה"); await stateOf(page, "checking");
+      await runCheck(uid, calendar); await wake(page); await page.getByText("העריכה לא נשמרה").waitFor(); await page.getByText("היומן לא זמין כרגע").waitFor(); await checkPage(page, "עריכה שנדחתה");
+      await page.getByRole("link", { name: "עריכת ההצעה" }).click(); assert.equal(await page.inputValue("#s0-start"), "07:15"); await page.getByRole("link", { name: "בלי לשמור" }).click();
+      await press(page, "אישור ההצעה"); await stateOf(page, "approved"); await runCheck(uid, calendar); await wake(page); await page.getByText("היומן לא היה זמין, ולכן לא עודכן").waitFor();
+      assert.equal(calendar.writes, 0); await press(page, "ביטול האישור"); await stateOf(page, "cancelled");
+      // אישור מלפני הביצוע האוטומטי
+      await save("proposals/old", { ...PROPOSAL, status: "approved", decidedAt: ago(700), createdAt: new Date() }); await page.reload(); await page.goto(`${app.url}#/agent/proposal/old`); await page.getByText("לא תבוצע לבד").waitFor();
+      await runCheck(uid, calendar); assert.equal((await documentsOf(email))["proposals/old"].status.stringValue, "approved");
+    } finally { await calendar.stop(); }
+  });
+
   test("הסוכן: מענה לשאלה במקלדת, ותשובה אחת בלבד (AGT-11)", async () => {
     const { page, email } = await agentAccount({ "agentQuestions/q1": { question: "בוקר או ערב?", why: "שניהם פנויים", createdAt: ago(5) }, "agentRuns/r1": RUN });
     await page.getByRole("link", { name: "לשאלה" }).focus(); await page.keyboard.press("Enter"); await at(page, "agent");
     await checkPage(page, "שאלה"); await large(page, "שאלה");
     await press(page, "שליחת התשובה"); await page.getByText("צריך לכתוב תשובה").waitFor();
     await page.keyboard.type("רק בבוקר"); await page.keyboard.press("Tab"); await page.keyboard.press("Enter");
-    await page.getByText("התשובה שלך נשמרה").waitFor();
+    await stateOf(page, "waiting"); // התשובה מפעילה תכנון חדש
     assert.equal((await documentsOf(email))["agentQuestions/q1"].answer.stringValue, "רק בבוקר");
     assert.equal(await page.locator("#answer").count(), 0);
   });

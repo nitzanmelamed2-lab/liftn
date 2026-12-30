@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { FieldValue, Firestore } from "@google-cloud/firestore";
 import { testUserIds } from "./accounts.js";
-import { addDays, lastFullWeek, todayInIsrael } from "./dates.js";
+import { addDays, lastFullWeek, todayInIsrael } from "../app/agent/dates.js";
 import { weekApplies } from "../app/workouts/week.js";
 
 const LOOK_BACK_DAYS = 56; // עד כמה אחורה מחפשים את "הפעם הקודמת" של תרגיל

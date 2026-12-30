@@ -35,6 +35,10 @@ const start = async (vars) => {
         toFirestore.push({ url: request.url, method: request.method, auth: request.headers.get("authorization"), body: request.method === "POST" ? await request.json() : null });
         return firestore(pathname);
       }
+      if (hostname === "api.github.com") {
+        toGitHub.push({ url: request.url, method: request.method, headers: Object.fromEntries(request.headers), body: await request.json() });
+        return github();
+      }
       if (hostname !== "generativelanguage.googleapis.com") throw new Error(`unexpected ${hostname}`);
       toGemini.push({ pathname, headers: Object.fromEntries(request.headers), body: await request.json() });
       return gemini();
@@ -48,12 +52,14 @@ let mf;
 let toGemini = [];
 let gemini;
 let toFirestore = [];
+let toGitHub = [];
+let github;
 let firestore;
 const noData = (path) => (path.endsWith(":runQuery") ? Response.json([{ readTime: "2026-12-29T10:00:00Z" }]) : Response.json({ error: { status: "NOT_FOUND" } }, { status: 404 }));
 // המגבלה לדקה נבדקת בנפרד, כדי שלא תעצור את שאר הבדיקות.
 before(async () => { mf = await start({ MINUTE_LIMIT: 1000 }); });
 after(() => mf.dispose());
-beforeEach(() => { toGemini = []; gemini = ok("שלום"); toFirestore = []; firestore = noData; });
+beforeEach(() => { toGemini = []; gemini = ok("שלום"); toFirestore = []; firestore = noData; toGitHub = []; github = () => new Response(null, { status: 204 }); });
 
 const now = () => Math.floor(Date.now() / 1000);
 function token(uid, { claims = {}, key = real.privateKey, kid = "k1" } = {}) {
@@ -396,4 +402,61 @@ test("הדוגמה על החמצה מגיעה ל-Gemini רק כשכתבו על �
   assert.doesNotMatch(toGemini[0].body.system_instruction, /מתי משלימות/);
   await send(auth, { body: { coach: "lia", message: "פספסתי אימון" } });
   assert.match(toGemini[1].body.system_instruction, /מתי משלימות/);
+});
+
+// ---- הפעלת הסוכן ----
+const TRIGGER = "fake-dispatch-token";
+async function trigger(auth, { worker, ...init } = {}) {
+  const response = await worker.dispatchFetch("https://worker.test/agent", { method: "POST", headers: { origin: SITE, ...(auth && { authorization: `Bearer ${auth}` }) }, ...init });
+  const text = await response.text();
+  assert.doesNotMatch(text + JSON.stringify([...response.headers]), new RegExp(TRIGGER)); // הטוקן לא חוזר בשום תשובה
+  return { status: response.status, ...JSON.parse(text) };
+}
+
+test("הפעלת הסוכן: פנייה אחת קבועה ל-GitHub, בלי משתמש ובלי תוכן מהבקשה", async () => {
+  const worker = await start({ AGENT_DISPATCH_TOKEN: ` ${TRIGGER}\n`, AGENT_GAP_SECONDS: 0 });
+  try {
+    const result = await trigger(await token("tester-1"), { worker, body: JSON.stringify({ task: "good-week", ref: "evil", uid: "x" }) });
+    assert.deepEqual(result, { status: 202, started: true });
+    const [{ url, method, headers, body }] = toGitHub;
+    assert.equal(toGitHub.length, 1); assert.equal(method, "POST");
+    assert.equal(url, "https://api.github.com/repos/nitzanmelamed2-lab/liftn/actions/workflows/agent-proposal.yml/dispatches");
+    assert.equal(headers.authorization, `Bearer ${TRIGGER}`);
+    assert.deepEqual(body, { ref: "main", inputs: { task: "check" } });
+    assert.doesNotMatch(JSON.stringify(toGitHub), /tester|someone@example|Someone|evil|good-week/);
+    assert.equal(toGemini.length, 0);
+    // GitHub סירבה או לא זמינה: קוד כללי בלבד
+    github = () => Response.json({ message: `Bad credentials ${TRIGGER}` }, { status: 401 });
+    assert.deepEqual(await trigger(await token("tester-1"), { worker }), { status: 502, code: "TRIGGER_FAILED" });
+    github = () => { throw new Error("down"); };
+    assert.deepEqual(await trigger(await token("tester-1"), { worker }), { status: 502, code: "TRIGGER_FAILED" });
+  } finally { await worker.dispose(); }
+});
+
+test("הפעלת הסוכן: חשבון רגיל, כניסה לא תקינה ומתודה אחרת נדחים, ובלי טוקן הצ׳ט ממשיך לעבוד", async () => {
+  const worker = await start({ AGENT_DISPATCH_TOKEN: TRIGGER });
+  try {
+    assert.deepEqual(await trigger(await token("regular"), { worker }), { status: 403, code: "NOT_TEST_USER" });
+    for (const bad of [undefined, "x.y.z", await token("tester-1", { key: stranger.privateKey }), await token("tester-1", { claims: { exp: now() - 120 } })]) {
+      assert.equal((await trigger(bad, { worker })).status, 401);
+    }
+    assert.equal((await trigger(await token("tester-1"), { worker, method: "GET" })).status, 404);
+    assert.equal(toGitHub.length, 0);
+  } finally { await worker.dispose(); }
+  assert.deepEqual(await trigger(await token("tester-1"), { worker: mf }), { status: 503, code: "NO_TRIGGER" });
+  assert.equal((await send(await token("chat-without-trigger"))).status, 200);
+});
+
+test("הפעלת הסוכן: רווח בין הפעלות ומגבלה יומית, לכל חשבון בנפרד, גם בפניות מקבילות", async () => {
+  const spaced = await start({ AGENT_DISPATCH_TOKEN: TRIGGER }), capped = await start({ AGENT_DISPATCH_TOKEN: TRIGGER, AGENT_GAP_SECONDS: 0, AGENT_DAILY_LIMIT: 2 });
+  try {
+    const both = await Promise.all([1, 2, 3].map(async () => trigger(await token("tester-1"), { worker: spaced })));
+    assert.deepEqual(both.map((r) => r.status).sort(), [202, 429, 429]);
+    const refused = both.find((r) => r.status === 429);
+    assert.equal(refused.code, "TOO_SOON"); assert.ok(refused.retryAfter > 0 && refused.retryAfter <= 20);
+    assert.equal((await trigger(await token("tester-2"), { worker: spaced })).status, 202);
+    for (const expected of [202, 202, 429]) assert.equal((await trigger(await token("tester-1"), { worker: capped })).status, expected);
+    assert.equal((await trigger(await token("tester-1"), { worker: capped })).code, "AGENT_DAY_LIMIT");
+    assert.equal(toGitHub.length, 4);
+  } finally { await spaced.dispose(); await capped.dispose(); }
 });
