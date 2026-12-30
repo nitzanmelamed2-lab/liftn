@@ -1,10 +1,12 @@
 // כל הקריאות והכתיבות ל-Firestore. ההרשאות עצמן נאכפות ב-firestore.rules.
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch,
+  collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-lite.js";
 import { db } from "./firebase.js";
 import { OWNED } from "./owned.js";
 import { MIN_BMI, bmi } from "./avatar/body.js";
+import { clampCups } from "./nutrition/diary.js";
+import { todayInIsrael } from "./workouts/log.js";
 
 const mine = (uid, name) => collection(db, "users", uid, name);
 const profileRef = (uid) => doc(db, "users", uid, "profile", "main");
@@ -33,6 +35,8 @@ export async function saveAnswers(uid, { profile, goal, weightKg }) {
   const batch = writeBatch(db), before = await loadGoalAndWeight(uid), now = { createdAt: serverTimestamp() };
   batch.set(profileRef(uid), { ...profile, updatedAt: serverTimestamp() });
   if (!goal) for (const old of (await getDocs(mine(uid, "goals"))).docs) batch.delete(old.ref);
+  // SAF-02: במעבר ל"ללא יעדים" נמחקים גם יעדי הקלוריות
+  if (profile.noTargets) for (const old of (await getDocs(mine(uid, "nutritionTargets"))).docs) batch.delete(old.ref);
   const newWeight = weightKg !== undefined && weightKg !== before.weightKg, weightRef = newWeight ? doc(mine(uid, "weights")) : before.weightRef;
   if (newWeight) batch.set(weightRef, { weightKg, ...now });
   // AVA-05: יעד מתחת לגבול ה-BMI מותר רק למי שכבר שם. השקילה מצורפת, והכללים משווים אליה
@@ -74,6 +78,37 @@ export const workoutsRemote = (uid) => ({
     return { pain: all };
   }),
 });
+
+// ---- תזונה (NUT-01 עד NUT-04, NUT-17 עד NUT-19). המבנה: PRD 4.2 ----
+const MANY_DAYS = 60, MANY_ITEMS = 1500, MANY_TARGETS = 100;
+// היעד בתוקף מהיום שבו נשמר, לפי השעון של השרת. לכן אי אפשר לשמור יעד לימים שעברו
+const asTarget = ({ createdAt, ...target }) => ({ ...target, from: todayInIsrael(createdAt?.toDate() ?? new Date()) });
+export const nutritionRemote = (uid) => ({
+  loadItems: async (from) => (await getDocs(query(mine(uid, "foodLog"), where("date", ">=", from), orderBy("date", "desc"), limit(MANY_ITEMS)))).docs.map((d) => ({ ...plain(d.data()), id: d.id })),
+  saveItem: (id, item) => setDoc(doc(db, "users", uid, "foodLog", id), { ...item, updatedAt: serverTimestamp() }),
+  deleteItem: (id) => deleteDoc(doc(db, "users", uid, "foodLog", id)),
+  loadDays: async () => (await getDocs(query(mine(uid, "nutritionDays"), orderBy("date", "desc"), limit(MANY_DAYS)))).docs.map((d) => plain(d.data())),
+  // changed: המספר היומי שונה כאן. אחרת נשאר מה שכבר בשרת
+  saveDay: (date, { delta, goal, changed }) => runTransaction(db, async (tx) => {
+    const ref = doc(db, "users", uid, "nutritionDays", date), saved = (await tx.get(ref)).data();
+    const keep = changed ? goal : saved?.goal ?? goal, day = { cups: clampCups((saved?.cups ?? 0) + delta), ...(keep !== undefined && { goal: keep }) };
+    tx.set(ref, { ...day, date, updatedAt: serverTimestamp() });
+    return day;
+  }),
+  loadTargets: async () => (await getDocs(query(mine(uid, "nutritionTargets"), orderBy("createdAt", "desc"), limit(MANY_TARGETS)))).docs.map((d) => asTarget(d.data())),
+  loadWeight: async () => { const last = await latest(uid, "weights"); return last ? { id: last.id, weightKg: last.data().weightKg } : null; },
+});
+// יעד חדש הוא מסמך חדש. missing: רק נתונים שחסרו לנוסחה, ושאר הפרופיל לא משתנה (NUT-18)
+export async function saveNutritionTarget(uid, { missing = {}, weight, target }) {
+  const batch = writeBatch(db), now = serverTimestamp(), { weightKg, ...details } = missing;
+  if (Object.keys(details).length) batch.update(profileRef(uid), { ...details, updatedAt: now });
+  const weightRef = weightKg === undefined ? null : doc(mine(uid, "weights"));
+  if (weightRef) batch.set(weightRef, { weightKg, createdAt: now });
+  const latestWeight = weightRef ? { id: weightRef.id, weightKg } : weight, saved = { ...target, weightId: latestWeight.id };
+  batch.set(doc(mine(uid, "nutritionTargets")), { ...saved, createdAt: now });
+  await batch.commit();
+  return { target: { ...saved, from: todayInIsrael() }, weight: latestWeight };
+}
 
 // ---- הסוכן (AGT-04, AGT-08, AGT-09, AGT-11, AGT-12). את התוכן כותב רק השרת שלו ----
 const millis = (data) => Object.fromEntries(Object.entries(data).map(([key, x]) => [key, x?.toMillis ? x.toMillis() : x]));

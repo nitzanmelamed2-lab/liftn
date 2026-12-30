@@ -12,14 +12,14 @@ import { passwordError } from "./errors.js";
 const row = (href, title, text) => el("a", { class: "row plain", href }, words(title, text), go());
 const DIALOG = "card m-auto max-w-[24rem] w-[calc(100%-2.5rem)] text-text";
 
-export function settings({ user, profile, store, back }) {
+export function settings({ user, profile, store, food, back }) {
   const alert = el("p", { class: "alert", role: "alert" }), leave = async (button) => {
     try { await busy(button, async () => { await signOut(auth); }); } catch { alert.textContent = "היציאה לא הצליחה. אפשר לנסות שוב."; }
   };
   // רישום שעוד לא נשלח נמחק ביציאה, ולכן שואלים קודם
   const dialog = el("dialog", { class: DIALOG, "aria-labelledby": "unsent" },
     el("form", { method: "dialog", class: "stack" }, el("h2", { id: "unsent" }, "יש רישום שעוד לא נשלח"),
-      el("p", {}, "חלק מהאימונים שמורים רק בטלפון הזה, ויימחקו ביציאה. כדאי להתחבר לאינטרנט ולנסות שוב."),
+      el("p", {}, "חלק מהרישומים שמורים רק בטלפון הזה, ויימחקו ביציאה. כדאי להתחבר לאינטרנט ולנסות שוב."),
       el("button", { class: "btn", value: "stay" }, "להישאר"), el("button", { class: "btn btn-outline", value: "leave" }, "לצאת ולמחוק את הרישום")));
   return el("main", { class: "page with-nav" },
     el("div", { class: "headline" }, backButton("חזרה לפרופיל", () => back("profile")), el("h1", { tabindex: "-1" }, "הגדרות"), me()),
@@ -34,15 +34,16 @@ export function settings({ user, profile, store, back }) {
     alert,
     el("button", { class: "btn btn-outline", type: "button", onclick: async (event) => {
       const button = event.currentTarget;
-      if (store.waiting()) await busy(button, () => Promise.race([store.sync(), new Promise((resolve) => { setTimeout(resolve, 5000); })]));
-      if (!store.waiting()) return leave(button);
+      const unsent = () => store.waiting() + food.waiting();
+      if (unsent()) await busy(button, () => Promise.race([Promise.all([store.sync(), food.sync()]), new Promise((resolve) => { setTimeout(resolve, 5000); })]));
+      if (!unsent()) return leave(button);
       dialog.returnValue = "";
       dialog.addEventListener("close", () => { if (dialog.returnValue === "leave") leave(button); }, { once: true });
       dialog.showModal();
     } }, "יציאה"), dialog);
 }
 
-export function deleteAccount({ user, store, setNotice }) {
+export function deleteAccount({ user, store, food, setNotice }) {
   const alert = el("p", { class: "alert", role: "alert" }), status = el("p", { class: "hint", role: "status" });
   const send = el("button", { class: "btn", type: "submit" }, "המשך למחיקה");
   const dialog = el("dialog", { class: DIALOG, "aria-labelledby": "sure" },
@@ -59,7 +60,7 @@ export function deleteAccount({ user, store, setNotice }) {
   return el("main", { class: "page with-nav" },
     el("div", { class: "topbar" }, backTo("#/settings", "חזרה להגדרות"), me()), el("h1", { tabindex: "-1" }, "מחיקת החשבון"),
     el("div", { class: "card stack" },
-      el("p", {}, "יימחקו החשבון וכל מה ששמור בו: התשובות לשאלון, יעדים, שקילות, אימונים, הצעות וזיכרון המאמן."),
+      el("p", {}, "יימחקו החשבון וכל מה ששמור בו: התשובות לשאלון, יעדים, שקילות, יומן האכילה והמים, אימונים, הצעות וזיכרון המאמן."),
       el("p", {}, "אירועים שכבר נכתבו ליומן Google של חשבון בדיקה לא נמחקים.")),
     el("form", { class: "stack", novalidate: true, onsubmit: async (event) => {
       event.preventDefault();
@@ -71,12 +72,12 @@ export function deleteAccount({ user, store, setNotice }) {
         if (!await confirmed()) return;
         try {
           status.textContent = "מוחקים את הנתונים…";
-          await store.pause(); // שום אימון לא נשלח אחרי שהנתונים נמחקו
+          await Promise.all([store.pause(), food.pause()]); // שום רישום לא נשלח אחרי שהנתונים נמחקו
           await deleteAllData(user.uid);
           setNotice("החשבון וכל הנתונים נמחקו.");
           await deleteUser(user);
         } catch {
-          store.resume();
+          store.resume(); food.resume();
           setNotice("");
           status.textContent = "";
           alert.textContent = "המחיקה לא הושלמה. החשבון עדיין קיים, וייתכן שחלק מהנתונים כבר נמחקו. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.";

@@ -1,25 +1,28 @@
-// תזונה: מתכונים עם סינון (REC-01 עד REC-08), וחיפוש מאכלים במאגר "צמרת" (NUT-05, NUT-15).
-// אין כאן יעד או סיכום קלוריות. למי שבלי יעדים הערכים סגורים עד שלוחצים (SAF-02).
+// תזונה: היומן והמים של היום, מתכונים עם סינון (REC-01 עד REC-08), וחיפוש מאכלים במאגר "צמרת" (NUT-05, NUT-15).
+// למי שבלי יעדים: רק מים, מתכונים ומאכלים, והערכים סגורים עד שלוחצים (SAF-02).
 import { el, icon } from "../ui/dom.js";
+import { numberField, readNumber } from "../ui/form.js";
 import { backButton, backTo, facts, go, headline, me, words } from "../ui/parts.js";
+import { syncStatus } from "../workouts/screens.js";
 import { todayInIsrael } from "../workouts/log.js";
 import { loadFoods, foodOf, searchFoods } from "../nutrition/foods.js";
 import { GROUPS, KOSHER, ideas, isEmpty, labels, matching, mealAt, notKosher, ways } from "../nutrition/recipe-filter.js";
+import { GRAM, amountProblem, fromFood, fromRecipe, mealNow, mealOfRecipe } from "../nutrition/diary.js";
 import { pictureOf } from "../nutrition/pictures.js";
 import { recipeOf } from "../nutrition/recipes.js";
+import { addForm, careful, dayCard, dayNav, dayPath, itemScreen, mealList, openDay, otherDay, targetOffer, valuesText, waterCard } from "./diary.js";
+import { targetScreen } from "./target.js";
 
 const HOME = "nutrition", RECIPES = "nutrition/recipes", FOODS = "nutrition/foods", PAGE = 30;
 const ICONS = { בוקר: "coffee", צהריים: "bowl-food", ערב: "cooking-pot", נשנוש: "carrot", קינוח: "cookie", תוספת: "leaf" };
 const NOT_CERTIFIED = "הכשרות לפי המרכיבים בלבד. זו לא תעודת כשרות.";
 
-// הסינון והחיפוש נשארים כשחוזרים ממתכון או ממאכל, ונמחקים ביציאה מהחשבון
-const fresh = () => ({ filter: {}, open: false, query: "", limit: PAGE });
+// date, meal: לאן מוסיפים. ריק: היום, והארוחה לפי השעה. הסינון והחיפוש נשארים כשחוזרים ממתכון או ממאכל, ונמחקים ביציאה מהחשבון
+const fresh = () => ({ filter: {}, open: false, query: "", limit: PAGE, date: null, meal: null, from: HOME });
 let state = fresh();
 export function forgetNutrition() { state = fresh(); }
 
 // ---- חלקים משותפים ----
-// התשובות לא ידועות (פרופיל חלקי): מתנהגים כמו "ללא יעדים"
-const careful = (profile) => Boolean(profile.partial || profile.noTargets !== false);
 const top = (...content) => el("div", { class: "topbar" }, ...content, me());
 const thumb = (name, tone = 0) => el("span", { class: "thumb", "data-tone": tone % 3 }, icon(name, 30));
 const out = (href, ...content) => el("a", { href, target: "_blank", rel: "noopener" }, ...content, el("span", { class: "sr-only" }, " (נפתח בלשונית חדשה)"));
@@ -53,13 +56,21 @@ function valuesCard(profile, title, ...content) {
 }
 
 // ---- הלשונית ----
-function home() {
+const plainFrame = (title, ...content) => el("main", { class: "page with-nav" }, top(backTo(`#/${dayPath(state.date ?? todayInIsrael())}`, "לתזונה")), el("h1", { tabindex: "-1" }, title), ...content);
+function home(context, date) {
+  const { profile, food } = context, isToday = date === todayInIsrael(), full = !careful(profile);
+  const addTo = (meal) => { state.meal = meal; context.go(FOODS); };
   const meal = mealAt(new Date().getHours());
   const link = (href, name, title, line, tone) => el("li", {}, el("a", { class: "row", href: `#/${href}`, "data-key": href }, thumb(name, tone), words(title, line), go()));
   return el("main", { class: "page with-nav" }, headline("תזונה"),
+    full && [dayNav(date), otherDay(date), isToday && targetOffer(context), el("div", { class: "duo" }, dayCard(context, date), waterCard(context, { settings: true, date }))],
+    !full && waterCard(context, { settings: true }),
+    syncStatus(food),
+    profile.partial && el("p", { class: "notice" }, "כדי לפתוח את יומן האכילה צריך חיבור לאינטרנט. מים אפשר לרשום גם עכשיו."),
+    full && mealList(context, date, addTo),
     el("ul", { class: "stack !gap-3 wide-2" }, link(FOODS, "magnifying-glass", "חיפוש מאכל", "ערכים ממאגר משרד הבריאות", 1), link(RECIPES, "book-open", "מתכונים", "102 מתכונים, עם סינון", 2)),
-    el("section", { class: "part", "aria-labelledby": "ideas" }, el("h2", { id: "ideas" }, meal === "נשנוש" ? "רעיונות לנשנוש" : `רעיונות לארוחת ${meal}`), el("ul", { class: "stack !gap-3 wide-2" }, ideas(meal, todayInIsrael()).map(recipeRow))),
-    el("p", { class: "hint" }, "יומן אכילה, תפריט יומי וצילום ארוחה עוד לא נבנו."));
+    isToday && el("section", { class: "part", "aria-labelledby": "ideas" }, el("h2", { id: "ideas" }, meal === "נשנוש" ? "רעיונות לנשנוש" : `רעיונות לארוחת ${meal}`), el("ul", { class: "stack !gap-3 wide-2" }, ideas(meal, todayInIsrael()).map(recipeRow))),
+    el("p", { class: "hint" }, full ? "תפריט יומי, ארוחות שמורות וצילום ארוחה עוד לא נבנו." : "צילום ארוחה עוד לא נבנה."));
 }
 
 // ---- מתכונים ----
@@ -87,8 +98,15 @@ function recipeList() {
     list.hidden = !recipes.length;
   }
   update();
-  return el("main", { class: "page with-nav" }, top(backTo(`#/${HOME}`, "לתזונה")), el("h1", { tabindex: "-1" }, "מתכונים"), box,
+  return el("main", { class: "page with-nav" }, top(backTo(`#/${dayPath(state.date ?? todayInIsrael())}`, "לתזונה")), el("h1", { tabindex: "-1" }, "מתכונים"), box,
     el("div", { class: "flex flex-wrap items-center justify-between gap-x-4" }, found, clear), chosen, nothing, list);
+}
+
+// שלושתם בשורה אחת, ובגופן גדול אחד מתחת לשני
+function recipeFacts(recipe) {
+  const list = facts([["timer", minutes(recipe.minutes), "זמן"], ["users", recipe.servings === 1 ? "מנה אחת" : `${recipe.servings} מנות`, "כמות"], ["fork-knife", recipe.kosher, "לפי המרכיבים"]]);
+  list.classList.add("in-row");
+  return list;
 }
 
 // הקרדיט של NHLBI מילה במילה. ערכים שחישבנו לא מיוחסים אליהם
@@ -99,15 +117,28 @@ const credit = (recipe) => el("section", { class: "card stack !gap-1.5", "aria-l
     el("p", { class: "wrap-anywhere" }, "השם המקורי: ", el("bdi", { lang: "en" }, recipe.originalName)),
     el("p", {}, out(recipe.sourceUrl, "לספר המקורי באתר של NHLBI"), `, עמוד ${recipe.sourcePage}`)]);
 
-function recipePage({ profile, back }, id) {
+// UX-03: המסך של יום אחר. "להיום" משאיר את המסך, ומוסיף להיום
+const addingTo = ({ draw }) => { const date = state.date ?? todayInIsrael(); return { date, note: otherDay(date, () => { state.date = null; draw(); }) }; };
+function recipeAdd(context, recipe) {
+  const { date } = addingTo(context), result = el("p", { class: "font-strong", role: "status" }), item = fromRecipe(recipe);
+  const show = () => { const amount = readNumber(form, "amount"); result.textContent = amountProblem(amount, item.per) ? "" : valuesText({ ...item, amount }); };
+  const form = addForm(context, { date, meal: state.meal ?? mealOfRecipe(recipe, new Date().getHours()), make: () => item, readAmount: (node) => readNumber(node, "amount"),
+    fields: [numberField({ name: "amount", icon: "users", label: "כמה מנות", value: 1, min: 0, oninput: () => show() }), result] });
+  show();
+  return el("section", { class: "card stack", "aria-labelledby": "add" }, el("h2", { id: "add" }, "הוספה ליומן"), form);
+}
+
+function recipePage(context, id) {
+  const { profile, back } = context;
   const recipe = recipeOf(id);
   if (!recipe) return null;
   const adapted = recipe.source === "NHLBI" && !recipe.nutritionEstimated && recipe.translated.includes("הותאם"), warning = notKosher(recipe);
-  return el("main", { class: "page with-nav" }, top(backButton("חזרה", () => back(state.from === HOME ? HOME : RECIPES, id))),
+  return el("main", { class: "page with-nav" }, top(backButton("חזרה", () => back(state.from === RECIPES ? RECIPES : state.from, id))),
+    !careful(profile) && addingTo(context).note,
     dishPicture(recipe) ?? thumb(ICONS[recipe.meal]),
     el("h1", { tabindex: "-1" }, recipe.name),
     el("p", { class: "hint" }, [recipe.meal, ...recipe.styles].join(" · ")),
-    facts([["timer", minutes(recipe.minutes), "זמן"], ["users", recipe.servings === 1 ? "מנה אחת" : `${recipe.servings} מנות`, "כמות"], ["fork-knife", recipe.kosher, "לפי המרכיבים"]]),
+    recipeFacts(recipe),
     warning && el("p", { class: "notice" }, warning),
     el("p", { class: "hint" }, NOT_CERTIFIED),
     el("section", { class: "card stack !gap-2", "aria-labelledby": "ingredients" }, el("h2", { id: "ingredients" }, "מרכיבים"), el("ul", { class: "list-disc ps-5 stack !gap-1" }, recipe.ingredients.map((x) => el("li", {}, x)))),
@@ -115,6 +146,7 @@ function recipePage({ profile, back }, id) {
     recipe.tips && el("section", { class: "card lilac stack !gap-2", "aria-labelledby": "tips" }, el("h2", { id: "tips" }, "אפשר גם"), el("ul", { class: "list-disc ps-5 stack !gap-1" }, recipe.tips.map((x) => el("li", {}, x)))),
     valuesCard(profile, "ערכים למנה", recipe.nutritionEstimated && el("p", { class: "font-strong" }, "ערכים משוערים"), valueList(recipe.perServing),
       el("p", { class: "hint" }, `מקור הערכים: ${recipe.nutritionSource}${adapted ? ", לפי המתכון המקורי" : ""}`)),
+    !careful(profile) && recipeAdd(context, recipe),
     credit(recipe));
 }
 
@@ -139,13 +171,14 @@ function foodList() {
     return loadFoods().then(() => { ready = true; update(); }, () => { status.textContent = ""; place.replaceChildren(notLoaded(() => { input.focus(); load(); })); });
   }
   load();
-  return el("main", { class: "page with-nav" }, top(backTo(`#/${HOME}`, "לתזונה")), el("h1", { tabindex: "-1" }, "חיפוש מאכל"),
+  return el("main", { class: "page with-nav" }, top(backTo(`#/${dayPath(state.date ?? todayInIsrael())}`, "לתזונה")), el("h1", { tabindex: "-1" }, "חיפוש מאכל"),
     el("form", { role: "search", class: "field", onsubmit: (event) => { event.preventDefault(); input.blur(); } }, el("label", { for: "food" }, "שם המאכל"), el("div", { class: "field-box" }, el("span", { class: "badge" }, icon("magnifying-glass", 24)), input), el("p", { class: "hint", id: "food-hint" }, "למשל: עגבנייה, לחם מלא, יוגורט")),
     status, place, el("p", { class: "hint" }, SOURCE));
 }
 
 const round = (n) => Math.round(n * 10) / 10;
-function foodPage({ profile, back, draw }, code) {
+function foodPage(context, code) {
+  const { profile, back, draw } = context;
   const frame = (title, ...content) => el("main", { class: "page with-nav" }, top(backButton("חזרה לחיפוש", () => back(FOODS, code))), el("h1", { tabindex: "-1" }, title), ...content);
   const food = foodOf(code);
   if (food === undefined) {
@@ -155,24 +188,38 @@ function foodPage({ profile, back, draw }, code) {
     return frame("מאכל", place);
   }
   if (!food) return null;
-  const result = el("div", { class: "stack !gap-2", role: "status" });
-  const select = el("select", { class: "input", id: "unit", onchange: () => pick() }, el("option", { value: "" }, "100 גרם"), food.units.map(([name, grams], i) => el("option", { value: i }, `${name} (${round(grams)} גרם)`)));
-  function pick() {
-    const unit = food.units[select.value];
-    const values = unit ? Object.fromEntries(VALUES.map(([key]) => [key, typeof food[key] === "number" ? (key === "kcal" ? Math.round(food[key] * unit[1] / 100) : round(food[key] * unit[1] / 100)) : null])) : food;
-    result.replaceChildren(valueList(values), el("p", { class: "hint" }, unit ? "חישוב שלנו, לפי משקל היחידה במאגר." : "הערכים כמו שהם במאגר, ל-100 גרם."));
+  const result = el("div", { class: "stack !gap-2", role: "status" }), amount = numberField({ name: "amount", icon: "scales", label: "כמות", value: 100, min: 0, oninput: () => show() });
+  const input = amount.querySelector("input"), unitOf = () => food.units[select.value];
+  const select = el("select", { class: "input", id: "unit", onchange: () => { input.value = unitOf() ? 1 : 100; show(); } }, el("option", { value: "" }, GRAM), food.units.map(([name, grams], i) => el("option", { value: i }, `${name} (${round(grams)} גרם)`)));
+  const read = () => (input.validity.badInput || input.value.trim() === "" ? undefined : Number(input.value));
+  function show() {
+    const unit = unitOf(), n = read(), asIs = !unit && n === 100, item = fromFood(food, unit);
+    if (amountProblem(n, item.per)) return result.replaceChildren(el("p", { class: "hint" }, "הערכים יופיעו אחרי הזנת כמות."));
+    const by = n * (unit ? unit[1] : 1) / 100;
+    const values = asIs ? food : Object.fromEntries(VALUES.map(([key]) => [key, typeof food[key] === "number" ? (key === "kcal" ? Math.round(food[key] * by) : round(food[key] * by)) : null]));
+    result.replaceChildren(valueList(values), el("p", { class: "hint" }, asIs ? "הערכים כמו שהם במאגר, ל-100 גרם." : unit ? "חישוב שלנו, לפי משקל היחידה במאגר." : "חישוב שלנו, לפי הערכים ל-100 גרם."));
   }
-  pick();
-  return frame(food.name,
-    valuesCard(profile, "ערכים תזונתיים", food.units.length > 0 && el("div", { class: "field" }, el("label", { for: "unit" }, "כמות"), el("div", { class: "field-box" }, el("span", { class: "badge" }, icon("scales", 24)), select, icon("caret-down", 18))), result),
+  const pick = [amount, el("div", { class: "field" }, el("label", { for: "unit" }, "יחידה"), el("div", { class: "field-box" }, el("span", { class: "badge" }, icon("bowl-food", 24)), select, icon("caret-down", 18)))];
+  show();
+  const { date, note } = addingTo(context), full = !careful(profile);
+  return frame(food.name, full && note,
+    full ? el("section", { class: "card stack", "aria-labelledby": "values" }, el("h2", { id: "values" }, "ערכים תזונתיים"),
+      addForm(context, { date, meal: state.meal ?? mealNow(new Date().getHours()), make: () => fromFood(food, unitOf()), readAmount: read, fields: [...pick, result] }))
+      : valuesCard(profile, "ערכים תזונתיים", ...pick, result),
     el("section", { class: "card stack !gap-1.5", "aria-label": "מקור הנתונים" }, el("p", {}, SOURCE), el("p", {}, el("a", { href: "credits.html#foods" }, "על המאגר ותנאי השימוש"))));
 }
 
 // path: מה שאחרי nutrition/ בכתובת. null: אין מסך כזה
 export function nutritionScreen(context, [section, id, ...rest]) {
   if (rest.length) return null;
-  if (!section) { state.from = HOME; return home(); }
+  const full = !careful(context.profile);
+  if (!section || (section === "day" && full && id && openDay(id) && id !== todayInIsrael())) {
+    state.from = section ? `${HOME}/day/${id}` : HOME; state.date = id ?? null; state.meal = null;
+    return home(context, id ?? todayInIsrael());
+  }
   if (section === "recipes") { if (!id) { state.from = RECIPES; return recipeList(); } return recipePage(context, id); }
   if (section === "foods") return id ? foodPage(context, id) : foodList();
+  if (section === "target" && full && !id) return targetScreen(plainFrame, context);
+  if (section === "item" && full && id) return itemScreen(plainFrame, context, id);
   return null;
 }

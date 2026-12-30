@@ -105,6 +105,142 @@ service cloud.firestore {
       allow delete: if canErase(uid);
     }
 
+    // ---- תזונה (NUT-01 עד NUT-09, NUT-17 עד NUT-19) ----
+    // יעד יומי, כל אחד מסמך חדש (NUT-17). אי אפשר לשנות יעד קודם או לתת לו תאריך אחר, כי הזמן נקבע בשרת.
+    // SAF-01: אותן הגנות כמו ב-app/nutrition/target.js, ליעד מחושב ולידני. בדיקה משווה ביניהם.
+    match /users/{uid}/nutritionTargets/{docId} {
+      // Mifflin-St Jeor, כפול הפעילות ביום רגיל: הערכת הקלוריות לשמירה על המשקל
+      function maintenance(p, kg) {
+        return (9.99 * kg + 6.25 * p.heightCm - 4.92 * p.age + (p.sex == 'f' ? -161 : 5))
+          * (p.activity == 'low' ? 1.53 : (p.activity == 'medium' ? 1.76 : 2.0));
+      }
+      function enough(t, p, kg) {
+        let bmi = kg / ((p.heightCm / 100.0) * (p.heightCm / 100.0));
+        let stay = maintenance(p, kg);
+        return t.kcal >= (p.sex == 'f' ? 1200 : 1500)
+          && (bmi < 18.5 ? t.kcal >= stay
+            : (t.source == 'calculated' ? t.kcal >= (bmi < 25 ? stay : stay - 500)
+              : (bmi >= 25 || t.kcal >= stay * 0.9)));
+      }
+      // חלבון עד 35% מהקלוריות, שומן 20-35% ופחמימות 45-65%, עם מקום לעיגול
+      function balanced(t) {
+        return between(t.protein * 4.0 / t.kcal, 0.09, 0.36) && between(t.fat * 9.0 / t.kcal, 0.19, 0.36) && between(t.carbs * 4.0 / t.kcal, 0.44, 0.66);
+      }
+      function validTarget(t, p) {
+        return t.keys().hasOnly(['source', 'kcal', 'protein', 'fat', 'carbs', 'weightId', 'createdAt'])
+          && t.createdAt == request.time
+          && p.noTargets == false
+          && t.source in ['calculated', 'manual']
+          && (t.source == 'manual' || p.age <= 78)
+          && t.kcal is int && t.kcal <= 10000
+          && p.keys().hasAll(['sex', 'heightCm', 'age', 'activity'])
+          && t.weightId is string && t.weightId.matches('[A-Za-z0-9]+')
+          && enough(t, p, getAfter(/databases/$(database)/documents/users/$(uid)/weights/$(t.weightId)).data.weightKg)
+          && balanced(t);
+      }
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && validTarget(request.resource.data, profileAfter(uid));
+      // מותר תמיד: אחרי מעבר ל"ללא יעדים" היעדים נמחקים
+      allow delete: if isOwner(uid);
+    }
+
+    // ערכים של יחידה אחת. ערך שחסר במקור לא נשמר בכלל
+    function validPer(v) {
+      return v is map && v.keys().hasOnly(['kcal', 'protein', 'fat', 'carbs', 'fiber'])
+        && between(v.get('kcal', 0), 0, 5000) && between(v.get('protein', 0), 0, 5000) && between(v.get('fat', 0), 0, 5000)
+        && between(v.get('carbs', 0), 0, 5000) && between(v.get('fiber', 0), 0, 5000);
+    }
+    // מה אכלו וכמה. השם והערכים מועתקים, ולכן שינוי במאגר או במוצר אישי לא משנה ימים קודמים
+    function validPortion(x) {
+      return x.kind in ['food', 'recipe', 'own', 'free'] && x.get('ref', '') is string && x.get('ref', '').size() <= 60
+        && x.name is string && x.name.size() >= 1 && x.name.size() <= 200
+        && x.unit is string && x.unit.size() >= 1 && x.unit.size() <= 60
+        && between(x.amount, 0.01, 5000) && validPer(x.per);
+    }
+    function textUpTo(x, size) {
+      return x is string && x.size() >= 1 && x.size() <= size;
+    }
+
+    // פריט אחד ביומן האכילה, מסמך לכל פריט. כך הוספה לא יכולה למחוק פריט אחר (NUT-04).
+    match /users/{uid}/foodLog/{docId} {
+      function validItem(x) {
+        return x.keys().hasOnly(['date', 'meal', 'kind', 'ref', 'name', 'unit', 'amount', 'per', 'status', 'note', 'createdAt', 'updatedAt'])
+          && x.updatedAt == request.time && x.createdAt is int
+          && x.date is string && x.date.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')
+          && x.meal in ['breakfast', 'lunch', 'dinner', 'snack']
+          && x.status in ['planned', 'eaten']
+          && x.get('note', '') is string && x.get('note', '').size() <= 200
+          && validPortion(x)
+          // SAF-02: ב"ללא יעדים" אין יומן אכילה
+          && profileAfter(uid).noTargets == false;
+      }
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && docId.size() <= 40 && validItem(request.resource.data);
+      allow update: if isOwner(uid) && validItem(request.resource.data) && request.resource.data.date == resource.data.date;
+      allow delete: if isOwner(uid);
+    }
+
+    // מים: מסמך לכל יום. מותר גם ב"ללא יעדים". goal: רק מספר שהמשתמשת בחרה. 0: בלי מספר.
+    match /users/{uid}/nutritionDays/{date} {
+      function validDay(d) {
+        return d.keys().hasOnly(['date', 'cups', 'goal', 'updatedAt'])
+          && d.updatedAt == request.time
+          && d.date == date && date.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')
+          && d.cups is int && between(d.cups, 0, 40)
+          && d.get('goal', 0) is int && between(d.get('goal', 0), 0, 20);
+      }
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validDay(request.resource.data);
+      allow delete: if canErase(uid);
+    }
+
+    // ארוחות שמורות (NUT-09). עוד אין להן מסך.
+    match /users/{uid}/savedMeals/{docId} {
+      // בדיקה קצרה, כי בכללים של Firestore יש מגבלה על מספר הבדיקות בשמירה אחת.
+      // בהוספה ליום כל פריט עובר את הבדיקה המלאה של foodLog.
+      function validPart(x) {
+        return x.keys().hasOnly(['kind', 'ref', 'name', 'unit', 'amount', 'per']) && x.name.size() <= 200 && x.unit.size() <= 60
+          && x.amount > 0 && x.amount <= 5000 && x.per.keys().hasOnly(['kcal', 'protein', 'fat', 'carbs', 'fiber']);
+      }
+      function validMeal(m) {
+        return m.keys().hasOnly(['name', 'items', 'updatedAt'])
+          && m.updatedAt == request.time && textUpTo(m.name, 60)
+          && m.items is list && m.items.size() >= 1 && m.items.size() <= 12
+          && validPart(m.items[0]) && (m.items.size() < 2 || validPart(m.items[1])) && (m.items.size() < 3 || validPart(m.items[2]))
+          && (m.items.size() < 4 || validPart(m.items[3])) && (m.items.size() < 5 || validPart(m.items[4])) && (m.items.size() < 6 || validPart(m.items[5]))
+          && (m.items.size() < 7 || validPart(m.items[6])) && (m.items.size() < 8 || validPart(m.items[7])) && (m.items.size() < 9 || validPart(m.items[8]))
+          && (m.items.size() < 10 || validPart(m.items[9])) && (m.items.size() < 11 || validPart(m.items[10])) && (m.items.size() < 12 || validPart(m.items[11]))
+          && profileAfter(uid).noTargets == false;
+      }
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && docId.size() <= 40 && validMeal(request.resource.data);
+    }
+
+    // מוצרים אישיים (NUT-08). עוד אין להם מסך.
+    match /users/{uid}/ownFoods/{docId} {
+      function validFood(f) {
+        return f.keys().hasOnly(['name', 'unit', 'per', 'updatedAt'])
+          && f.updatedAt == request.time && textUpTo(f.name, 60) && textUpTo(f.unit, 60) && validPer(f.per)
+          && profileAfter(uid).noTargets == false;
+      }
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && docId.size() <= 40 && validFood(request.resource.data);
+    }
+
+    // מועדפים, אחרונים והעדפות לתפריט (NUT-08). מזהים בלבד, בלי ערכים. עוד אין להם מסך.
+    match /users/{uid}/nutritionSettings/{docId} {
+      function validSettings(s) {
+        return s.keys().hasOnly(['favorites', 'recent', 'vegetarian', 'kosher', 'updatedAt'])
+          && s.updatedAt == request.time
+          && s.get('favorites', []) is list && s.get('favorites', []).size() <= 100
+          && s.get('recent', []) is list && s.get('recent', []).size() <= 30
+          && s.get('favorites', []).join('').size() <= 6000 && s.get('recent', []).join('').size() <= 1800
+          && s.get('vegetarian', false) is bool && s.get('kosher', false) is bool;
+      }
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && docId == 'main' && validSettings(request.resource.data);
+    }
+
     // התוכנית השבועית (WRK-01). האפליקציה בונה אותה מהשאלון, והסוכן רק קורא.
     match /users/{uid}/trainingPlan/{docId} {
       function validSession(s) {

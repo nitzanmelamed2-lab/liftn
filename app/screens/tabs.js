@@ -9,6 +9,7 @@ import { painNow, todayInIsrael, weekDays } from "../workouts/log.js";
 import { comingUp, thisWeek } from "../workouts/week.js";
 import { todayCard } from "../agent/screens.js";
 import { ACTIVITIES, DAYS, planRow, week } from "../workouts/screens.js";
+import { careful, todayCalories, waterCard } from "./diary.js";
 import { summaryCard } from "./summary.js";
 
 const TABS = [["today", "house", "היום"], ["workouts", "barbell", "אימונים"], ["nutrition", "fork-knife", "תזונה"], ["progress", "chart-bar", "התקדמות"], ["coaches", "chats", "המאמנות"]];
@@ -68,12 +69,14 @@ function ahead(store, today) {
     el("ul", { class: "stack !gap-3 wide-2" }, items.map((item, i) => el("li", {}, planRow(item, i)))));
 }
 
-export function today({ profile, store, agent }) {
+export function today(context) {
+  const { profile, store, agent } = context;
   const date = todayInIsrael(), next = nextUp(store, date), workouts = store.workouts();
   return screen({ head: todayHero(profile, next), nav: true },
     hello(profile, next.when, painNow(workouts, date).areas.length > 0),
     todayCard(agent, date),
     weekStrip(weekDays(thisWeek(store.plan(), store.weeks(), workouts, date), workouts, date)),
+    el("div", { class: "duo" }, !careful(profile) && todayCalories(context), waterCard(context)),
     summaryCard({ profile, store }),
     ahead(store, date));
 }
