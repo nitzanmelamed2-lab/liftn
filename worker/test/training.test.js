@@ -99,7 +99,10 @@ test("הנתונים המומצאים לדף הבדיקה מתאימים לשם 
     assert.match(state("none").מצב, /עוד לא נבנתה/);
     assert.match(state("failed").מצב, /נכשלה/);
   }
-  assert.equal(SCENARIOS.length, 5);
+  assert.equal(SCENARIOS.length, 6);
+  // רק "pain" מפעיל את הסגנון הזהיר, ושום דבר מהדיווח לא מגיע ל-Gemini
+  for (const scenario of SCENARIOS) assert.deepEqual(cautionOf(pretend(scenario)), { hasPain: scenario === "pain", isCareful: scenario === "pain" }, scenario);
+  assert.doesNotMatch(JSON.stringify(summarize(pretend("pain"))), /כאב|knee|ברך/);
 });
 
 test("כל סיבה ל\"Gemini לא ענה\" מקבלת קוד משלה", async (t) => {

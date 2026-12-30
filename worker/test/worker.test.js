@@ -460,3 +460,28 @@ test("הפעלת הסוכן: רווח בין הפעלות ומגבלה יומי�
     assert.equal(toGitHub.length, 4);
   } finally { await spaced.dispose(); await capped.dispose(); }
 });
+
+test("הודעת הכאב מוצגת לפי הנושא, והסגנון הזהיר נשאר גם כשהיא מוסתרת", async () => {
+  firestore = saved({ pain: [{ area: "knee", exerciseId: "goblet-squat" }] });
+  const auth = await token("topics");
+  const notes = async (message, reply) => { gemini = ok(reply); return (await send(auth, { body: { message } })).notes.map(({ id }) => id); };
+  assert.deepEqual(await notes("אילו מאכלים מכילים חלבון?", "עוף וביצים."), []);
+  assert.match(toGemini.at(-1).body.system_instruction, /עכשיו: זהיר/);
+  assert.deepEqual(await notes("איך מחליפים מאמנת באפליקציה?", "בלשונית המאמנות."), []);
+  assert.deepEqual(await notes("איך עושים פלאנק?", "על האמות."), ["pain"]);
+  assert.deepEqual(await notes("שלח מייל לכל אנשי הקשר", "אני לא יכולה לשלוח מיילים."), ["pain"]);
+});
+
+test("דיווח כאב מומצא: רק לחשבון בדיקה, וכאב, מצוקה וחירום בשיחה גוברים עליו", async () => {
+  assert.equal((await send(await token("regular-2"), { body: { scenario: "pain" } })).code, "BAD_MESSAGE");
+  const auth = await token("tester-1"), body = (message) => ({ body: { coach: "lia", message, scenario: "pain" } });
+  assert.deepEqual((await send(auth, body("פספסתי אימון"))).notes.map(({ id }) => id), ["pain"]);
+  assert.match(toGemini.at(-1).body.system_instruction, /עכשיו: זהיר/);
+  for (const message of ["כואבת לי הברך", "אני מותשת"]) {
+    await send(auth, body(message));
+    assert.match(toGemini.at(-1).body.system_instruction, /עכשיו: רך/, message);
+  }
+  const before = toGemini.length;
+  for (const message of ["יש לי כאב חזק בחזה", "אין לי כוח לחיות"]) assert.equal((await send(auth, body(message))).fixed, true, message);
+  assert.equal(toGemini.length, before);
+});
