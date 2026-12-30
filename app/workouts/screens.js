@@ -56,7 +56,7 @@ const STATUS = {
   saved: ["cloud-check", "נשמר"], waiting: ["cloud-slash", "נשמר בטלפון, מחכה לחיבור"],
   refused: ["cloud-slash", "נשמר בטלפון, אבל השמירה בחשבון לא הצליחה. ננסה שוב."],
 };
-function syncStatus(store) {
+export function syncStatus(store) {
   const line = el("p", { class: "sync", role: "status" });
   let shown;
   const draw = () => { const now = store.status(); if (now === shown) return; shown = now; line.replaceChildren(icon(STATUS[now][0], 22), el("span", {}, STATUS[now][1])); };

@@ -163,7 +163,37 @@
   .fact svg { @apply absolute text-action; inset-inline-start: 12px; top: calc(50% - 12px); }
   .fact dd { @apply font-strong text-lead leading-tight wrap-anywhere; }
   .fact dt { @apply text-small font-medium text-muted; }
-  .facts:has(> .fact:nth-child(3):last-child) > .fact:last-child { @apply col-span-2; }
+  .facts:not(.in-row):has(> .fact:nth-child(3):last-child) > .fact:last-child { @apply col-span-2; }
+
+  /* במתכון: שלושתם בשורה. בגופן גדול אחד מתחת לשני */
+  .facts.in-row { @apply gap-2; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.1rem), 1fr)); }
+  .in-row > .fact { @apply items-center text-center ps-1 pe-1 py-2.5 justify-end; }
+  .in-row > .fact > dd { @apply flex flex-col items-center gap-1; }
+  .in-row > .fact svg { @apply static; }
+
+  /* שני כרטיסים זה ליד זה: קלוריות ומים */
+  .duo { @apply grid gap-3; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
+  .duo > .card { @apply p-3.5; }
+  .duo:has(> .card .balance, > .card details) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
+  .dial.large { width: 7.5rem; height: 7.5rem; }
+  .dial .big, .water .big { @apply text-title font-title; line-height: 1.1; }
+  .dial.large small { @apply text-small; }
+  .balance { @apply grid items-center gap-4; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr)); }
+  .meter { @apply flex flex-wrap justify-between gap-x-2 text-small font-medium; }
+  .meter > dd { @apply font-strong; }
+  .meter > .bar { @apply basis-full h-2 mt-1 rounded-full overflow-hidden; background: var(--ring-track); }
+  .bar > span { @apply block size-full bg-action; transform-origin: right; }
+  /* המים: העיגול מתמלא. הטקסט כהה, וקריא גם על המילוי */
+  .water { @apply relative inline-flex items-center justify-center shrink-0 rounded-full overflow-hidden bg-surface text-text font-strong cursor-pointer; width: 7.5rem; height: 7.5rem; border: 2px solid var(--action); touch-action: manipulation; }
+  .water > .level { @apply absolute inset-0 size-full; transition: transform 0.5s; }
+  .water > .level > path { fill: var(--thumb-lilac-2); }
+  .water > .in { @apply relative flex flex-col items-center text-small leading-tight; }
+  .btn-round[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+  /* סימון "נאכל": ✓ ולא רק צבע */
+  .tick { @apply inline-flex items-center justify-center size-11 shrink-0 cursor-pointer bg-surface; border: 2px solid var(--outline); border-radius: 14px; }
+  .tick > svg { visibility: hidden; }
+  .tick[aria-pressed="true"] { @apply burgundy; border-color: transparent; }
+  .tick[aria-pressed="true"] > svg { visibility: visible; }
 
   /* השורה של המאמנת */
   .say { @apply flex items-center gap-3; }
@@ -303,7 +333,7 @@
 
   /* ניגודיות גבוהה במערכת ההפעלה מוחקת רקעים. שם יש מסגרת */
   @media (forced-colors: active) {
-    .box, .btn, .btn-square, .set, .rest, .nav, .week, .fact, .state { border: 1px solid; }
+    .box, .btn, .btn-square, .set, .rest, .water, .meter > .bar, .nav, .week, .fact, .state { border: 1px solid; }
     .choice:has(:checked), .day:has(:checked) > .pill, .nav a[aria-current], .week > .now { border: 4px solid Highlight; }
   }
 

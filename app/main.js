@@ -1,7 +1,7 @@
 // נקודת הכניסה: מצב הכניסה, כתובות (UX-02) והחלפת מסכים.
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { auth } from "./firebase.js";
-import { agentRemote, loadGoalAndWeight, loadProfile, saveAnswers, saveCoach, workoutsRemote } from "./data.js";
+import { agentRemote, loadGoalAndWeight, loadProfile, nutritionRemote, saveAnswers, saveCoach, saveNutritionTarget, workoutsRemote } from "./data.js";
 import { el } from "./ui/dom.js";
 import { logo } from "./ui/logo.js";
 import { enter as animateIn, placesIn } from "./ui/motion.js";
@@ -11,6 +11,7 @@ import * as tabs from "./screens/tabs.js";
 import { profileScreen } from "./screens/profile.js";
 import { forgetVideos, startWith, videoList, videoPage } from "./screens/videos.js";
 import { forgetNutrition, nutritionScreen } from "./screens/nutrition.js";
+import { createFoodStore } from "./nutrition/store.js";
 import { createStore } from "./workouts/store.js";
 import { clearRest } from "./workouts/rest.js";
 import * as training from "./workouts/screens.js";
@@ -26,7 +27,7 @@ const DRAFT = "liftn-draft", FROM = "liftn-from";
 const TAB_NAMES = ["today", "workouts", "nutrition", "progress", "coaches"];
 const root = document.getElementById("app");
 
-let user = null, profile = null, store = null, chat = null, agent = null, notice = "";
+let user = null, profile = null, store = null, food = null, chat = null, agent = null, notice = "";
 let state = "loading"; // loading, guest, failed, ready
 let draft = null, editing = false;
 const visited = []; // הכתובות שנפתחו, כדי ש"חזרה" במסך ובטלפון יעשו אותו דבר
@@ -80,9 +81,9 @@ function show(screen, tab, { quiet, focus } = {}) {
   window.scrollTo(0, quiet ? top : 0);
   paintBar();
   animateIn(root, places);
-  if (quiet) return (root.querySelector(key ? `[data-key="${key}"]` : link ? `[href="${link}"]` : null) ?? (active !== document.body && !active?.isConnected ? title : null))?.focus({ preventScroll: true });
-  // המיקוד עובר לכותרת המסך החדש, אבל לא נחטף בטעינה הראשונה
   const wanted = focus && root.querySelector(`[data-key="${focus}"]`);
+  if (quiet) return (wanted || (root.querySelector(key ? `[data-key="${key}"]` : link ? `[href="${link}"]` : null) ?? (active !== document.body && !active?.isConnected ? title : null)))?.focus({ preventScroll: true });
+  // המיקוד עובר לכותרת המסך החדש, אבל לא נחטף בטעינה הראשונה
   if (wanted) return wanted.focus();
   if (shown++) title?.focus({ preventScroll: true });
 }
@@ -130,6 +131,7 @@ async function render({ quiet } = {}) {
         profile = await loadProfile(user.uid).catch(() => toRecords(draft).profile);
         store.keepProfile(profile);
         dropDraft();
+        refreshFood(); // המשקל או המטרה השתנו, או מעבר ל"ללא יעדים"
         await redirect("today");
       },
     }));
@@ -138,7 +140,7 @@ async function render({ quiet } = {}) {
   dropDraft(); // יצאו מהשאלון באמצע עדכון: השינויים לא נשמרים
   remember();
   const context = {
-    user, profile, store, agent, go, chooseCoach, setNotice: (text) => { notice = text; }, draw: () => render(),
+    user, profile, store, food, agent, go, saveTarget, redraw: (key) => { nextFocus = key; return render({ quiet: true }); }, chooseCoach, setNotice: (text) => { notice = text; }, draw: () => render(),
     back: (to, key) => { nextFocus = key; if (path() === to) render(); else back(to); },
   };
   if (first === "profile") return second ? redirect("profile") : show(profileScreen({ ...context, leave: () => back(cameFrom()) }), null);
@@ -196,8 +198,24 @@ function agentChanged() {
   const typing = [...root.querySelectorAll("textarea")].some((field) => field.value.trim() || field === document.activeElement);
   if (!typing && ["today", "profile", "agent"].includes(path())) render({ quiet: true });
 }
+const FOOD_PATHS = /^(today|nutrition(\/day\/.*)?)$/;
+// היומן, המים והיעד. תקלה לא עוצרת את שאר המסך: נשאר מה שבטלפון
+async function refreshFood() {
+  const mine = food, before = mine?.snapshot();
+  if (!mine) return;
+  try { await mine.refresh({ food: profile?.partial || profile?.noTargets === undefined ? undefined : !profile.noTargets }); } catch { return; }
+  if (mine === food && state === "ready" && FOOD_PATHS.test(path()) && mine.snapshot() !== before) render({ quiet: true });
+}
+// NUT-18: מהפרופיל משתנה רק מה שהיה חסר
+async function saveTarget({ missing, target }) {
+  const mine = food, { weightKg, ...details } = missing, saved = await saveNutritionTarget(user.uid, { missing, weight: mine.weight(), target });
+  if (mine !== food) return;
+  profile = { ...profile, ...details };
+  mine.addTarget(saved.target, saved.weight);
+}
 async function refresh() {
   agent?.refresh();
+  refreshFood();
   const mine = store, before = mine && snapshot(mine);
   if (!mine) return;
   let failedNow = false;
@@ -216,9 +234,9 @@ async function renewSummary() {
 // החיבור חזר, או חזרו לאפליקציה
 async function reconnect() {
   if (state !== "ready" || !store) return;
-  if (!profile?.partial) { store.sync(); agent.refresh(); return renewSummary(); }
+  if (!profile?.partial) { store.sync(); agent.refresh(); refreshFood(); return renewSummary(); }
   try { const full = await loadProfile(user.uid); if (full) { profile = full; store.keepProfile(full); } } catch { return; }
-  if (path() === "profile") render();
+  if (path() === "profile" || FOOD_PATHS.test(path())) render({ quiet: true });
   refresh();
 }
 
@@ -259,6 +277,7 @@ async function enter(next) {
   user = next;
   state = "loading";
   store ??= createStore({ uid: next.uid, remote: workoutsRemote(next.uid) });
+  food ??= createFoodStore({ uid: next.uid, remote: nutritionRemote(next.uid) });
   agent ??= createAgent({ remote: agentRemote(next.uid), onChange: agentChanged, watching: () => !document.hidden && /^(today|agent)(\/proposal\/.*)?$/.test(path()) });
   render();
   // UX-05: בלי חיבור נכנסים עם מה ששמור בטלפון
@@ -283,10 +302,10 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) reco
 onAuthStateChanged(auth, (next) => {
   if (next) return enter(next);
   if (user) { dropDraft(); visited.length = 0; history.replaceState(null, "", "#/welcome"); }
-  store?.clear(); clearRest(); // יציאה: שום דבר לא נשאר בטלפון
+  store?.clear(); food?.clear(); clearRest(); // יציאה: שום דבר לא נשאר בטלפון
   if (chat) chat.close(); else forgetChat(sessionStorage);
   training.hideToast(); training.forgetTyped(); forgetVideos(); forgetNutrition(); forgetAgent(); agent?.close(); keepFrom(null);
-  user = profile = store = chat = agent = null;
+  user = profile = store = food = chat = agent = null;
   state = "guest";
   render();
 });
