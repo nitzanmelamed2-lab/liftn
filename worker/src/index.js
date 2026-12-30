@@ -3,11 +3,12 @@ import { DurableObject } from "cloudflare:workers";
 import { createDispatchTable, dispatch, takeDispatch } from "./dispatch.js";
 import { TIMEOUT_MS, askGemini } from "./gemini.js";
 import { MAX_BYTES, parseInput } from "./input.js";
+import { FORMAT, INSTRUCTION, MAX_PHOTO, MAX_TOKENS, isCleanPhoto, parsePhotoReply, photoInput } from "./photo.js";
 import { buildInput, buildInstruction } from "./prompt.js";
-import { createTable, take } from "./quota.js";
+import { createTable, peek, take } from "./quota.js";
 import { PAIN_NOTE, cautions, checkReply, emergencyReply, fixBreath, hasForeignLetters, needsGentle, needsPainNote, topicsOf } from "./safety.js";
 import { verifiedUid } from "./token.js";
-import { cautionOf, pretend, readTraining, summarize } from "./training.js";
+import { cautionOf, hasTargets, pretend, readTraining, summarize } from "./training.js";
 
 const STATUS = { USER_LIMIT: 429, TOTAL_LIMIT: 429, MINUTE_LIMIT: 429, GEMINI_QUOTA: 429, GEMINI_BUSY: 503, BLOCKED: 422 };
 
@@ -36,24 +37,24 @@ export class Gate extends DurableObject {
     return takeDispatch(this.ctx.storage.sql, { uid, now: Date.now(), limits: { daily: env.AGENT_DAILY_LIMIT, gapSeconds: env.AGENT_GAP_SECONDS } });
   }
 
-  take(uid, isRetry) {
+  usage(uid) {
     const { env } = this;
-    return take(this.ctx.storage.sql, {
-      uid, isRetry, isTest: isTestUser(uid, env),
-      limits: { user: env.USER_LIMIT, testUser: env.TEST_USER_LIMIT, total: env.TOTAL_LIMIT, minute: env.MINUTE_LIMIT },
-      now: Date.now(),
-    });
+    return { uid, isTest: isTestUser(uid, env), limits: { user: env.USER_LIMIT, testUser: env.TEST_USER_LIMIT, regular: env.REGULAR_LIMIT, total: env.TOTAL_LIMIT, minute: env.MINUTE_LIMIT }, now: Date.now() };
   }
+  take(uid, isRetry) { return take(this.ctx.storage.sql, { ...this.usage(uid), isRetry }); }
+  peek(uid) { return peek(this.ctx.storage.sql, this.usage(uid)); }
 
-  // ניסיון נוסף אחד לכל היותר: אותיות זרות, או תקלה רגעית של Google (5xx). אחרי פסק זמן אין עוד ניסיון.
-  async ask(uid, request, deadline) {
+  // check: מה לא תקין בתשובה שהגיעה, או undefined.
+  // ניסיון נוסף אחד לכל היותר: תשובה לא תקינה, או תקלה רגעית של Google (5xx). אחרי פסק זמן אין עוד ניסיון.
+  async ask(uid, request, deadline, check) {
     const started = Date.now();
     for (let attempt = 1; ; attempt++) {
       let answer = await askGemini({ ...request, timeoutMs: Math.min(TIMEOUT_MS, deadline - Date.now()) });
-      if (answer.ok && hasForeignLetters(answer.reply)) answer = { ok: false, code: "GARBLED", debug: answer.debug };
+      const bad = answer.ok && check(answer);
+      if (bad) answer = { ok: false, code: bad, debug: answer.debug };
       answer.debug = { ...answer.debug, attempts: attempt, ms: Date.now() - started };
       const wait = answer.code === "GEMINI_DOWN" ? 1000 + Math.random() * 500 : 0;
-      if (attempt === 2 || !["GARBLED", "GEMINI_DOWN"].includes(answer.code)) return answer;
+      if (attempt === 2 || !["GARBLED", "BAD_REPLY", "GEMINI_DOWN"].includes(answer.code)) return answer;
       if (deadline - Date.now() - wait < MIN_RETRY_MS) return answer;
       if (!this.take(uid, true).ok) return answer;
       await pause(wait);
@@ -71,30 +72,47 @@ export class Gate extends DurableObject {
     const { debug, ...answer } = await this.ask(uid, {
       instruction: buildInstruction({ ...chat, isGentle, isCareful, ...topicsOf(chat) }),
       input: buildInput(chat, summarize(training)), model: env.GEMINI_MODEL, apiKey: env.GEMINI_API_KEY,
-    }, deadline);
+    }, deadline, ({ reply }) => hasForeignLetters(reply) && "GARBLED");
     if (answer.ok) {
       answer.reply = checkReply(isGentle ? fixBreath(answer.reply) : answer.reply);
       answer.notes = [...cautions(chat.message, answer.reply), ...(hasPain && needsPainNote(chat.message, answer.reply) ? [PAIN_NOTE] : [])];
     }
     return { ...answer, remaining: quota.remaining, limit: quota.limit, ...(isTestUser(uid, env) && { debug }) };
   }
+
+  // תמונה אחת, מאותה מכסה של השיחה. היא נשארת רק בזיכרון של הבקשה הזאת
+  async sendPhoto({ uid, photo }) {
+    const { env } = this, deadline = Date.now() + TOTAL_MS;
+    const quota = this.take(uid, false);
+    if (!quota.ok) return quota;
+    const { debug, reply, cut, ...answer } = await this.ask(uid, {
+      instruction: INSTRUCTION, input: photoInput(photo), format: FORMAT, maxTokens: MAX_TOKENS, model: env.GEMINI_MODEL, apiKey: env.GEMINI_API_KEY,
+    }, deadline, (found) => (found.cut || !parsePhotoReply(found.reply)) && "BAD_REPLY");
+    return { ...answer, ...(answer.ok && parsePhotoReply(reply)), remaining: quota.remaining, limit: quota.limit, ...(isTestUser(uid, env) && { debug }) };
+  }
 }
 
-async function readInput(request) {
-  // קוראים עד הגבול ולא סומכים על Content-Length.
+// קוראים עד הגבול ולא סומכים על Content-Length. null: גדול מדי
+async function readBody(request, max) {
   const chunks = [];
   let size = 0;
   for await (const chunk of request.body ?? []) {
     size += chunk.byteLength;
-    if (size > MAX_BYTES) return null;
+    if (size > max) return null;
     chunks.push(chunk);
   }
+  return new Blob(chunks);
+}
+async function readInput(request) {
+  const body = await readBody(request, MAX_BYTES);
   try {
-    return parseInput(JSON.parse(await new Blob(chunks).text()));
+    return body && parseInput(JSON.parse(await body.text()));
   } catch {
     return null;
   }
 }
+
+const gateOf = (env) => env.GATE.get(env.GATE.idFromName("global"), { locationHint: "weur" });
 
 async function handle(request, env) {
   if (isForbiddenRegion(request.cf)) return [451, { code: "REGION" }];
@@ -108,8 +126,7 @@ async function handle(request, env) {
   const reply = emergencyReply(chat.message);
   if (reply) return [200, { reply, fixed: true }];
 
-  const gate = env.GATE.get(env.GATE.idFromName("global"), { locationHint: "weur" });
-  const { ok, ...result } = await gate.send({ uid, token: authorization.slice("Bearer ".length), chat });
+  const { ok, ...result } = await gateOf(env).send({ uid, token: authorization.slice("Bearer ".length), chat });
   return [ok ? 200 : STATUS[result.code] ?? 502, result];
 }
 
@@ -121,12 +138,35 @@ async function handleAgent(request, env) {
   // אין טוקן: הצ׳ט ממשיך לעבוד, והריצה המתוזמנת מטפלת בבקשה.
   const token = env.AGENT_DISPATCH_TOKEN?.trim();
   if (!token) return [503, { code: "NO_TRIGGER" }];
-  const { ok, ...refused } = await env.GATE.get(env.GATE.idFromName("global"), { locationHint: "weur" }).takeDispatch(uid);
+  const { ok, ...refused } = await gateOf(env).takeDispatch(uid);
   if (!ok) return [429, refused];
   return await dispatch(token) ? [202, { started: true }] : [502, { code: "TRIGGER_FAILED" }];
 }
 
-const ROUTES = { "/message": handle, "/agent": handleAgent };
+async function handlePhoto(request, env) {
+  if (isForbiddenRegion(request.cf)) return [451, { code: "REGION" }];
+  const authorization = request.headers.get("authorization");
+  const uid = await verifiedUid(authorization, env.FIREBASE_PROJECT_ID);
+  if (!uid) return [401, { code: "SIGN_IN" }];
+  if (request.headers.get("content-type") !== "image/jpeg") return [400, { code: "BAD_PHOTO" }];
+  const body = await readBody(request, MAX_PHOTO);
+  if (!body) return [413, { code: "BIG_PHOTO" }];
+  const photo = new Uint8Array(await body.arrayBuffer());
+  if (!isCleanPhoto(photo)) return [400, { code: "BAD_PHOTO" }];
+  // SAF-02, לפני המכסה ולפני Google. כשלא יודעים, לא שולחים
+  const allowed = await hasTargets({ uid, token: authorization.slice("Bearer ".length), projectId: env.FIREBASE_PROJECT_ID });
+  if (!allowed) return allowed === null ? [503, { code: "NO_PROFILE" }] : [403, { code: "NO_TARGETS" }];
+  const { ok, ...result } = await gateOf(env).sendPhoto({ uid, photo });
+  return [ok ? 200 : STATUS[result.code] ?? 502, result];
+}
+
+// כמה פניות נשארו היום, לשיחה ולצילום ביחד. לא נספר ולא פונה ל-Gemini
+async function handleQuota(request, env) {
+  const uid = await verifiedUid(request.headers.get("authorization"), env.FIREBASE_PROJECT_ID);
+  return uid ? [200, await gateOf(env).peek(uid)] : [401, { code: "SIGN_IN" }];
+}
+
+const ROUTES = { "/message": handle, "/photo": handlePhoto, "/quota": handleQuota, "/agent": handleAgent };
 
 export default {
   async fetch(request, env) {

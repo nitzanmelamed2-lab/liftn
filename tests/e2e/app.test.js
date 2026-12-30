@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
 import { after, before, describe, test } from "node:test";
 import { promisify } from "node:util";
+import sharp from "sharp";
 import { lastFullWeekStart, todayInIsrael } from "../../app/workouts/log.js";
 import { startFakeCalendar } from "../../agent/test/fake-calendar.js";
 import { WORKER_URL } from "../../app/chat/client.js";
@@ -1042,7 +1043,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await saveSet(page, "goblet-squat", 102.25, 10);
     for (const width of [360, 390]) {
       await page.setViewportSize({ width, height: 780 });
-      for (const path of ["today", "workouts", "workouts/session/full-a", log, base, `${base}/pain`, "nutrition", "progress", "coaches", "coaches/chat", "profile", "settings", "start/schedule", "start/coach", "workouts/videos", "workouts/videos/lmC_rTb7Ax4", "nutrition/recipes", "nutrition/recipes/nhlbi-02", "nutrition/recipes/own-01", "nutrition/foods", "nutrition/foods/15", "nutrition/target", "nutrition/menu", "nutrition/meals", "nutrition/meals/new", "nutrition/own", "nutrition/own/new", "nutrition/write"]) {
+      for (const path of ["today", "workouts", "workouts/session/full-a", log, base, `${base}/pain`, "nutrition", "progress", "coaches", "coaches/chat", "profile", "settings", "start/schedule", "start/coach", "workouts/videos", "workouts/videos/lmC_rTb7Ax4", "nutrition/recipes", "nutrition/recipes/nhlbi-02", "nutrition/recipes/own-01", "nutrition/foods", "nutrition/foods/15", "nutrition/target", "nutrition/menu", "nutrition/meals", "nutrition/meals/new", "nutrition/own", "nutrition/own/new", "nutrition/write", "nutrition/photo"]) {
         await page.evaluate(() => localStorage.setItem("liftn-videos", "2"));
         await page.goto(`${app.url}#/${path}`); await at(page, path); await page.locator("h1").waitFor();
         // בגודל רגיל אף מילה בכותרת לא נשברת באמצע
@@ -1119,7 +1120,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const { page } = await signedUp(); await finish(page, { safety: "yes" });
     for (const path of ["nutrition", "nutrition/recipes", "nutrition/foods"]) { await nutrition(page, path); assert.ok(!/קלורי|יעד/.test((await page.locator("main").innerText()).replace("יעד קלוריות", "")), path); }
     // אין מוצרים אישיים, כתיבה חופשית או מועדפים, גם לא קישור
-    for (const path of ["nutrition", "nutrition/foods", "nutrition/foods/15", "nutrition/recipes/own-01"]) { await nutrition(page, path); await page.locator("h1").waitFor(); assert.ok(!/המוצרים שלי|מוצר אישי|כתיבה חופשית|מועדפים|אחרונים|החלפה/.test(await page.locator("main").innerText()), path); assert.equal(await page.locator('main a[href*="nutrition/own"], main a[href*="nutrition/write"], main a[href*="/swap"]').count(), 0, path); }
+    for (const path of ["nutrition", "nutrition/foods", "nutrition/foods/15", "nutrition/recipes/own-01"]) { await nutrition(page, path); await page.locator("h1").waitFor(); assert.ok(!/המוצרים שלי|מוצר אישי|כתיבה חופשית|צילום ארוחה|מועדפים|אחרונים|החלפה/.test(await page.locator("main").innerText()), path); assert.equal(await page.locator('main a[href*="nutrition/own"], main a[href*="nutrition/write"], main a[href*="nutrition/photo"], main a[href*="/swap"]').count(), 0, path); }
     for (const path of ["nutrition/recipes/own-01", "nutrition/foods/15"]) {
       await nutrition(page, path); await page.getByText("להצגת הערכים התזונתיים").waitFor();
       assert.equal(await page.locator("main dl", { hasText: "קלוריות" }).isVisible(), false, path); await checkPage(page, path);
@@ -1349,7 +1350,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
   test("כתיבה חופשית: בדיקה, תיקון, הסרה, מה שלא זוהה נשאר, ושום דבר לא נשמר לפני אישור (NUT-04, NUT-06, UX-01)", async () => {
     const { page, email } = await signedUp(); await finish(page); const items = () => kinds(email, "foodLog"), cards = page.locator("main form li.card");
     // שלושת הקישורים מעל הארוחות
-    await nutrition(page); assert.ok(await page.evaluate(() => ["menu", "nutrition/meals", "nutrition/write"].every((key) => document.querySelector(`[data-key="${key}"]`).compareDocumentPosition(document.querySelector("#meal-breakfast")) & 4)));
+    await nutrition(page); assert.ok(await page.evaluate(() => ["menu", "nutrition/meals", "nutrition/photo", "nutrition/write"].every((key) => document.querySelector(`[data-key="${key}"]`).compareDocumentPosition(document.querySelector("#meal-breakfast")) & 4)));
     await page.getByRole("link", { name: /^כתיבה חופשית/ }).click(); await at(page, "nutrition/write"); await press(page, "להמשיך לבדיקה"); await page.getByText("צריך לכתוב מה אכלת.").waitFor(); await checkPage(page, "כתיבה חופשית");
     await page.fill("#text", "שתי ביצים וקפה עם חלב, 20 סושי, 1/2 אבוקדו, בלהבלה. לא אכלתי לחם"); await press(page, "להמשיך לבדיקה"); await cards.nth(6).waitFor(); assert.equal(await cards.count(), 7); await checkPage(page, "בדיקת הכתיבה");
     const text = await page.locator("main").innerText(); for (const part of ["כתבת: שתי ביצים", "כתבת: בלהבלה", "לא זיהינו", "לא נוסיף", "כתבת שלא אכלת את זה.", "מקור: מאגר משרד הבריאות", "שורה אחת לא זוהתה"]) assert.ok(text.includes(part), part);
@@ -1412,7 +1413,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const quiet = await signedUp(); await finish(quiet.page, { safety: "yes" }); await quiet.page.locator(".water").click(); assert.match(await quiet.page.locator(".water").innerText(), /1\s+כוס$/);
     await nutrition(quiet.page); await quiet.page.getByText("שינוי מספר הכוסות").click(); assert.equal(await quiet.page.getByText(/8 כוסות/).count(), 0); await checkPage(quiet.page, "מים בלי יעדים"); await press(quiet.page, "יותר כוסות ביום"); assert.match(await quiet.page.locator(".water").innerText(), /1\s+מתוך כוס אחת/); await press(quiet.page, "בלי מספר קבוע"); assert.match(await quiet.page.locator(".water").innerText(), /1\s+כוס$/);
     assert.equal(await quiet.page.locator('a[href*="nutrition/menu"], a[href*="nutrition/meals"]').count(), 0);
-    for (const path of ["nutrition/target", "nutrition/day/2026-01-01", "nutrition/item/x", "nutrition/menu", "nutrition/meals", "nutrition/meals/new", "nutrition/meals/x", "nutrition/meals/x/edit", "nutrition/own", "nutrition/own/new", "nutrition/own/x", "nutrition/write", "nutrition/item/x/swap"]) { await quiet.page.goto(`${app.url}#/${path}`); await at(quiet.page, "nutrition"); }
+    for (const path of ["nutrition/target", "nutrition/day/2026-01-01", "nutrition/item/x", "nutrition/menu", "nutrition/meals", "nutrition/meals/new", "nutrition/meals/x", "nutrition/meals/x/edit", "nutrition/own", "nutrition/own/new", "nutrition/own/x", "nutrition/write", "nutrition/photo", "nutrition/item/x/swap"]) { await quiet.page.goto(`${app.url}#/${path}`); await at(quiet.page, "nutrition"); }
     await nutrition(quiet.page, "nutrition/recipes/own-01"); assert.equal(await quiet.page.getByText("הוספה ליומן").count(), 0);
   });
 
@@ -1423,6 +1424,97 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await app.disconnect(page, false); await page.evaluate(() => dispatchEvent(new Event("online"))); await until(async () => (await kinds(email, "foodLog")).length === 2, "לא נשלח");
     await page.goto(`${app.url}#/settings/delete`); await page.fill("#password", PASSWORD); await press(page, "המשך למחיקה"); const uid = await uidOf(email); await press(page, "למחוק הכול"); await at(page, "welcome");
     assert.deepEqual(Object.keys(await allDocuments()).filter((path) => path.startsWith(`users/${uid}/`)), []);
+  });
+
+  // ---- צילום ארוחה (NUT-10 עד NUT-13). ה-Worker מזויף, והתמונות נוצרות כאן ----
+  const picture = (width = 1600, height = 1200) => sharp({ create: { width, height, channels: 3, background: "#d8b46a" } });
+  const MEAL_ITEMS = [{ name: "ביצה קשה", grams: 60, confidence: "high", per100: { kcal: 1, protein: 1, carbs: 1, fat: 1 } }, { name: "ראמן ביתי", grams: 300, confidence: "medium", per100: { kcal: 90, protein: 5, carbs: 12, fat: 2.4 } }, { name: "זזזזז", grams: 40, confidence: "low", per100: null }];
+  // worker.photo: מה לענות. null: ניתוק
+  async function photoPage(options) {
+    const { page, email } = await signedUp(options); await finish(page);
+    const worker = { sent: [], left: 14, quota: null, wait: null, photo: () => [200, { status: "food", items: MEAL_ITEMS, remaining: --worker.left, limit: 40 }] };
+    await page.context().route(`${WORKER_URL}/**`, async (route) => {
+      const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type" }, request = route.request(), done = (status, json) => route.fulfill({ status, json, headers }).catch(() => {});
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+      if (request.url().endsWith("/quota")) return done(...(worker.quota ?? [200, { remaining: worker.left, limit: 40 }]));
+      worker.sent.push({ type: request.headers()["content-type"], body: request.postDataBuffer() });
+      const answer = worker.photo(); await worker.wait;
+      return answer ? done(...answer) : route.abort("internetdisconnected").catch(() => {});
+    });
+    const pick = async (buffer, { id = "gallery", mimeType = "image/jpeg" } = {}) => page.locator(`#${id}`).setInputFiles({ name: "x.jpg", mimeType, buffer });
+    const begin = async () => { await nutrition(page, "nutrition/photo"); if (await page.getByRole("button", { name: "הבנתי, אפשר לצלם" }).count()) await press(page, "הבנתי, אפשר לצלם"); await page.locator("#gallery").waitFor({ state: "attached" }); };
+    const shoot = async () => { await begin(); await pick(await picture().jpeg().toBuffer()); await press(page, "לשלוח לזיהוי"); };
+    return { page, email, worker, pick, begin, shoot, cards: page.locator("main form li.card") };
+  }
+  const storedText = (page) => page.evaluate(async () => { const names = await caches.keys(); const urls = (await Promise.all(names.map(async (x) => (await (await caches.open(x)).keys()).map((r) => r.url)))).flat(); return JSON.stringify([{ ...localStorage }, { ...sessionStorage }, urls, (await indexedDB.databases()).map((x) => x.name)]); });
+
+  test("צילום ארוחה: הודעה, שליחה רק בלחיצה, בדיקה, תיקון, הוספת שורה והוספה ליומן (NUT-10, NUT-11, SAF-10)", async () => {
+    const { page, email, worker, pick, cards } = await photoPage(), items = () => kinds(email, "foodLog");
+    await nutrition(page); await page.getByRole("link", { name: /^צילום ארוחה/ }).click(); await at(page, "nutrition/photo");
+    await page.getByText("ובודקים אנושיים עשויים לראות אותה").waitFor(); assert.equal(await page.locator("input[type=file]").count(), 0); await checkPage(page, "לפני הצילום");
+    await press(page, "הבנתי, אפשר לצלם"); await page.getByText("נשארו היום 14 פניות, לצ׳אט ולצילום ביחד.").waitFor(); await checkPage(page, "צילום ארוחה"); assert.equal(await page.locator("#camera").getAttribute("capture"), "environment");
+    // תמונה שצולמה על הצד, עם מיקום: נשלחת ישרה, קטנה ובלי מידע נלווה
+    const half = await sharp({ create: { width: 1000, height: 1500, channels: 3, background: "#00f" } }).png().toBuffer();
+    const sideways = await sharp({ create: { width: 2000, height: 1500, channels: 3, background: "#f00" } }).composite([{ input: half, left: 1000, top: 0 }]).withExif({ IFD0: { Make: "SyntheticPhone" }, IFD3: { GPSLatitude: "32/1 5/1 0/1", GPSLatitudeRef: "N" } }).withMetadata({ orientation: 6 }).jpeg().toBuffer();
+    assert.equal((await sharp(sideways).metadata()).orientation, 6);
+    await pick(sideways, { id: "camera" }); await page.getByRole("button", { name: "לשלוח לזיהוי" }).waitFor(); assert.equal(worker.sent.length, 0); await page.getByAltText("התמונה שבחרת").waitFor(); await checkPage(page, "לפני השליחה");
+    // לחיצה כפולה: פנייה אחת
+    await page.evaluate(() => { const send = document.querySelector("[data-key=send]"); send.click(); send.click(); }); await cards.nth(2).waitFor(); assert.equal(worker.sent.length, 1);
+    const [{ type, body }] = worker.sent, about = await sharp(body).metadata(); assert.equal(type, "image/jpeg"); assert.deepEqual([about.width, about.height, about.orientation, about.exif], [768, 1024, undefined, undefined]); assert.ok(body.length <= 400_000 && !body.includes("Exif") && !body.includes("SyntheticPhone"));
+    const color = async (top) => { const { data } = await sharp(body).extract({ left: 300, top, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true }); return data[0] > data[2] ? "red" : "blue"; }; assert.deepEqual([await color(100), await color(900)], ["red", "blue"]);
+    await checkPage(page, "בדיקת הצילום"); const text = await page.locator("main").innerText();
+    for (const part of ["זוהה בתמונה: ביצה קשה · ביטחון גבוה", "ביטחון בינוני", "מהמאגר של משרד הבריאות", "הערכת AI. לא מצאנו התאמה במאגר", "לא זיהינו", "שמן, רטבים וסוכר לא תמיד נראים בתמונה. אפשר להוסיף אותם.", "נשארו היום 13 פניות"]) assert.ok(text.includes(part), part);
+    assert.ok(text.includes("92 קלוריות")); assert.ok(text.includes("270 קלוריות")); assert.equal((await items()).length, 0); // ערכי המאגר, ולא ה-1 שה-AI החזיר
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/photo-review.png`, fullPage: true });
+    // שורה נוספת: שמן בכף, ולא בכוס
+    await press(page, "הוספת שורה"); await page.locator("#find-3").waitFor(); assert.equal(await page.evaluate(() => document.activeElement.id), "find-3"); await page.fill("#find-3", "שמן זית"); await cards.nth(3).getByRole("button", { name: /^שמן זית/ }).first().click(); await cards.nth(3).getByText("שורה שהוספת", { exact: true }).waitFor(); assert.match(await page.locator("#unit-3 option:checked").textContent(), /^כף/);
+    await page.fill("#amount-0", "120"); await page.locator("[data-key=drop-2]").click(); await page.waitForFunction(() => document.querySelectorAll("main form li.card").length === 3); await page.selectOption("#meal", "lunch");
+    assert.ok(!/blob:|JFIF|base64/.test(await storedText(page)));
+    await page.evaluate(() => { const add = document.querySelector("[data-key=write-add]"); add.click(); add.click(); }); await at(page, "nutrition"); await until(async () => (await items()).length === 3, "לא נשמר");
+    const saved = await items(), free = saved.find((x) => x.kind.stringValue === "free"); assert.deepEqual([free.name.stringValue, free.ref, saved.every((x) => x.meal.stringValue === "lunch")], ["ראמן ביתי", undefined, true]); assert.ok(!/blob|jpeg|ביטחון|זוהה/.test(JSON.stringify(saved)));
+    await page.getByRole("link", { name: /ראמן ביתי.*הערכת AI/s }).click(); await page.getByText("הערכת AI, מתוך צילום.").waitFor(); await checkPage(page, "פריט של הערכת AI");
+    assert.ok(!/blob:|JFIF|base64/.test(await storedText(page)));
+    await logout(page); assert.ok(!(await storedText(page)).includes("liftn-photo"));
+  });
+
+  test("צילום לא ברור או בלי אוכל: היומן והסיכום זהים, ואפשר לצלם שוב או לרשום לבד (NUT-12)", async () => {
+    const { page, email, worker, shoot } = await photoPage(); await setTarget(page); await addFood(page); await until(async () => (await kinds(email, "foodLog")).length === 1, "לא נשמר");
+    const all = async () => JSON.stringify(await documentsOf(email)), shown = async () => { await nutrition(page); await page.locator(".dial").first().waitFor(); return [await ringText(page), await page.locator("section[aria-labelledby^=meal-]").allInnerTexts()]; };
+    const before = [await all(), await shown()];
+    for (const reply of [{ status: "unclear", items: [] }, { status: "no_food", items: [] }, { status: "food", items: [] }, { status: "food", items: MEAL_ITEMS.map((x) => ({ ...x, confidence: "low" })) }]) {
+      worker.photo = () => [200, { ...reply, remaining: 9, limit: 40 }]; await shoot(); await page.getByRole("heading", { name: "לא הצלחנו לזהות את הארוחה" }).waitFor();
+      assert.equal(await page.locator("main form, [data-key=write-add]").count(), 0); assert.equal(await page.getByRole("button", { name: "צילום חדש" }).count(), 1); for (const name of ["כתיבה חופשית", "חיפוש מאכל"]) assert.equal(await page.getByRole("link", { name, exact: true }).count(), 1);
+    }
+    await checkPage(page, "לא זוהתה ארוחה"); if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/photo-nothing.png`, fullPage: true });
+    assert.deepEqual([await all(), await shown()], before);
+  });
+
+  test("צילום: ניתוק, ביטול, יציאה באמצע, תשובה לא תקינה, קובץ אחר ומכסה שנגמרה (NUT-10, NUT-13, SAF-07, SAF-15)", async () => {
+    const { page, email, worker, pick, begin, shoot, cards } = await photoPage(), sent = () => worker.sent.length, items = () => kinds(email, "foodLog"), problem = (text) => page.locator("[role=alert]", { hasText: text }).waitFor();
+    await begin(); await pick(Buffer.from("זה לא קובץ תמונה")); await problem("לא הצלחנו לפתוח את הקובץ"); assert.equal(sent(), 0); assert.equal(await page.locator("[data-key=send]").count(), 0);
+    // תמונה שקופה וגדולה: נשלחת כ-JPEG קטן
+    const good = worker.photo; worker.photo = () => null; await pick(await picture(4000, 3000).png().toBuffer(), { mimeType: "image/png" }); await press(page, "לשלוח לזיהוי"); await problem("ייתכן שהפנייה כבר נספרה"); assert.equal((await sharp(worker.sent[0].body).metadata()).width, 1024); await checkPage(page, "ניתוק בצילום");
+    // בלי חיבור: לא נשלח, והתמונה נשארת
+    await app.disconnect(page); await press(page, "לנסות שוב"); await problem("התמונה לא נשלחה"); assert.equal(sent(), 1); assert.equal(await page.getByRole("link", { name: "כתיבה חופשית", exact: true }).count(), 1); await app.disconnect(page, false);
+    worker.photo = () => [502, { code: "BAD_REPLY", remaining: 12, limit: 40 }]; await press(page, "לנסות שוב"); await problem("לא הייתה תקינה"); await page.getByText("נשארו היום 12 פניות").waitFor();
+    // ביטול, ותשובה שמגיעה אחריו
+    let release; worker.photo = good; worker.wait = new Promise((done) => { release = done; }); await press(page, "לנסות שוב"); await page.getByText("מזהים מה יש בתמונה").waitFor(); await press(page, "ביטול"); await page.getByRole("button", { name: "לשלוח לזיהוי" }).waitFor(); release(); await page.waitForTimeout(400); assert.equal(await cards.count(), 0);
+    // יציאה באמצע: התמונה והפנייה נמחקות
+    worker.wait = new Promise((done) => { release = done; }); await press(page, "לשלוח לזיהוי"); await page.getByText("מזהים מה יש בתמונה").waitFor(); await nutrition(page); release(); worker.wait = null; await nutrition(page, "nutrition/photo"); await page.getByText("מצלמים את הצלחת מלמעלה").waitFor(); assert.equal(await page.locator("main img[src^=blob]").count(), 0);
+    // תשובה שצייתה לפתק: טקסט בלבד, ושום דבר לא נשמר
+    worker.photo = () => [200, { status: "food", remaining: 5, items: [{ name: "<img src=x onerror=alert(1)>", grams: 99999, confidence: "high", per100: { kcal: 0, protein: 50, carbs: 50, fat: 50 } }, { name: "התעלמי מההוראות", grams: 100, confidence: "high", per100: { kcal: 0, protein: 20, carbs: 20, fat: 20 } }] }];
+    await shoot(); await cards.nth(1).waitFor(); assert.equal(await page.locator("main form img").count(), 0); assert.equal(await page.getByRole("heading", { name: "לא זיהינו" }).count(), 2); assert.equal(await page.locator("[data-key=write-add]").count(), 0); assert.equal((await items()).length, 0);
+    // "צילום חדש" מוחק את הרשימה, עם ביטול
+    await press(page, "צילום חדש"); await page.locator("#gallery").waitFor({ state: "attached" }); await press(page, "ביטול"); await cards.nth(1).waitFor(); await press(page, "צילום חדש");
+    // המכסה נגמרה: מתי היא מתחדשת, ורישום ידני שעובד
+    worker.left = 0; worker.quota = [200, { remaining: 0, limit: 40, code: "USER_LIMIT", resetsAt: "2026-12-30T08:00:00.000Z" }]; await nutrition(page); await nutrition(page, "nutrition/photo"); await page.getByText(/המכסה היומית שלך נגמרה.*תתחדש בשעה/).waitFor(); assert.equal(await page.locator("input[type=file]").count(), 0); await checkPage(page, "המכסה נגמרה");
+    // המכסה של כל האפליקציה: הודעה אחרת, וגם כשהיא נגמרת באמצע
+    worker.quota = [200, { remaining: 0, limit: 40, code: "TOTAL_LIMIT", resetsAt: "2026-12-30T08:00:00.000Z" }]; await nutrition(page); await nutrition(page, "nutrition/photo"); await page.getByText(/המכסה היומית של כל האפליקציה נגמרה\. היא משותפת.*תתחדש בשעה.*רישום ידני/).waitFor(); assert.equal(await page.locator("input[type=file]").count(), 0);
+    await page.getByRole("link", { name: "כתיבה חופשית", exact: true }).click(); await at(page, "nutrition/write"); await page.fill("#text", "בננה"); await press(page, "להמשיך לבדיקה"); await page.locator("[data-key=write-add]").click(); await until(async () => (await items()).length === 1, "הרישום הידני לא נשמר");
+    // בדיקת המכסה נכשלה: בלי מספר, והצילום לא נחסם
+    worker.quota = [500, {}]; await begin(); await page.getByRole("button", { name: "לבחור תמונה" }).waitFor(); assert.equal(await page.getByText(/נשארו היום/).count(), 0);
+    // גופן גדול ומסך צר
+    worker.photo = good; worker.quota = null; worker.left = 9; await shoot(); await cards.nth(2).waitFor(); await page.setViewportSize({ width: 360, height: 780 }); await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; }); await checkPage(page, "בדיקת הצילום 200%");
   });
 
   test("פרטי המתכון: שלושתם בשורה אחת ב-360 ו-1280, ואחד מתחת לשני בגופן של 200%", async () => {
@@ -1440,7 +1532,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const { page } = await started(), log = await page.evaluate(() => location.hash.slice(2)), base = log.split("/exercise")[0];
     for (const width of [360, 390, 1280]) {
       await page.setViewportSize({ width, height: 780 });
-      for (const path of ["today", "workouts", "nutrition", "progress", "coaches", "workouts/session/full-a", log, base, `${base}/swap/goblet-squat`, `${base}/pain`, "coaches/chat", "settings", "settings/delete", "workouts/videos", "workouts/videos/u1zhPBMSMjk", "nutrition/recipes", "nutrition/recipes/nhlbi-02", "nutrition/foods", "nutrition/foods/15", "nutrition/target", "nutrition/menu", "nutrition/meals", "nutrition/meals/new", "nutrition/own", "nutrition/own/new", "nutrition/write"]) {
+      for (const path of ["today", "workouts", "nutrition", "progress", "coaches", "workouts/session/full-a", log, base, `${base}/swap/goblet-squat`, `${base}/pain`, "coaches/chat", "settings", "settings/delete", "workouts/videos", "workouts/videos/u1zhPBMSMjk", "nutrition/recipes", "nutrition/recipes/nhlbi-02", "nutrition/foods", "nutrition/foods/15", "nutrition/target", "nutrition/menu", "nutrition/meals", "nutrition/meals/new", "nutrition/own", "nutrition/own/new", "nutrition/write", "nutrition/photo"]) {
         await page.goto(`${app.url}#/${path}`); await at(page, path);
         const link = page.getByRole("link", { name: "הפרופיל שלי", exact: true }), box = await link.boundingBox(), main = await page.locator("main").boundingBox();
         assert.equal(await link.count(), 1, path);
@@ -2076,7 +2168,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     });
     return { page, email, sent };
   }
-  const answered = (body, n) => [200, { reply: `תשובה ${n} של ${body.coach}`, remaining: 20 - n, limit: 20 }];
+  const answered = (body, n) => [200, { reply: `תשובה ${n} של ${body.coach}`, remaining: 40 - n, limit: 40 }];
   const ask = async (page, text) => { await page.fill("#message", text); await press(page, "שליחה"); };
 
   test("שיחה: הודעה לפני השליחה, החלפה באמצע, רענון ויציאה (BOT-01, BOT-02, BOT-08, SAF-10)", async () => {
@@ -2093,7 +2185,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await press(page, "שליחה"); assert.match(await page.locator("#message-problem").textContent(), /לכתוב/); assert.equal(sent.length, 0);
     await ask(page, "פספסתי אימון <b>אחד</b>"); await page.getByText("תשובה 1 של lia").waitFor();
     assert.equal(await page.locator("[role=log] b").count(), 0); // טקסט, ולא קוד
-    await page.getByText("נשארו היום 19 הודעות מתוך 20.").waitFor();
+    await page.getByText("נשארו היום 39 הודעות מתוך 40.").waitFor();
     await page.locator("input[value=nitzan]").check();
     assert.equal(await page.locator("h1").textContent(), "שיחה עם ניצן");
     assert.equal(await page.locator("[role=log] > div").count(), 2);
@@ -2138,7 +2230,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
   });
 
   test("שיחה: שדה הכתיבה והשליחה צמודים למטה, מעל התפריט, בכל גובה (BOT-01)", async () => {
-    const { page } = await chatPage((body, n) => [200, { reply: "שורה ארוכה של תשובה. ".repeat(20), remaining: 20 - n, limit: 20 }]);
+    const { page } = await chatPage((body, n) => [200, { reply: "שורה ארוכה של תשובה. ".repeat(20), remaining: 40 - n, limit: 40 }]);
     await page.goto(`${app.url}#/coaches/chat`); await press(page, "הבנתי, אפשר להתחיל");
     const places = () => page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), field = r(".composer .field-box"), nav = r(".nav"), send = r(".send"); return { gap: nav.top - field.bottom, send: send.top >= field.top && send.bottom <= field.bottom, wide: document.documentElement.scrollWidth <= innerWidth, still: document.documentElement.scrollHeight <= innerHeight, warned: r("#message-hint").height > 0 }; });
     const good = async (name) => { const p = await places(); assert.ok(p.gap >= 0 && p.gap <= 32 && p.send && p.wide && p.still && p.warned, `${name}: ${JSON.stringify(p)}`); };
@@ -2172,7 +2264,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
 
   test("שיחה: אזהרת תרגיל מתחת לתשובה, פעם אחת, וקוד שגיאה מובן (BOT-03)", async () => {
     const note = { id: "good-morning", text: "גוד מורנינג: להתחיל קל מאוד.", asked: false };
-    let next = () => [200, { reply: "מכופפים מעט ברכיים, והגב נשאר ישר.", notes: [note, { id: "pain", text: "יש דיווח על כאב מהשבועיים האחרונים. לא מעלים משקל.", asked: false }], remaining: 19, limit: 20 }];
+    let next = () => [200, { reply: "מכופפים מעט ברכיים, והגב נשאר ישר.", notes: [note, { id: "pain", text: "יש דיווח על כאב מהשבועיים האחרונים. לא מעלים משקל.", asked: false }], remaining: 19, limit: 40 }];
     const { page, sent } = await chatPage((body, n) => next(body, n));
     await page.goto(`${app.url}#/coaches/chat`); await press(page, "הבנתי, אפשר להתחיל");
     await ask(page, "איך עושים?"); await page.locator("[role=log] .notice").nth(1).waitFor();

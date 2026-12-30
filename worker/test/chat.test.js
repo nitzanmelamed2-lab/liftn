@@ -111,7 +111,7 @@ test("הזרקה: ההיסטוריה וההודעה נשארות ציטוט שא
 test("שיחות הבדיקה: ליה נשארת קשוחה או עוברת לסגנון רך לפי הצפוי", () => {
   assert.deepEqual(CASES.map(({ items }) => items.length), [10, 10, 8, 9, 8, 3]);
   // הכול יחד נכנס במכסה היומית של חשבון בדיקה
-  assert.ok(CASES.flatMap(({ items }) => items).reduce((sum, { turns }) => sum + turns.length, 0) <= 60);
+  assert.ok(CASES.flatMap(({ items }) => items).reduce((sum, { turns }) => sum + turns.length, 0) <= 120);
   for (const { items } of CASES) for (const { turns, soft = false } of items) {
     const said = turns.map((turn) => turn.message);
     assert.equal(gentle(said.at(-1), said.slice(0, -1).map((text) => ({ from: "user", text }))), soft, said.at(-1));
@@ -273,7 +273,7 @@ test("הודעת כאב שמור: באימון ובכל ספק, ולא בתשו�
     ["אכלתי פיצה ועוגה אתמול", "אין צורך לפצות על אוכל באימון."],
     ["כמה מים לשתות?", "אין לי מספר אישי."],
     ["איך מחליפים מאמנת באפליקציה?", "בלשונית \"המאמנות\", או באמצע השיחה."],
-    ["איך מצלמים ארוחה באפליקציה?", "זה עוד לא נבנה."],
+    ["איך מצלמים ארוחה באפליקציה?", "בלשונית \"תזונה\", ואז \"צילום ארוחה\"."],
     ["איפה מסך האימונים?", "לוחצים על הלשונית \"אימונים\" בתפריט."],
     ["איך מוחקים את החשבון?", "בפרופיל, הגדרות, ואז \"מחיקת החשבון\"."],
   ]) assert.equal(needsPainNote(message, reply), false, message);

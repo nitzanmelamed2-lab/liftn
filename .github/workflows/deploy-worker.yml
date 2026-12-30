@@ -6,6 +6,7 @@ on:
     # בסיס הידע נבנה גם מקבצים של האימונים (worker/src/knowledge.js). בדיקה מוודאת שכולם ברשימה.
     paths:
       - "worker/**"
+      - "app/nutrition/jpeg.js"
       - "app/workouts/exercises.js"
       - "app/workouts/plan.js"
       - "app/workouts/log.js"
