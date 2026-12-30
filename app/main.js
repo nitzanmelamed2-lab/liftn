@@ -169,7 +169,7 @@ async function render({ quiet } = {}) {
   }
   if (first === "nutrition") {
     const screen = nutritionScreen(context, [second, ...rest].filter((x) => x !== undefined));
-    return screen ? show(screen, first, { quiet, focus }) : redirect((["recipes", "foods"].includes(second) || (second === "meals" && !profile.partial && profile.noTargets === false)) && rest.length ? `nutrition/${second}` : "nutrition");
+    return screen ? show(screen, first, { quiet, focus }) : redirect((["recipes", "foods"].includes(second) || (["meals", "own"].includes(second) && !profile.partial && profile.noTargets === false)) && rest.length ? `nutrition/${second}` : "nutrition");
   }
   if (first === "workouts" && second) {
     const [id, action, exerciseId] = rest;
@@ -203,7 +203,7 @@ function agentChanged() {
   const proposal = /^agent\/proposal\/[^/]+$/.test(path()) && !agent.acting();
   if (!typing && (proposal || ["today", "profile", "agent"].includes(path()))) render({ quiet: true });
 }
-const FOOD_PATHS = /^(today|nutrition(\/(day|menu)\/.*|\/menu|\/meals)?)$/;
+const FOOD_PATHS = /^(today|nutrition(\/(day|menu)\/.*|\/menu|\/meals|\/own)?)$/;
 // היומן, המים והיעד. תקלה לא עוצרת את שאר המסך: נשאר מה שבטלפון
 async function refreshFood() {
   const mine = food, before = mine?.snapshot();

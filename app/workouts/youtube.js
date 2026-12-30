@@ -11,8 +11,8 @@ export function forgetConsent() { agreedNow = false; try { localStorage.removeIt
 
 const newTab = () => el("span", { class: "sr-only" }, " (נפתח בלשונית חדשה)");
 const out = (href, text) => el("a", { href, target: "_blank", rel: "noopener" }, text, newTab());
-// later: מה קורה ב"לא עכשיו". בלי later אין כפתור כזה
-export function consent({ done, button, later, id = "before" }) {
+// next: מה קורה מיד אחרי ההסכמה. later: מה קורה ב"לא עכשיו". בלי later אין כפתור כזה
+export function consent({ done, button, next, later, id = "before" }) {
   return el("section", { class: "card stack", "aria-labelledby": id },
     el("h2", { id, tabindex: "-1" }, "לפני שממשיכים"),
     el("p", {}, "סרטוני האימון, התמונות שלהם וההדגמות של התרגילים מגיעים מ-YouTube, דרך השירותים של YouTube (YouTube API Services). ההסכמה כאן היא לכולם."),
@@ -20,7 +20,7 @@ export function consent({ done, button, later, id = "before" }) {
       el("li", {}, "כשרשימת הסרטונים נפתחת, Google מקבלת את כתובת הרשת ופרטים על הדפדפן שלך, כדי לשלוח את התמונות."),
       el("li", {}, "כשמפעילים סרטון או הדגמה, Google מקבלת גם מידע על הצפייה, עשויה לשמור מידע בדפדפן, ועשויה להציג פרסומות."),
       el("li", {}, "LiftN לא שולחת ל-YouTube את השם, האימייל, האימונים או דיווחי הכאב שלך, ולא שומרת במה צפית.")),
-    el("p", {}, "בלחיצה על הכפתור מסכימים לזה, ל", out("https://www.youtube.com/t/terms", "תנאי השימוש של YouTube"), " ול", out("https://policies.google.com/privacy", "מדיניות הפרטיות של Google"), "."),
+    el("p", {}, "בלחיצה על הכפתור מסכימים לזה, ל", out("https://www.youtube.com/t/terms", "תנאי השימוש של YouTube"), " ול", out("https://policies.google.com/privacy", "מדיניות הפרטיות של Google"), ".", next && ` ${next}`),
     el("p", { class: "hint" }, "ההסכמה נשמרת בטלפון הזה, ונמחקת ביציאה מהחשבון. הפירוט נמצא תמיד ב", el("a", { href: "credits.html#youtube" }, "מקורות ורישיונות"), "."),
     el("button", { class: "btn", type: "button", onclick: () => { agree(); done(); } }, button),
     later && el("button", { class: "btn-text", type: "button", onclick: later }, "לא עכשיו"));

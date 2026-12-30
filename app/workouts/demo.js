@@ -1,4 +1,4 @@
-// הדגמה בלופ, בתוך "איך עושים" (WRK-11). הנגן נטען רק אחרי הסכמה ולחיצה, ורק אחד בכל פעם. ההנחיות הכתובות נשארות תמיד.
+// הדגמה בלופ, בתוך "איך עושים" (WRK-11). הנגן נטען רק בלחיצה: על "לצפייה בהדגמה", ובפעם הראשונה על כפתור ההסכמה. רק אחד בכל פעם. ההנחיות הכתובות נשארות תמיד.
 import { el, icon } from "../ui/dom.js";
 import { EXERCISES } from "./exercises.js";
 import { demoOf, demoUrl } from "./videos.js";
@@ -29,7 +29,7 @@ export function demoBox(exerciseId, onChange) {
     if (navigator.onLine === false) return say("אין חיבור לאינטרנט, ולכן ההדגמה לא נטענת. ההנחיות הכתובות מופיעות כאן למטה.");
     if (!agreed()) {
       const back = () => { idle(); start.focus(); };
-      place.replaceChildren(consent({ done: back, later: back, button: "מסכימים, להדגמות", id: `${exerciseId}-before` }));
+      place.replaceChildren(consent({ done: () => { back(); play(); }, later: back, button: "מסכימים, לצפייה בהדגמה", next: "ההדגמה תיטען מ-YouTube ותתחיל מיד, בלי קול.", id: `${exerciseId}-before` }));
       return place.querySelector("h2").focus();
     }
     playing?.stop();

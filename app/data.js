@@ -5,7 +5,7 @@ import {
 import { db } from "./firebase.js";
 import { OWNED } from "./owned.js";
 import { MIN_BMI, bmi } from "./avatar/body.js";
-import { clampCups } from "./nutrition/diary.js";
+import { clampCups, withStars } from "./nutrition/diary.js";
 import { todayInIsrael } from "./workouts/log.js";
 
 const mine = (uid, name) => collection(db, "users", uid, name);
@@ -80,7 +80,8 @@ export const workoutsRemote = (uid) => ({
 });
 
 // ---- תזונה (NUT-01 עד NUT-04, NUT-17 עד NUT-19). המבנה: PRD 4.2 ----
-const MANY_DAYS = 60, MANY_ITEMS = 1500, MANY_TARGETS = 100, MANY_MEALS = 200;
+const MANY_DAYS = 60, MANY_ITEMS = 1500, MANY_TARGETS = 100, MANY_MEALS = 200, MANY_OWN = 500;
+const prefsOf = ({ kosher = false, vegetarian = false, favorites = [] } = {}) => ({ kosher, vegetarian, favorites });
 // היעד בתוקף מהיום שבו נשמר, לפי השעון של השרת. לכן אי אפשר לשמור יעד לימים שעברו
 const asTarget = ({ createdAt, ...target }) => ({ ...target, from: todayInIsrael(createdAt?.toDate() ?? new Date()) });
 export const nutritionRemote = (uid) => ({
@@ -90,9 +91,16 @@ export const nutritionRemote = (uid) => ({
   loadMeals: async () => (await getDocs(query(mine(uid, "savedMeals"), limit(MANY_MEALS)))).docs.map((d) => ({ ...plain(d.data()), id: d.id })),
   saveMeal: (id, meal) => setDoc(doc(db, "users", uid, "savedMeals", id), { ...meal, updatedAt: serverTimestamp() }),
   deleteMeal: (id) => deleteDoc(doc(db, "users", uid, "savedMeals", id)),
-  loadPrefs: async () => { const { kosher = false, vegetarian = false } = (await getDoc(doc(db, "users", uid, "nutritionSettings", "main"))).data() ?? {}; return { kosher, vegetarian }; },
-  // merge: שאר השדות במסמך לא משתנים
-  savePrefs: ({ kosher = false, vegetarian = false }) => setDoc(doc(db, "users", uid, "nutritionSettings", "main"), { kosher, vegetarian, updatedAt: serverTimestamp() }, { merge: true }),
+  loadOwn: async () => (await getDocs(query(mine(uid, "ownFoods"), limit(MANY_OWN)))).docs.map((d) => ({ ...plain(d.data()), id: d.id })),
+  saveOwn: (id, food) => setDoc(doc(db, "users", uid, "ownFoods", id), { ...food, updatedAt: serverTimestamp() }),
+  deleteOwn: (id) => deleteDoc(doc(db, "users", uid, "ownFoods", id)),
+  loadPrefs: async () => prefsOf((await getDoc(doc(db, "users", uid, "nutritionSettings", "main"))).data()),
+  // set: העדפות שהשתנו. stars: { מזהה: true או false }. הקריאה והכתיבה יחד, ולכן שני מכשירים לא דורסים זה את זה
+  savePrefs: ({ set = {}, stars = {} }) => runTransaction(db, async (tx) => {
+    const ref = doc(db, "users", uid, "nutritionSettings", "main"), saved = prefsOf((await tx.get(ref)).data()), next = { ...saved, ...set, favorites: withStars(saved.favorites, stars) };
+    tx.set(ref, { ...next, updatedAt: serverTimestamp() }, { merge: true });
+    return next;
+  }),
   loadDays: async () => (await getDocs(query(mine(uid, "nutritionDays"), orderBy("date", "desc"), limit(MANY_DAYS)))).docs.map((d) => plain(d.data())),
   // changed: המספר היומי שונה כאן. אחרת נשאר מה שכבר בשרת
   saveDay: (date, { delta, goal, changed }) => runTransaction(db, async (tx) => {
