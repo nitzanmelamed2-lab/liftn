@@ -10,7 +10,7 @@ const WEIGHTS = { גרם: 1, גרמים: 1, "ג'": 1, "גר'": 1, גר: 1, ג: 1
 const VOLUME = new Set(['מ"ל', "מל", "ml", "ליטר"]);
 // המילה שכתבו, ותחילת השם של המידה במאגר
 const UNITS = Object.fromEntries([["כוס", "כוס כוסות"], ["כף", "כף כפות"], ["כפית", "כפית כפיות"], ["פרוסה", "פרוסה פרוסות פרוסת"], ["יחידה", "יחידה יחידות יח' חתיכה חתיכות חתיכת"], ["מנה", "מנה מנות מנת צלחת"], ["גביע", "גביע גביעים"], ["ספל", "ספל ספלים"], ["קופסה", "קופסה קופסא קופסת קופסאות"],
-  ["פחית", "פחית פחיות"], ["בקבוק", "בקבוק בקבוקים"], ["שקית", "שקית שקיות"], ["חבילה", "חבילה חבילת חבילות"], ["ריבוע", "קובייה קוביה קוביות קוביית קוביית ריבוע ריבועים"], ["משולש", "משולש משולשים"], ["עיגול", "כדור כדורים כדורי"], ["פלח", "פלח פלחים"]].flatMap(([unit, all]) => all.split(" ").map((word) => [word, unit])));
+  ["פחית", "פחית פחיות"], ["בקבוק", "בקבוק בקבוקים"], ["שקית", "שקית שקיות"], ["חבילה", "חבילה חבילת חבילות"], ["ריבוע", "קובייה קוביה קוביות קוביית קוביית ריבוע ריבועים"], ["משולש", "משולש משולשים משולשי"], ["עיגול", "כדור כדורים כדורי"], ["פלח", "פלח פלחים"]].flatMap(([unit, all]) => all.split(" ").map((word) => [word, unit])));
 const SIZES = { קטן: "קטנה", קטנה: "קטנה", קטנים: "קטנה", קטנות: "קטנה", בינוני: "בינונית", בינונית: "בינונית", בינוניים: "בינונית", בינוניות: "בינונית", גדול: "גדולה", גדולה: "גדולה", גדולים: "גדולה", גדולות: "גדולה" };
 const FILLERS = new Set("אכלתי אכלנו שתיתי שתינו לקחתי היום אני גם עוד בבוקר בצהריים בצהרים בערב בלילה לארוחת בארוחת ארוחת היה היו הייתה לי את אז אחרי זה אחר כך איזה איזו רק בערך כמעט אולי".split(" "));
 const VAGUE = new Set(["קצת", "מעט", "כמה", "הרבה", "טיפה"]);
@@ -22,10 +22,10 @@ const VAV = /^ו(ניל|ופל|פל|פלים|ופלים|ודקה|דקה|יסקי
 
 // בחירה שלנו למילים כלליות, כי במאגר יש להן עשרות תוצאות. קוד מהמאגר, ולפעמים מידה. השורה מציגה מה נבחר, ואפשר לשנות
 const USUAL = Object.entries({
-  "ביצה|ביצה קשה": "1564", "חביתה|ביצת עין|ביצה מקושקשת|מקושקשת": "1572", "חלב|חלב רגיל": "15", "קפה|קפה שחור|נס קפה|נס|אמריקנו": "4806", "קפה הפוך|הפוך|קפוצ'ינו|לאטה": "4814", תה: "4832", "מים|כוס מים": "10140", סודה: "4842", "קולה|קוקה קולה": "4843", "מיץ תפוזים|מיץ תפוז": "3148", בירה: "4918",
+  "ביצה|ביצה קשה": "1564", "חביתה|ביצת עין|ביצה מקושקשת|מקושקשת": "1572", "חלב|חלב רגיל": "15", "משקה סויה": "1755", "משקה שקדים": "8549", "משקה שיבולת שועל": "10148", "קפה|קפה שחור|נס קפה|נס|אמריקנו": "4806", "קפה הפוך|הפוך|קפוצ'ינו|לאטה": "4814", תה: "4832", "מים|כוס מים": "10140", סודה: "4842", "קולה|קוקה קולה": "4843", "קולה זירו|קוקה קולה זירו|קולה דיאט|דיאט קולה|קוקה קולה דיאט|קולה ללא סוכר|קולה בלי סוכר": "4844", "מיץ תפוזים|מיץ תפוז": "3148", בירה: "4918",
   "לחם|לחם לבן": "1919", "לחם מלא|לחם חיטה מלאה": "8345", פיתה: "9667", "פיתה מלאה": "9666", בייגל: "1980", "אורז|אורז לבן": "2721", "אורז מלא": "2727", "פסטה|ספגטי|מקרוני|אטריות": "8552", פתיתים: "2625", קוסקוס: "10127", קינואה: "2773", "דייסה|דייסת שיבולת שועל|שיבולת שועל|קוואקר": "9241", קורנפלקס: "2826", גרנולה: "2849", "פריכית|פריכיות|פריכיות אורז": "2552",
   "חזה עוף": "811", שניצל: "824", "צ'יפס": "3492", סלמון: "1298", "טונה|טונה במים": "1360", פיצה: "2913", "פלאפל|כדור פלאפל": "1650", "גבינה צהובה|גבנ\"צ|גבנצ": "8606", "גבינה לבנה": "8952", קוטג: "494", "גבינה בולגרית|בולגרית": "435", "יוגורט|יוגרט": "62", "חומוס|סלט חומוס": "1640", טחינה: "1887", "טחינה גולמית": "1898", חמאה: "4388", "שמן זית": "4443", סוכר: "4500:כפית", דבש: "4544:כפית", ריבה: "4577",
-  "סלט|סלט ירקות|סלט ישראלי": "3895", "תפוח|תפוח עץ": "3201", עגבניה: "3663", מלפפון: "3793", גזר: "3626", פלפל: "3839", תפוז: "3120", אבטיח: "3322", "תות|תות שדה": "3339", ענבים: "3250:כוס", בטטה: "3658", "תפוח אדמה|תפוחי אדמה|תפוד": "3453", תמר: "8213", "זית|זיתים": "4278", עדשים: "1669", שקדים: "1815", "אגוז מלך|אגוזי מלך": "1854", "שוקולד|שוקולד חלב": "4644", במבה: "2581:שקית", ביסלי: "2585:שקית",
+  "סלט|סלט ירקות|סלט ישראלי": "3895", "תפוח|תפוח עץ": "3201", עגבניה: "3663", מלפפון: "3793", גזר: "3626", פלפל: "3839", תפוז: "3120", אבטיח: "3322", "תות|תות שדה": "3339", ענבים: "3250:כוס", בטטה: "3658", "תפוח אדמה|תפוחי אדמה|תפוד": "3453", "פירה|פירה תפוחי אדמה": "3505", תמר: "8213", "זית|זיתים": "4278", עדשים: "1669", שקדים: "1815", "אגוז מלך|אגוזי מלך": "1854", "שוקולד|שוקולד חלב": "4644", במבה: "2581:שקית", ביסלי: "2585:שקית",
 }).flatMap(([names, value]) => { const [code, unit] = value.split(":"); return names.split("|").map((name) => [name, { code, unit }]); });
 const keyOf = (words) => words.map(stem).join(" ");
 const usual = new Map(USUAL.map(([name, value]) => [keyOf(tokens(name)), value]));
@@ -76,22 +76,33 @@ function amountOf(all) {
     break;
   }
   if (!found.size && words.length > 1 && words.at(-1) in SIZES) found.size = SIZES[words.pop()];
+  // "פרוסת פיצה" היא "משולש" במאגר
+  if (found.unit === "פרוסה" && words[0] === "פיצה") found.unit = "משולש";
   return { words, ...found };
 }
 
 const AVOID = /מיובש|אבק|לא מבושל|קמח|תינוקות|יבש|דיאט|נטול|מסוכר|חלב אם|תרכיז|ללא גלוטן|לפסח|ללא סוכר|תחליף|עם עצם|עם עצמות|קליפה וגרעין/;
+// תוספת אחרי "עם" בלי כמות: כף או כפית רק למה שמורחים, יוצקים או מפזרים. לשאר המידה הרגילה של המאכל. חלב הוא תוספת קטנה רק בשתייה חמה
+const SPREAD = /^(ממרח|רוטב|מטבל|ריבה|דבש|חמאה|חמאת|מרגרינה|שמן|מיונז|קטשופ|חרדל|סירופ|סילאן|טחינה|סלט טחינה|פסטו|שמנת|גבינת שמנת|גבינה לבנה|גבינת קוטג'|לבנה|סלט חומוס|סוכר|קקאו|שומשום)(?=[\s,]|$)|גרנולה/;
+const MILK = /^(חלב \d|משקה (סויה|שקדים|שיבולת שועל))/, HOT = /^(קפה|נס|תה|אספרסו|הפוך|קפוצ'ינו|לאטה|אמריקנו|מקיאטו)$/, MILK_SPOON = 10;
+const hostOf = (words) => (words.some((x) => HOT.test(x)) ? "hot" : "food");
+// אבקות חלבון: רק כשכתבו אבקה או חלבון, או את השם באנגלית
+const POWDER = /ISOLATE|CONCENTRATE|PROTEIN|Whey|חלבון.*אבקה/i, asksPowder = (words) => words.some((x) => /^(אבק|חלבון|פרוטאין)|[a-z]/i.test(x));
+// במאגר "משקה סויה", ולא "חלב סויה"
+const plantMilk = (words) => words.map((x, i) => (x === "חלב" && (/^(סוי+ה|שקד.*)$/.test(words[i + 1] ?? "") || (words[i + 1] === "שיבולת" && words[i + 2] === "שועל")) ? "משקה" : x));
 const FIRST = ["יחידה", "יחידה בינונית", "פרוסה בינונית", "פרוסה", "עיגול/כדור", "מנה בינונית", "מנה", "משולש", "גביע", "ספל", "כוס", "פחית", "שקית", "יחידה קטנה", "יחידה גדולה", "מנה קטנה", "מנה גדולה", "כף", "כף גדושה", "כף שטוחה", "כפית", "ריבוע/ קוביה"];
 
 // index: המאגר מוכן לחיפוש. own, recipes: רשימות
 export function createReader({ index, own = [], recipes = [] }) {
   const mine = prepare(own), dishes = prepare(recipes), byCode = new Map(index.map(({ food }) => [food.code, food]));
   const all = (list, words) => search(list, words.join(" "));
+  const inIndex = (words) => { const found = all(index, words); return asksPowder(words.join(" ").split(" ")) ? found : { ...found, foods: found.foods.filter((x) => !POWDER.test(x.name)) }; };
   const share = (words, name) => new Set(words.map(stem)).size / tokens(name).filter((x) => x !== "עמ").length;
   const wanted = (food, { unit, grams }) => grams !== undefined || (unit ? food.units.some(([name]) => name.startsWith(unit)) : food.units.length > 0);
 
   // tight: רק התאמה שמכסה את רוב השם, כדי לא לחבר שני מאכלים למאכל אחד שלא כתבו
   function find(words, amount, tight) {
-    const query = tokens(words.join(" ")).filter((x) => x !== "עמ"), text = [query.join(" ")];
+    const query = plantMilk(tokens(words.join(" "))).filter((x) => x !== "עמ"), text = [query.join(" ")];
     if (!query.length || query.every((x) => x.length < 2)) return null;
     const key = keyOf(query), [ownFood] = mine.filter(({ words: w }) => keyOf(w.map((x) => x.word)) === key);
     if (ownFood) return { own: ownFood.food };
@@ -101,12 +112,14 @@ export function createReader({ index, own = [], recipes = [] }) {
     if (inMine.foods.length && !inMine.close && share(query, inMine.foods[0].name) >= 0.5) return { own: inMine.foods[0] };
     const canServe = amount.grams === undefined && (!amount.unit || amount.unit === "מנה"), dish = canServe && !all(dishes, text).close && all(dishes, text).foods[0];
     if (dish && query.length > 1 && share(query, dish.name) >= 0.6 && stem(tokens(dish.name)[0]) === stem(query[0])) return { recipe: dish };
-    const { foods, close } = all(index, text);
+    const { foods, close } = inIndex(text);
     if (!close && foods.length) {
       const starts = (x) => query.some((word) => stem(word) === stem(tokens(x.name)[0]));
+      // "פירה" היא תחילת המילה "פירות". התאמה לחלק ממילה מסומנת
+      const whole = (x) => { const has = new Set(tokens(x.name).map(stem)); return query.every((word) => has.has(stem(word))); };
       const score = (x, i) => i + (starts(x) ? 0 : 40) + (AVOID.test(x.name) ? 60 : 0) + (wanted(x, amount) ? 0 : 25), best = foods.slice(0, 60).map((x, i) => [score(x, i), x]).sort((a, b) => a[0] - b[0])[0][1];
       if (dish && !wanted(best, amount) && share(query, dish.name) === 1) return { recipe: dish };
-      if (!tight || (share(query, best.name) >= 0.6 && stem(tokens(best.name)[0]) === stem(query[0]))) return food && !starts(best) ? { food, unit: known.unit } : { food: best, unsure: !starts(best) };
+      if (!tight || (share(query, best.name) >= 0.6 && stem(tokens(best.name)[0]) === stem(query[0]))) return food && !starts(best) ? { food, unit: known.unit } : { food: best, unsure: !starts(best) || !whole(best) };
     }
     if (tight) return null;
     if (dish) return { recipe: dish };
@@ -119,13 +132,13 @@ export function createReader({ index, own = [], recipes = [] }) {
     return query[0].length >= 4 && query[0].startsWith("ה") ? find([query[0].slice(1), ...query.slice(1)], amount) : null;
   }
 
-  function unitOf(food, { unit, size, number, side, usualUnit }) {
+  function unitOf(food, { unit, size, number, host, usualUnit }) {
     const fit = (name) => food.units.findIndex(([x]) => x === name), start = (name) => food.units.findIndex(([x]) => x.startsWith(name));
     const pick = (list) => list.find((i) => i >= 0) ?? -1;
     if (unit) return pick([size ? fit(`${unit} ${size}`) : -1, fit(unit), fit(`${unit} בינונית`), fit(`${unit} בינוני`), start(unit)]);
     if (size && fit(`יחידה ${size}`) >= 0) return fit(`יחידה ${size}`);
     if (number === undefined && usualUnit) return start(usualUnit);
-    if (side && pick([fit("כף"), fit("כפית")]) >= 0) return pick([fit("כף"), fit("כפית")]);
+    if (host && (SPREAD.test(food.name) || (host === "hot" && MILK.test(food.name))) && pick([fit("כף"), fit("כפית")]) >= 0) return pick([fit("כף"), fit("כפית")]);
     // "במבה": יחידה של גרם אחד היא לא מנה
     const list = FIRST.map(fit).filter((i) => i >= 0), large = list.filter((i) => food.units[i][1] >= 5);
     return (number === undefined && large.length ? large : list)[0] ?? -1;
@@ -140,12 +153,12 @@ export function createReader({ index, own = [], recipes = [] }) {
   }
 
   // שורה אחת. notes: מה כדאי לבדוק. amount ריק: צריך להשלים
-  function row(text, words, side = false) {
+  function row(text, words, host) {
     const whole = named(words);
     if (whole) return { text, state: "ok", ...fill(whole.found, { number: whole.number }) };
     const amount = amountOf(words), found = find(amount.words, amount);
     if (!found) return { text, state: "unknown", hint: amount.words.join(" "), ...(amount.number !== undefined && { number: amount.number }) };
-    return { text, state: "ok", ...fill(found, { ...amount, side }) };
+    return { text, state: "ok", ...fill(found, { ...amount, host }) };
   }
   function fill({ own: mineFood, recipe, food, unit: usualUnit, unsure }, amount = {}) {
     const notes = [], { number, unit, grams, vague } = amount, given = number !== undefined || grams !== undefined;
@@ -158,7 +171,8 @@ export function createReader({ index, own = [], recipes = [] }) {
       if (n === undefined) notes.push(byGram ? "הערכים שהזנת הם לפי גרמים. כמה גרם?" : `הערכים שהזנת הם לפי ${mineFood.unit}. כמה?`);
     } else {
       pick = { food: food.code };
-      if (grams !== undefined) { n = grams; if (amount.volume) notes.push("חישבנו כל מ״ל כגרם אחד."); }
+      if (amount.host === "hot" && !given && !unit && MILK.test(food.name) && !food.units.some(([name]) => name === "כף")) n = MILK_SPOON; // אין במאגר כף למשקאות מהצומח. לפי כף חלב
+      else if (grams !== undefined) { n = grams; if (amount.volume) notes.push("חישבנו כל מ״ל כגרם אחד."); }
       else {
         const i = unitOf(food, { ...amount, usualUnit });
         if (i < 0) notes.push(unit ? `אין במאגר משקל של ${unit} למאכל הזה. כמה גרם?` : "אין במאגר משקל של יחידה. כמה גרם?");
@@ -170,15 +184,17 @@ export function createReader({ index, own = [], recipes = [] }) {
   }
 
   // "קפה עם חלב", "קפה בלי סוכר"
-  function phrase(words) {
+  function phrase(words, host, nested) {
     const text = words.join(" "), amount = amountOf(words);
     const glue = words.findIndex((x, i) => i > 0 && x === "עם"), without = words.findIndex((x, i) => i > 0 && (x === "בלי" || x === "ללא"));
-    if ((glue < 0 && without < 0) || named(words) || find(amount.words, amount, true)) return [row(text, words)];
+    if ((glue < 0 && without < 0) || named(words) || find(amount.words, amount, true)) return [row(text, words, host)];
     if (without >= 0 && (glue < 0 || without > glue)) {
-      const rows = phrase(words.slice(0, without)), last = rows.at(-1);
+      const rows = phrase(words.slice(0, without), host, nested), last = rows.at(-1);
       return [...rows.slice(0, -1), { ...last, text: `${last.text} ${words.slice(without).join(" ")}`, ...(last.notes && { notes: [...last.notes, `לא הוספנו: ${words.slice(without + 1).join(" ")}.`] }) }];
     }
-    return [row(words.slice(0, glue).join(" "), words.slice(0, glue)), ...phrase(words.slice(glue + 1)).map((x, i) => (i ? x : { ...x, ...row(x.text, words.slice(glue + 1).join(" ") === x.text ? words.slice(glue + 1) : x.text.split(" ").filter((_, at, list) => !list.slice(0, at + 1).some((w) => w === "בלי" || w === "ללא")), true) }))];
+    // "קפה עם סוכר עם חלב": שניהם בקפה
+    const first = words.slice(0, glue), next = nested && host === "hot" ? host : hostOf(first);
+    return [row(first.join(" "), first, host), ...phrase(words.slice(glue + 1), next, true)];
   }
 
   // "ו" החיבור פותחת שורה חדשה, חוץ ממאכל אחד שזה השם שלו
@@ -200,11 +216,12 @@ export function createReader({ index, own = [], recipes = [] }) {
       for (const part of sentence.split(/[,+•*]|(?:^|\s)[-–](?=\s)|(?<=\s)&(?=\s)/)) {
         const words = part.replace(/[()[\]:]/g, " ").replace(/(^|\s)["']+|["](?=\s|$)/g, " ").trim().split(/\s+/).filter(Boolean);
         if (!words.length) continue;
+        let host; // "קפה עם סוכר וחלב": גם מה שאחרי ו' הוא תוספת
         for (const piece of pieces(words)) {
           const text1 = piece.join(" ");
           let left = piece;
           const no = left.findIndex((x) => x === "לא"), clear = no >= 0 && (NOT_EATEN.test(left[no + 1] ?? "") || no === 0);
-          if (AGAIN.test(left[0])) not = false;
+          if (AGAIN.test(left[0])) { not = false; host = undefined; }
           if (clear) {
             // "לא גמרתי את הלחם": אכלו חלק, ולא ברור כמה
             if (left.length === 1 || /^(גמרתי|סיימתי|הכול|הכל)$/.test(left[no + 1])) { rows.push({ text: text1, state: "unknown", hint: left.slice(no + 2).filter((x) => !FILLERS.has(x)).join(" ") }); continue; }
@@ -216,7 +233,8 @@ export function createReader({ index, own = [], recipes = [] }) {
           left = left.filter((x, i, list) => !FILLERS.has(x) && !/^(אבל|אלא|כן)$/.test(x) && !(MEAL_WORDS.has(x) && /ארוחת$/.test(list[i - 1] ?? "")));
           if (!left.length) continue;
           if (not) { rows.push({ text: text1, state: "skipped", hint: left.join(" ") }); continue; }
-          rows.push(...phrase(left));
+          rows.push(...phrase(left, host));
+          if (left.indexOf("עם") > 0) host = hostOf(left.slice(0, left.indexOf("עם")));
         }
       }
     }
@@ -225,9 +243,9 @@ export function createReader({ index, own = [], recipes = [] }) {
 
   // לתיקון של שורה: קודם מוצרים אישיים, אחר כך מתכונים ומאכלים. אם אין הכול ביחד, לפי פחות מילים
   function options(text, count = 8) {
-    const words = tokens(text).filter((x) => x !== "עמ" && !/^\d/.test(x));
+    const words = plantMilk(tokens(text)).filter((x) => x !== "עמ" && !/^\d/.test(x));
     const from = (part) => {
-      const key = keyOf(part), known = usual.get(key), first = known && byCode.get(known.code), foods = all(index, part).foods.filter((x) => x !== first);
+      const key = keyOf(part), known = usual.get(key), first = known && byCode.get(known.code), foods = inIndex(part).foods.filter((x) => x !== first);
       return [...all(mine, part).foods.map((x) => ({ own: x })), ...(first ? [{ food: first }] : []), ...all(dishes, part).foods.slice(0, 2).map((recipe) => ({ recipe })), ...[...foods.filter((x) => !AVOID.test(x.name)), ...foods.filter((x) => AVOID.test(x.name))].map((food) => ({ food }))].slice(0, count);
     };
     for (let size = words.length; size > 0; size--) {
