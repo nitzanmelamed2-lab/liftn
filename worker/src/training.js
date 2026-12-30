@@ -55,6 +55,17 @@ export async function readTraining({ uid, token, projectId, now = new Date(), or
   }
 }
 
+// SAF-02: צילום ארוחה רק בחשבון עם יעדים. נקרא רק השדה הזה. null: הקריאה נכשלה
+export async function hasTargets({ uid, token, projectId }) {
+  try {
+    const response = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${encodeURIComponent(uid)}?mask.fieldPaths=noTargets`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (response.status === 404) return false;
+    return response.ok ? fieldsOf(await response.json()).noTargets === false : null;
+  } catch {
+    return null;
+  }
+}
+
 // ---- מה נשלח ל-Gemini: רק שמות מהקוד, ימים ומספרים. בלי משקל, כאב, מזהה או טקסט מהמסד ----
 const UNITS = { seconds: "שניות", steps: "צעדים" };
 const whole = (x, max) => (Number.isInteger(x) && x >= 0 && x <= max ? x : undefined);

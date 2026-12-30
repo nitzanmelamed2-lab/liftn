@@ -11,7 +11,7 @@ const ERRORS = {
   BAD_MESSAGE: "ההודעה לא נשלחה. אפשר לרענן את הדף ולנסות שוב, עם עד 500 תווים.",
   REGION: "ההדגמה פועלת בישראל, ולא זמינה באזור שממנו מתבצעת הגלישה.",
   USER_LIMIT: "המכסה היומית שלך נגמרה.",
-  TOTAL_LIMIT: "המכסה היומית של האפליקציה נגמרה.",
+  TOTAL_LIMIT: "המכסה היומית של כל האפליקציה נגמרה. היא משותפת לכל המשתמשים, לצ׳אט ולצילום.",
   GEMINI_QUOTA: "המכסה היומית של Google נגמרה. שאר האפליקציה ממשיכה לעבוד.",
   MINUTE_LIMIT: TOO_FAST,
   GEMINI_BUSY: TOO_FAST,
@@ -26,7 +26,7 @@ const ERRORS = {
 
 export function errorText({ code, resetsAt }) {
   const text = ERRORS[code] ?? `השירות לא זמין כרגע (${code}).`;
-  return resetsAt ? `${text} היא תתחדש בשעה ${time(resetsAt)}, ושאר האפליקציה ממשיכה לעבוד.` : text;
+  return resetsAt ? `${text} היא תתחדש בשעה ${time(resetsAt)}, ורישום ידני ושאר האפליקציה ממשיכים לעבוד.` : text;
 }
 
 // chat: { message, coach, address, history }. השרת בודק הכול שוב. scenario: רק מדף הבדיקה, ורק לחשבון בדיקה.
