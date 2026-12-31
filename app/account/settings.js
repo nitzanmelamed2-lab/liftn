@@ -42,7 +42,7 @@ export function settings({ user, profile, store, food, back }) {
     } }, "יציאה"), dialog);
 }
 
-export function deleteAccount({ user, store, food, setNotice }) {
+export function deleteAccount({ user, store, food, activities, setNotice }) {
   const alert = el("p", { class: "alert", role: "alert" }), status = el("p", { class: "hint", role: "status" });
   const send = el("button", { class: "btn", type: "submit" }, "המשך למחיקה");
   const dialog = el("dialog", { class: DIALOG, "aria-labelledby": "sure" },
@@ -59,7 +59,7 @@ export function deleteAccount({ user, store, food, setNotice }) {
   return el("main", { class: "page with-nav" },
     el("div", { class: "topbar" }, backTo("#/settings", "חזרה להגדרות"), me()), el("h1", { tabindex: "-1" }, "מחיקת החשבון"),
     el("div", { class: "card stack" },
-      el("p", {}, "יימחקו החשבון וכל מה ששמור בו: התשובות לשאלון, יעדים, שקילות, יומן האכילה והמים, אימונים, הצעות וזיכרון המאמן."),
+      el("p", {}, "יימחקו החשבון וכל מה ששמור בו: התשובות לשאלון, יעדים, שקילות, יומן האכילה והמים, אימונים ופעילויות, הצעות וזיכרון המאמן."),
       el("p", {}, "אירועים שכבר נכתבו ליומן Google של חשבון בדיקה לא נמחקים.")),
     el("form", { class: "stack", novalidate: true, onsubmit: async (event) => {
       event.preventDefault();
@@ -71,12 +71,12 @@ export function deleteAccount({ user, store, food, setNotice }) {
         if (!await confirmed()) return;
         try {
           status.textContent = "מוחקים את הנתונים…";
-          await Promise.all([store.pause(), food.pause()]); // שום רישום לא נשלח אחרי שהנתונים נמחקו
+          await Promise.all([store.pause(), food.pause(), activities.pause()]); // שום רישום לא נשלח אחרי שהנתונים נמחקו
           await deleteAllData(user.uid);
           setNotice("החשבון וכל הנתונים נמחקו.");
           await deleteUser(user);
         } catch {
-          store.resume(); food.resume();
+          store.resume(); food.resume(); activities.resume();
           setNotice("");
           status.textContent = "";
           alert.textContent = "המחיקה לא הושלמה. החשבון עדיין קיים, וייתכן שחלק מהנתונים כבר נמחקו. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.";

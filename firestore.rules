@@ -301,6 +301,33 @@ service cloud.firestore {
       allow delete: if canErase(uid);
     }
 
+    // פעילות שנרשמה ביד (WRK-07, WRK-13), גם ב"ללא יעדים". אין כאן דיווח כאב, ולכן מותר למחוק בלי כניסה מחדש.
+    match /users/{uid}/activityLog/{docId} {
+      function dayOf(date) {
+        return timestamp.date(int(date[0:4]), int(date[5:7]), int(date[8:10]));
+      }
+      // תאריך אמיתי, ולא אחרי היום בישראל. במסך עד 30 יום אחורה, וכאן 60, כי רישום בלי חיבור מגיע מאוחר.
+      function recentDay(date) {
+        return dayOf(date).month() == int(date[5:7])
+          && dayOf(date) <= request.time + duration.value(3, 'h') && dayOf(date) >= request.time - duration.value(61, 'd');
+      }
+      function validActivity(a) {
+        return a.keys().hasOnly(['type', 'date', 'minutes', 'effort', 'distanceKm', 'label', 'createdAt', 'updatedAt'])
+          && a.updatedAt == request.time && a.createdAt is int
+          && a.type in ['walk', 'run', 'bike', 'swim', 'intervals', 'hiit', 'studio-machines', 'studio-yoga', 'studio-barre',
+            'studio-weights', 'studio-full-body', 'home-yoga', 'home-pilates', 'home-strength', 'other']
+          && a.date is string && a.date.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')
+          && a.minutes is int && between(a.minutes, 1, 600)
+          && a.effort in ['easy', 'medium', 'hard']
+          && (!('distanceKm' in a) || (a.type in ['walk', 'run', 'bike', 'swim'] && between(a.distanceKm, 0.1, 300)))
+          && (a.type == 'other' ? textUpTo(a.get('label', ''), 40) : !('label' in a));
+      }
+      allow read, delete: if isOwner(uid);
+      allow create: if isOwner(uid) && docId.size() <= 40 && validActivity(request.resource.data) && recentDay(request.resource.data.date);
+      allow update: if isOwner(uid) && validActivity(request.resource.data)
+        && (request.resource.data.date == resource.data.date || recentDay(request.resource.data.date));
+    }
+
     // זיכרון המאמן (AGT-09). רשומה חדשה כותב רק הסוכן. בעלת הנתונים רואה, מתקנת את הטקסט ומוחקת.
     // active: מחיקה עם "ביטול" ל-6 שניות. רשומה לא פעילה כבר לא מגיעה לסוכן.
     match /users/{uid}/coachMemory/{docId} {

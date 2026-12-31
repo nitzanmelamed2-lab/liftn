@@ -9,6 +9,7 @@ import {
   collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch,
 } from "firebase/firestore";
 
+import { TYPES, WITH_DISTANCE } from "../app/activities/types.js";
 import { OWNED } from "../app/owned.js";
 import { PAIN_AREAS } from "../app/workouts/log.js";
 import { buildPlan } from "../app/workouts/plan.js";
@@ -515,12 +516,43 @@ test("הנתון שחסר, השקילה והיעד נשמרים יחד (NUT-17)"
   await assertFails(save(1800)); await assertSucceeds(save(2100));
 });
 
+// ---- פעילות שנרשמה ביד (WRK-07, WRK-13) ----
+const dayInIsrael = (days = 0) => new Date(Date.now() + days * 864e5).toLocaleDateString("sv-SE", { timeZone: "Asia/Jerusalem" });
+const activity = (more) => { const a = { type: "home-yoga", date: dayInIsrael(), minutes: 30, effort: "easy", createdAt: Date.now(), updatedAt: serverTimestamp(), ...more }; for (const key in a) if (a[key] === undefined) delete a[key]; return a; };
+
+test("פעילות: כל סוג נשמר, גם ב״ללא יעדים״, ורק לבעלת הנתונים (WRK-13)", async () => {
+  await seed("users/dana/profile/main", { noTargets: true });
+  const db = as("dana"), path = "users/dana/activityLog/a1";
+  for (const type of TYPES) await assertSucceeds(setDoc(doc(db, `users/dana/activityLog/${type}`), activity({ type, ...(type === "other" && { label: "ריקוד" }) })));
+  for (const type of WITH_DISTANCE) await assertSucceeds(setDoc(doc(db, `users/dana/activityLog/km-${type}`), activity({ type, distanceKm: 3.5 })));
+  for (const [i, more] of [{ minutes: 1 }, { minutes: 600 }, { date: dayInIsrael(-30) }, { date: dayInIsrael(-60) }].entries()) await assertSucceeds(setDoc(doc(db, `users/dana/activityLog/ok${i}`), activity(more)));
+  await assertSucceeds(setDoc(doc(db, path), activity()));
+  for (const other of [as("noa"), guest()]) { await assertFails(getDoc(doc(other, path))); await assertFails(getDocs(collection(other, "users/dana/activityLog"))); await assertFails(setDoc(doc(other, path), activity())); await assertFails(deleteDoc(doc(other, path))); }
+  await assertSucceeds(getDocs(collection(db, "users/dana/activityLog"))); await assertSucceeds(deleteDoc(doc(db, path)));
+});
+
+test("פעילות: מה שנדחה, כולל מזהה סרטון ותאריך עתידי (WRK-13)", async () => {
+  const db = as("dana"), bad = [{ videoId: "abc" }, { kcal: 200 }, { pain: [] }, { type: "gym" }, { type: undefined }, { effort: "max" }, { effort: undefined }, { minutes: 0 }, { minutes: 601 }, { minutes: 1.5 }, { minutes: "30" }, { distanceKm: 3 },
+    { type: "walk", distanceKm: 0 }, { type: "walk", distanceKm: 301 }, { type: "walk", distanceKm: "3" }, { type: "other" }, { type: "other", label: "" }, { type: "other", label: "x".repeat(41) }, { label: "x" },
+    { date: dayInIsrael(2) }, { date: dayInIsrael(-63) }, { date: "2026-02-30" }, { date: "2026-13-01" }, { date: "30.12.2026" }, { date: undefined }, { createdAt: "x" }, { updatedAt: Timestamp.fromMillis(0) }];
+  for (const more of bad) await assertFails(setDoc(doc(db, "users/dana/activityLog/bad"), activity(more)), JSON.stringify(more));
+  await assertFails(setDoc(doc(db, `users/dana/activityLog/${"x".repeat(41)}`), activity()));
+});
+
+test("פעילות ישנה: אפשר לתקן בלי לשנות תאריך, ולמחוק (WRK-13)", async () => {
+  const path = "users/dana/activityLog/old", old = "2026-01-05", db = as("dana");
+  await seed(path, activity({ date: old, updatedAt: Timestamp.fromMillis(0) }));
+  await assertSucceeds(setDoc(doc(db, path), activity({ date: old, minutes: 45 })));
+  await assertFails(setDoc(doc(db, path), activity({ date: "2026-01-06" }))); await assertFails(setDoc(doc(db, path), activity({ date: old, minutes: 0 })));
+  await assertSucceeds(setDoc(doc(db, path), activity())); await assertSucceeds(deleteDoc(doc(db, path)));
+});
+
 test("מחיקת חשבון: כל האוספים, רק הבעלים, ורק אחרי הזנת סיסמה (ACC-04)", async () => {
   for (const name of OWNED) {
     const path = `users/dana/${name}/x`;
     await seed(path, { status: "approved" });
     for (const db of [as("noa", 10), guest()]) await assertFails(deleteDoc(doc(db, path)));
-    if (!["goals", "coachMemory", "nutritionTargets", "foodLog", "savedMeals", "ownFoods", "nutritionSettings"].includes(name)) await assertFails(deleteDoc(doc(as("dana"), path)));
+    if (!["goals", "coachMemory", "nutritionTargets", "foodLog", "savedMeals", "ownFoods", "nutritionSettings", "activityLog"].includes(name)) await assertFails(deleteDoc(doc(as("dana"), path)));
     await assertSucceeds(getDocs(collection(as("dana"), `users/dana/${name}`)));
     await assertSucceeds(deleteDoc(doc(as("dana", 10), path)));
   }

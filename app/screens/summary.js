@@ -23,7 +23,7 @@ function numbers({ planned, planChanged, otherActivities, done, open, sets, incr
       el("ul", { class: "list-disc ps-5" }, increases.map((e) => el("li", {}, `${nameOf(e)}: מ-${e.fromKg} ק״ג ל-${e.toKg} ק״ג`)))),
     painAreas.length > 0 && el("p", { class: "notice" }, painText(painAreas, say)),
     planChanged && el("p", { class: "hint" }, "התוכנית נבנתה או השתנתה באמצע השבוע. המספר הוא לשבוע מלא לפי התוכנית החדשה."),
-    otherActivities && el("p", { class: "hint" }, "יוגה ופילאטיס עוד לא נרשמים באפליקציה, ולכן הם לא נספרים כאן."),
+    otherActivities && el("p", { class: "hint" }, "פעילויות שרשמת עוד לא נספרות כאן."),
   ];
 }
 

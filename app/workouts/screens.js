@@ -13,7 +13,8 @@ import {
   setCount, startWorkout, swapIn, todayInIsrael, weightChanges,
 } from "./log.js";
 import { needsRest } from "./rest.js";
-import { comingUp, isAdapted, thisWeek } from "./week.js";
+import { comingUp, isAdapted, sundayOf, thisWeek } from "./week.js";
+import { EFFORTS, addDays, doneFor, nameOf as activityName } from "../activities/types.js";
 import { restBox } from "./rest-box.js";
 import { demoBox, leaveDemo, playingDemo } from "./demo.js";
 
@@ -62,7 +63,9 @@ const STATUS = {
   saved: ["cloud-check", "נשמר"], waiting: ["cloud-slash", "נשמר בטלפון, מחכה לחיבור"],
   refused: ["cloud-slash", "נשמר בטלפון, אבל השמירה בחשבון לא הצליחה. ננסה שוב."],
 };
-export function syncStatus(store) {
+// כמה מאגרים: מוצג המצב שהכי דורש תשומת לב
+export function syncStatus(...stores) {
+  const store = { status: () => ["refused", "waiting", "saved"].find((x) => stores.some((s) => s.status() === x)), subscribe: (listener) => { const stops = stores.map((s) => s.subscribe(listener)); return () => stops.forEach((stop) => stop()); } };
   const line = el("p", { class: "sync", role: "status" });
   let shown;
   const draw = () => { const now = store.status(); if (now === shown) return; shown = now; line.replaceChildren(icon(STATUS[now][0], 22), el("span", {}, STATUS[now][1])); };
@@ -118,11 +121,38 @@ export function planRow(item, i) {
   return el("a", { class: "row", href: `#/workouts/session/${item.sessionId}` }, thumb(item.exercises, i), words(title, [day, sub].filter(Boolean).join(", ")), minutesRing(item.minutes));
 }
 
+// יוגה או פילאטיס מהתוכנית, מיום ראשון ועד היום: אפשר לסמן, או לפתוח את מה שנרשם. יום שלא סומן נשאר בלי הערה (WRK-07)
+function markable(item, i, activities, today) {
+  const date = addDays(sundayOf(today), item.weekday);
+  if (!item.type || date > today) return planRow(item, i);
+  const [name] = ACTIVITIES[item.type], day = `יום ${DAYS[item.weekday]}`, done = doneFor(activities, item.type, date);
+  if (done) return el("a", { class: "row", href: `#/workouts/activity/${done.id}`, "data-key": `plan-${item.type}-${item.weekday}` }, thumb([], i), words(name, `${day}, בוצע`), el("span", { class: "go text-action" }, icon("check-circle", 24)));
+  return el("div", {}, planRow(item, i),
+    el("a", { class: "btn-text", href: `#/workouts/activity/new/plan/${item.type}/${date}`, "data-key": `plan-${item.type}-${item.weekday}` }, icon("check", 22), "לסמן כבוצע", el("span", { class: "sr-only" }, `: ${name}, ${day}`)));
+}
+const addActivity = () => el("a", { class: "btn btn-outline", href: "#/workouts/activity/new", "data-key": "add-activity" }, icon("plus", 22), "הוספת פעילות");
+
+// אימונים ופעילויות ביחד, מהחדש לישן
+const MORE = 10;
+let shown = MORE;
+function recent(workouts, activities) {
+  const rows = [
+    ...workouts.filter((w) => w.status !== "in_progress").map((w) => ({ date: w.date, at: w.startedAt ?? 0, href: `#/workouts/log/${w.id}`, name: w.name, text: w.status === "missed" ? "לא בוצע" : count(setCount(w), "סט אחד", "סטים") })),
+    ...activities.map((a) => ({ date: a.date, at: a.createdAt, href: `#/workouts/activity/${a.id}`, name: activityName(a), text: [count(a.minutes, "דקה אחת", "דקות"), a.distanceKm !== undefined && `${a.distanceKm} ק״מ`, `מאמץ ${EFFORTS[a.effort]}`].filter(Boolean).join(", ") })),
+  ].sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
+  if (!rows.length) return null;
+  const list = el("ul", { class: "stack !gap-3" }), button = el("button", { class: "btn-text self-start !px-0", type: "button", "data-key": "more-past", onclick: () => { const from = shown; shown += MORE; draw(); list.children[from].querySelector("a").focus(); } }, "להציג עוד");
+  const draw = () => { list.replaceChildren(...rows.slice(0, shown).map((r) => el("li", {}, el("a", { class: "row plain", href: r.href }, words(r.name, `${showDate(r.date)}, ${r.text}`), goIcon())))); button.hidden = rows.length <= shown; };
+  draw();
+  return el("section", { class: "stack", "aria-labelledby": "past" }, el("h2", { id: "past" }, "אימונים אחרונים"), list, button);
+}
+
 // הכניסה לסרטונים (WRK-06), גם כשעוד אין תוכנית
 const videosRow = () => el("a", { class: "row plain", href: "#/workouts/videos" }, el("span", { class: "text-action" }, icon("monitor-play", 24)), words("סרטונים", "יוגה, פילאטיס וכוח בבית"), goIcon());
 
-export function week({ profile, store, draw }) {
+export function week({ profile, store, activities, draw }) {
   const say = speak(profile.address), plan = store.plan(), today = TODAY(), screen = (...content) => el("main", { class: "page with-nav" }, headline("אימונים"), ...content, videosRow());
+  const past = () => [recent(store.workouts(), activities.list()), syncStatus(store, activities)], noPlan = (...content) => screen(...content, addActivity(), ...past());
   if (!store.loaded() && !plan) return screen(el("p", { role: "status" }, "טוענים את התוכנית…"));
 
   const missing = profile.partial ? [] : missingAnswers(profile);
@@ -137,12 +167,12 @@ export function week({ profile, store, draw }) {
   };
 
   if (!plan) {
-    if (missing.length) return screen(askAnswers());
-    if (profile.partial) return screen(el("p", { class: "notice" }, "עוד אין תוכנית. כדי לבנות אותה צריך חיבור לאינטרנט."));
-    if (needsExperience(profile)) return screen(el("div", { class: "stack" }, el("p", {}, "שאלה אחת לפני שהתוכנית נבנית."), experienceForm({ say, button: "בניית התוכנית", submit: (answer) => build(answer) })));
+    if (missing.length) return noPlan(askAnswers());
+    if (profile.partial) return noPlan(el("p", { class: "notice" }, "עוד אין תוכנית. כדי לבנות אותה צריך חיבור לאינטרנט."));
+    if (needsExperience(profile)) return noPlan(el("div", { class: "stack" }, el("p", {}, "שאלה אחת לפני שהתוכנית נבנית."), experienceForm({ say, button: "בניית התוכנית", submit: (answer) => build(answer) })));
     const alert = el("p", { class: "alert", role: "alert" });
     const send = el("button", { class: "btn", type: "button", onclick: async () => { alert.textContent = ""; try { await busy(send, () => build(undefined)); } catch { alert.textContent = "התוכנית לא נשמרה. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב."; } } }, "בניית התוכנית");
-    return screen(el("p", {}, "התוכנית נבנית מהימים ומסוגי האימון שבחרת בשאלון."), alert, send);
+    return noPlan(el("p", {}, "התוכנית נבנית מהימים ומסוגי האימון שבחרת בשאלון."), alert, send);
   }
 
   const workouts = store.workouts(), pain = painNow(workouts, today), open = workouts.find((w) => w.status === "in_progress");
@@ -153,7 +183,7 @@ export function week({ profile, store, draw }) {
   // ניסיון שלא ידוע: לא בונים לפי ניחוש
   const experience = plan.basis?.experience, canRenew = !missing.length && (experience || !needsExperience(profile));
 
-  const days = [...thisWeek(plan, store.weeks(), workouts, today).sessions, ...(plan.activities ?? [])].sort((a, b) => a.weekday - b.weekday), past = workouts.filter((w) => w.status !== "in_progress").slice(0, 10);
+  const days = [...thisWeek(plan, store.weeks(), workouts, today).sessions, ...(plan.activities ?? [])].sort((a, b) => a.weekday - b.weekday), log = activities.list();
   return screen(
     pain.areas.length > 0 && el("p", { class: "notice" }, painText(pain.areas, say)),
     known && plan.basis.light && el("p", { class: "notice" }, lightText(say)),
@@ -162,16 +192,13 @@ export function week({ profile, store, draw }) {
       canRenew ? renew("עדכון התוכנית", experience) : experienceForm({ say, button: "עדכון התוכנית", submit: (answer) => build(answer, plan) }))),
     canStepUp(plan, profile, today, pain.areas.length > 0) && el("div", { class: "card stack" }, el("h2", {}, "לעבור ל-3 סטים?"),
       el("p", {}, "עברו שבועיים מאז שהתחלת עם 2 סטים בכל תרגיל. אם הולך טוב, אפשר לעלות. אפשר גם להישאר ככה, וההצעה תחכה כאן."), renew("מעבר ל-3 סטים", "some")),
-    alert,
-    el("section", { class: "stack", "aria-labelledby": "week" }, el("h2", { id: "week" }, "השבוע שלי"), isAdapted(plan, store.weeks(), today) && el("p", { class: "hint" }, "השבוע הזה מותאם לפי הצעה שאישרת. ", el("a", { href: "#/agent" }, "להצעה")), el("ul", { class: "stack !gap-3 wide-2" }, days.map((item, i) => el("li", {}, planRow(item, i))))),
+    alert, addActivity(),
+    el("section", { class: "stack", "aria-labelledby": "week" }, el("h2", { id: "week" }, "השבוע שלי"), isAdapted(plan, store.weeks(), today) && el("p", { class: "hint" }, "השבוע הזה מותאם לפי הצעה שאישרת. ", el("a", { href: "#/agent" }, "להצעה")), el("ul", { class: "stack !gap-3 wide-2" }, days.map((item, i) => el("li", {}, markable(item, i, log, today))))),
     notes.map((note) => el("p", { class: "hint" }, NOTES[note])),
     notes.some((note) => ["rest", "types-left-out", "gym-days", "few-focus"].includes(note)) && el("a", { class: "btn-text self-start !px-0", href: "#/start/schedule" }, "שינוי הימים"),
     experience && !changed && !profile.partial && more("experience", `ניסיון: ${experience === "new" ? say("אני מתחילה", "אני מתחיל", "אני בתחילת הדרך") : "יש לי ניסיון"}. שינוי`,
       experienceForm({ say, value: experience, button: "שמירה", submit: (answer) => (answer === experience ? draw() : build(answer, plan)) })),
-    past.length > 0 && el("section", { class: "stack", "aria-labelledby": "past" }, el("h2", { id: "past" }, "אימונים אחרונים"),
-      el("ul", { class: "stack !gap-3" }, past.map((w) => el("li", {}, el("a", { class: "row plain", href: `#/workouts/log/${w.id}` },
-        words(w.name, `${showDate(w.date)}, ${w.status === "missed" ? "לא בוצע" : count(setCount(w), "סט אחד", "סטים")}`), goIcon()))))),
-    syncStatus(store));
+    ...past());
 }
 
 // ---- אימון מהתוכנית, לפני שמתחילים ----
@@ -258,7 +285,7 @@ export function logging({ profile, store, go, draw }, id) {
 const STEP_KG = 2.5;
 // מה שהוקלד ועוד לא נשמר, כדי שיציאה לפרופיל או לתרגיל אחר לא תמחק אותו. בזיכרון בלבד
 const typed = new Map();
-export const forgetTyped = () => typed.clear();
+export const forgetTyped = () => { typed.clear(); shown = MORE; };
 export function exercise({ profile, store, draw }, id, exerciseId) {
   if (!store.workout(id)?.exercises.some((e) => e.exerciseId === exerciseId)) return null;
   const today = TODAY(), rest = restBox(id), top = el("div", { class: "contents" }), end = el("div", { class: "contents" }), foot = el("div", { class: "dock" });

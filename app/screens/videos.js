@@ -4,7 +4,8 @@ import { el, icon } from "../ui/dom.js";
 import { backButton, backTo, me } from "../ui/parts.js";
 import { speak } from "../onboarding/flow.js";
 import { painNow, todayInIsrael } from "../workouts/log.js";
-import { lightText, painText } from "../workouts/screens.js";
+import { hideToast, lightText, painText } from "../workouts/screens.js";
+import { videoType } from "../activities/types.js";
 import { GROUPS, createFilter, isEmpty, labels, matching, ways } from "../workouts/video-filter.js";
 import { imageUrl, playerUrl, videoOf } from "../workouts/videos.js";
 import { agreed, consent, credit, forgetConsent, openLink, player } from "../workouts/youtube.js";
@@ -92,6 +93,7 @@ export function videoPage(context, id) {
 
   const failed = (text) => el("div", { class: "alert stack", role: "alert" }, el("p", {}, text), el("button", { class: "btn btn-light", type: "button", onclick: play }, "ניסיון נוסף"));
   function play() {
+    hideToast(); // הודעה עם "ביטול" לא מכסה את הנגן
     if (navigator.onLine === false) { place.replaceChildren(failed("הסרטון לא נטען, כי אין חיבור לאינטרנט.")); place.querySelector("button").focus(); return; }
     const note = el("div", {});
     const frame = player({ src: playerUrl(id), title: video.title, loaded: () => note.replaceChildren(),
@@ -103,6 +105,9 @@ export function videoPage(context, id) {
   place.append(picture(video, "hq720"), el("p", {}, "בלחיצה הסרטון נטען מ-YouTube, ו-Google מקבלת מידע על הצפייה."),
     el("button", { class: "btn", type: "button", onclick: play }, icon("play", 24), "הפעלת הסרטון"));
   main.append(el("h1", { tabindex: "-1" }, video.title), ...notices(care, speak(profile.address)).filter(Boolean), place, openLink(id),
+    // תמיד גלוי: אין דרך לדעת שהסרטון נגמר. רק סוג ודקות עוברים לטופס, ולא איזה סרטון זה (WRK-13)
+    el("a", { class: "btn btn-outline", href: `#/workouts/activity/new/${videoType(video.type)}/${video.minutes}`, "data-key": "log" }, icon("check", 22), "סיימתי, לרשום כאימון"),
+    el("p", { class: "hint" }, "נשמרים רק הפרטים שבטופס, ולא איזה סרטון זה היה."),
     el("section", { class: "card stack !gap-1.5", "aria-label": "פרטי הסרטון" }, el("p", { class: "font-strong" }, details(video)), el("p", {}, `אזור: ${video.area}`), video.levelEstimated && el("p", { class: "hint" }, "הרמה: הערכה שלנו"),
       el("p", { class: "original !px-0", dir: "auto" }, video.original), credit(video, video.title)));
   return main;

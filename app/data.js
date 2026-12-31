@@ -86,6 +86,14 @@ export const workoutsRemote = (uid) => ({
   }),
 });
 
+// ---- פעילות שנרשמה ביד (WRK-07, WRK-13). בנפרד מהאימונים, ולכן לא משפיעה על סטים, עומסים או כאב ----
+const MANY_ACTIVITIES = 300;
+export const activityRemote = (uid) => ({
+  load: async () => (await getDocs(query(mine(uid, "activityLog"), orderBy("date", "desc"), limit(MANY_ACTIVITIES)))).docs.map((d) => ({ ...plain(d.data()), id: d.id })),
+  save: (id, item) => setDoc(doc(db, "users", uid, "activityLog", id), { ...item, updatedAt: serverTimestamp() }),
+  remove: (id) => deleteDoc(doc(db, "users", uid, "activityLog", id)),
+});
+
 // ---- תזונה (NUT-01 עד NUT-04, NUT-17 עד NUT-19). המבנה: PRD 4.2 ----
 const MANY_DAYS = 60, MANY_ITEMS = 1500, MANY_TARGETS = 100, MANY_MEALS = 200, MANY_OWN = 500;
 const prefsOf = ({ kosher = false, vegetarian = false, favorites = [] } = {}) => ({ kosher, vegetarian, favorites });
