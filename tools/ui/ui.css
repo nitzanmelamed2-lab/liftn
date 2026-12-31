@@ -139,6 +139,22 @@
   .more > .line { @apply px-4 flex items-center justify-between gap-3 list-none; }
   .more > .line::-webkit-details-marker { display: none; }
   .how { @apply text-action font-strong whitespace-nowrap; }
+  /* גרף קו (WRK-10). הטקסט מחוץ ל-SVG. הנקודות הן קו באורך אפס, ולכן נשארות עגולות בכל רוחב */
+  .chart { @apply flex flex-col gap-2 min-w-0; }
+  .chart > .plot { @apply grid gap-x-2 text-small font-medium text-muted; grid-template-columns: auto minmax(0, 1fr); }
+  .chart .scale { @apply flex flex-col justify-between text-end; }
+  .chart .area { @apply h-40 px-1.5 py-[0.7em]; }
+  .chart svg { @apply block size-full overflow-visible; }
+  .chart path { fill: none; vector-effect: non-scaling-stroke; }
+  .chart .grid-line { stroke: var(--outline); stroke-width: 1; opacity: 0.35; }
+  .chart .line { stroke: var(--action); stroke-width: 2.5; stroke-linejoin: round; }
+  .chart .dots { stroke: var(--action); stroke-width: 9; stroke-linecap: round; }
+  .chart .plot > .span { @apply col-start-2 flex flex-wrap justify-between gap-x-3; }
+  .lines { @apply flex flex-col; }
+  .lines > li { @apply flex flex-wrap justify-between gap-x-4 gap-y-0.5 py-2.5; }
+  .lines > li + li { border-top: 1px solid var(--ring-track); }
+  .lines .values { @apply flex flex-col items-end; }
+  .progress-parts { @apply flex flex-col gap-4; }
   .sync { @apply flex items-center gap-2 text-small font-medium; }
   .sync > svg { @apply text-action shrink-0; }
   .thumb { @apply relative size-15.5 shrink-0 overflow-hidden rounded-thumb inline-flex items-center justify-center text-text; width: 62px; height: 62px; background: linear-gradient(160deg, var(--thumb-pink-1), var(--thumb-pink-2)); }
@@ -548,6 +564,10 @@
     .nav li, .nav li:has([aria-current]) { flex: none; }
     .nav a, .nav a[aria-current] { @apply flex-row justify-start gap-3 px-4 min-h-12 text-body; }
     .nav a:not([aria-current]) > .label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; }
+    .progress-parts { @apply grid grid-cols-2 gap-4 items-start; grid-template-rows: auto auto 1fr; }
+    /* התרגילים הם החלק הארוך. לידם שאר החלקים, אחד מתחת לשני */
+    .progress-parts > * { @apply col-start-1; }
+    .progress-parts > [aria-labelledby="exercises"] { @apply col-start-2 row-start-1 row-span-3; }
     .wide-2 { @apply grid grid-cols-2 gap-3.5 items-stretch; }
     .chat { @apply max-w-[46rem]; inset-inline-start: 14rem; bottom: 1.5rem; }
     .welcome { @apply max-w-[46rem]; }

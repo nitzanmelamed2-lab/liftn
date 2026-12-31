@@ -342,7 +342,7 @@ const VIEWS = {
 };
 
 // stepsOf: אילו צעדים. ב"שינוי מטרות" רק שניים (UX-14). more: תוכן נוסף לפני הכפתור
-export function step({ name, draft, editing, update, go, back, finish, show, leave, stepsOf = stepsFor, done = "סיום", more }) {
+export function step({ name, draft, editing, update, go, back, finish, show, leave, stepsOf = stepsFor, done = "סיום", more, leaveText = "חזרה לפרופיל" }) {
   const steps = stepsOf(draft), at = steps.indexOf(name), view = VIEWS[name], last = at === steps.length - 1;
   const alert = el("p", { class: "alert", role: "alert" });
   const next = el("button", { class: "btn", type: "submit" }, last ? done : "המשך");
@@ -380,7 +380,7 @@ export function step({ name, draft, editing, update, go, back, finish, show, lea
 
   return el("main", { class: "page" },
     el("div", { class: "topbar min-h-12" },
-      at > 0 || editing ? el("button", { class: "btn-square", type: "button", "aria-label": at > 0 ? "חזרה לשאלה הקודמת" : "חזרה לפרופיל", onclick: () => (at > 0 ? back(steps[at - 1]) : leave()) }, icon("arrow-right", 24)) : el("span", { class: "size-12" }),
+      at > 0 || editing ? el("button", { class: "btn-square", type: "button", "aria-label": at > 0 ? "חזרה לשאלה הקודמת" : leaveText, onclick: () => (at > 0 ? back(steps[at - 1]) : leave()) }, icon("arrow-right", 24)) : el("span", { class: "size-12" }),
       el("p", { class: "hint", id: "step-count" }, `שלב ${at + 1} מתוך ${steps.length}`)),
     el("div", { class: "steps", role: "progressbar", "aria-label": "התקדמות", "aria-valuemin": "0", "aria-valuemax": steps.length, "aria-valuenow": at + 1, "aria-valuetext": `שלב ${at + 1} מתוך ${steps.length}` },
       el("span", { style: `width: ${((at + 1) / steps.length) * 100}%` })),

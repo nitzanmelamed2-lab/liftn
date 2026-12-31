@@ -1,4 +1,4 @@
-// המסכים של הניווט התחתון (PRD 3.1). מסך שעוד לא נבנה אומר זאת, בלי נתונים לדוגמה.
+// המסכים של הניווט התחתון (PRD 3.1).
 import { el, icon } from "../ui/dom.js";
 import { logo } from "../ui/logo.js";
 import { busy } from "../ui/form.js";
@@ -90,10 +90,8 @@ export function today(context) {
     ahead(store, activities, date));
 }
 
-const notBuilt = (title) => ({ profile }) => screen({ head: hero("today", coachOf(profile), logo("small", 5.6), el("div", { class: "words" }, el("h1", { tabindex: "-1", class: title.length > 6 && "long" }, title)), me()), nav: true },
-  el("div", { class: "card" }, el("p", {}, "המסך הזה עוד לא נבנה.")));
 export const workouts = (context) => week(context);
-export const progress = notBuilt("התקדמות");
+export { progress } from "../progress/screen.js";
 
 export function coaches({ profile, chooseCoach }) {
   const alert = el("p", { class: "alert", role: "alert" });

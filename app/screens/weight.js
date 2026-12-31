@@ -7,8 +7,8 @@ import { LIMITS, farWeight, inRange } from "../onboarding/flow.js";
 
 const showDay = (date) => date.toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric", year: "numeric" });
 
-// load: { weightKg, weighedAt } של השקילה האחרונה. save: שומרת וחוזרת לפרופיל
-export function weightScreen({ load, save, leave }) {
+// load: { weightKg, weighedAt } של השקילה האחרונה. save: שומרת וחוזרת למסך שממנו נכנסו
+export function weightScreen({ load, save, leave, leaveText = "חזרה לפרופיל" }) {
   const place = el("div", { class: "stack" });
   function show({ weightKg: before, weighedAt }) {
     const alert = el("p", { class: "alert", role: "alert" }), send = el("button", { class: "btn", type: "submit" }, "שמירה");
@@ -46,5 +46,5 @@ export function weightScreen({ load, save, leave }) {
     }
   }
   open();
-  return el("main", { class: "page with-nav" }, el("div", { class: "headline" }, backButton("חזרה לפרופיל", leave), el("h1", { tabindex: "-1" }, "עדכון משקל")), place);
+  return el("main", { class: "page with-nav" }, el("div", { class: "headline" }, backButton(leaveText, leave), el("h1", { tabindex: "-1" }, "עדכון משקל")), place);
 }
