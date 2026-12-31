@@ -41,19 +41,19 @@ export function offerUndo(text, undo) {
 
 // ---- טקסטים משותפים ----
 export const count = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
-const amount = (exerciseId, n) => {
+export const amount = (exerciseId, n) => {
   const { unit, perSide } = EXERCISES[exerciseId] ?? {};
   const text = unit === "seconds" ? count(n, "שנייה אחת", "שניות") : unit === "steps" ? count(n, "צעד אחד", "צעדים") : count(n, "חזרה אחת", "חזרות");
   return perSide ? `${text} לכל צד` : text;
 };
-const setText = (exerciseId, { weightKg, reps }) => {
+export const setText = (exerciseId, { weightKg, reps }) => {
   const weight = weightKg ? `${weightKg} ק״ג` : EXERCISES[exerciseId]?.load || !EXERCISES[exerciseId] ? "בלי משקל" : "";
   return [weight, amount(exerciseId, reps)].filter(Boolean).join(weightKg ? " × " : ", ");
 };
 export const nameOf = (e) => EXERCISES[e.exerciseId]?.name ?? e.name ?? "תרגיל";
 export const targetText = (e) => `${count(e.sets, "סט אחד", "סטים")} × ${amount(e.exerciseId, e.reps)}`;
 const restText = (e) => `מנוחה ${e.restSec} שניות`;
-const areaNames = (areas) => areas.map((area) => PAIN_AREAS[area]?.[0] ?? "אזור אחר").join(", ");
+export const areaNames = (areas) => areas.map((area) => PAIN_AREAS[area]?.[0] ?? "אזור אחר").join(", ");
 export const painText = (areas, say) => `דיווחת על כאב (${areaNames(areas)}). ${say("כדאי לעצור ולא לאמץ את האזור, ולפנות לאיש או אשת מקצוע לפני שאת ממשיכה.", "כדאי לעצור ולא לאמץ את האזור, ולפנות לאיש או אשת מקצוע לפני שאתה ממשיך.", "כדאי לעצור ולא לאמץ את האזור, ולפנות לאיש או אשת מקצוע לפני שממשיכים.")}`;
 export const lightText = (say) => say("זו גרסה קלה, לפי התשובות שלך בשאלון. כדאי להתייעץ עם איש או אשת מקצוע לפני שאת מתחילה.", "זו גרסה קלה, לפי התשובות שלך בשאלון. כדאי להתייעץ עם איש או אשת מקצוע לפני שאתה מתחיל.", "זו גרסה קלה, לפי התשובות שלך בשאלון. כדאי להתייעץ עם איש או אשת מקצוע לפני שמתחילים.");
 
