@@ -1368,6 +1368,18 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await nutrition(page, "nutrition/write"); await page.fill("#text", "סודישלי"); await logout(page); assert.ok(!JSON.stringify(await page.evaluate(() => [localStorage, sessionStorage])).includes("סודישלי"));
   });
 
+  test("כתיבה חופשית: שגיאה בקריאת הטקסט לא תוקעת את המסך, והטקסט נשאר לתיקון (NUT-06, UX-05)", async () => {
+    const { page } = await signedUp();
+    // תקלה מלאכותית, רק לטקסט אחד
+    await page.route("**/nutrition/parse.js", async (route) => { const reply = await route.fetch(), body = await reply.text(), start = "function read(text) {"; assert.ok(body.includes(start)); await route.fulfill({ response: reply, body: body.replace(start, `${start} if (text.includes("תקלה")) throw new Error("test");`) }); });
+    await page.reload(); await finish(page); await nutrition(page, "nutrition/write"); await page.fill("#text", "לחם תקלה"); await press(page, "להמשיך לבדיקה");
+    await page.getByText("לא הצלחנו לקרוא את הטקסט.", { exact: false }).waitFor(); assert.equal(await page.getByText("טוענים את מאגר המאכלים").count(), 0); assert.equal(await page.inputValue("#text"), "לחם תקלה");
+    assert.deepEqual(await page.evaluate(() => [document.activeElement.id, document.querySelector("#text").getAttribute("aria-invalid")]), ["text", "true"]); await checkPage(page, "טקסט שלא נקרא");
+    // מתקנים וממשיכים. גם טקסט קטוע עובר
+    await page.fill("#text", "עוף צלוי עם"); await press(page, "להמשיך לבדיקה"); await page.locator("main form li.card").first().waitFor(); assert.equal(await page.locator("main form li.card").count(), 1);
+    await press(page, "חזרה לטקסט"); assert.equal(await page.inputValue("#text"), "עוף צלוי עם"); await page.fill("#text", "עם"); await press(page, "להמשיך לבדיקה"); await page.getByText("לא מצאנו כאן מאכל.", { exact: false }).waitFor(); await logout(page);
+  });
+
   test("מוצר אישי: ל-100 גרם וליחידה, אזהרה שלא חוסמת, חיפוש, יומן, עריכה ומחיקה (NUT-04, NUT-08)", async () => {
     const { page, email } = await signedUp(); await finish(page); const items = () => kinds(email, "foodLog"), mine = () => kinds(email, "ownFoods");
     await nutrition(page, "nutrition/foods"); await page.fill("#food", "קרמשניטע"); await page.getByRole("link", { name: "ליצור מוצר אישי" }).click(); await at(page, "nutrition/own/new"); assert.equal(await page.inputValue("#name"), "קרמשניטע"); await checkPage(page, "מוצר חדש");
