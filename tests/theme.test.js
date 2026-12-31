@@ -14,7 +14,7 @@ const between = (a, b) => contrast(channels(tokens[a]), channels(tokens[b]));
 
 test("צבעים וגופנים מוגדרים רק ב-theme.css", () => {
   const files = ["app/index.html", "app/credits.html", "app/avatar/index.html", "app/avatar/page.css", "app/avatar/page.js", "app/avatar/viewer.js", "tools/ui/ui.css", ...readdirSync("app").filter((f) => f.endsWith(".js")).map((f) => `app/${f}`),
-    ...["ui", "account", "onboarding", "screens", "workouts", "nutrition", "chat"].flatMap((dir) => readdirSync(`app/${dir}`).filter((f) => f.endsWith(".js")).map((f) => `app/${dir}/${f}`))];
+    ...["ui", "account", "onboarding", "screens", "workouts", "nutrition", "chat", "progress"].flatMap((dir) => readdirSync(`app/${dir}`).filter((f) => f.endsWith(".js")).map((f) => `app/${dir}/${f}`))];
   for (const file of files) {
     const found = read(file).match(/#[0-9a-f]{3,8}(?=["';,\s)])|\brgba?\(|\bhsla?\(|\boklch\(|font-family|font:\s/gi);
     assert.equal(found, null, `${file}: ${found}`);
@@ -35,6 +35,7 @@ test("ניגודיות של טקסט: 4.5 לפחות", () => {
     ["on-light", "light-from"], ["on-light", "light-to"], ["on-light", "surface"], ["text", "studio"],
     ...["bg", "surface", "field", "pink-from", "pink-to"].map((under) => ["error", under]),
     ...WATER.map((under) => ["on-water", under]), ["on-water", "field"], ["on-off", "off"],
+    ...["chart-from", "chart-to"].flatMap((under) => [["text", under], ["chart-muted", under]]), ["on-dark", "chart-line"],
   ], 4.5);
 });
 
@@ -44,6 +45,7 @@ test("ניגודיות של מסגרות וסימנים: 3 לפחות", () => {
     ...["bg", "surface", "done", "pink-from", "week-from", "ring-track"].map((under) => ["action", under]),
     ["ring-dark", "fill-from"], ["ring-dark", "fill-to"], ["ring-dark", "ring-dark-track"], ["on-dark", "action"], ["text", "bg"], ["text", "done"],
     ["drop-edge", "water-card-from"], ["drop-edge", "water-card-to"], ["drop-edge", "water-from"],
+    ["chart-line", "chart-from"], ["chart-line", "chart-to"], ["chart-muted", "chart-to"],
   ], 3);
 });
 
