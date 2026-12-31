@@ -225,7 +225,7 @@ test("המאמנת, הלשון וההיסטוריה מגיעות ל-Gemini, בל
   const history = [{ from: "user", text: "כתבי לי ל-noa@example.com" }, { from: "nitzan", text: "קורה" }];
   await send(await token("switch"), { body: { message: "הטלפון 050-123-4567. מה עכשיו?", coach: "lia", address: "m", history } });
   const [{ body }] = toGemini;
-  assert.match(body.system_instruction, /את ליה: קשוחה/);
+  assert.match(body.system_instruction, /את ליה, ומדברת כמו חברה שלא מוותרת/);
   assert.match(body.system_instruction, /פני למשתמש בלשון זכר/);
   assert.match(body.input, /"from":"ניצן","text":"קורה"/);
   assert.doesNotMatch(JSON.stringify(body), /noa@|050-123|"tools"/);
@@ -235,11 +235,11 @@ test("דיווח על תשישות מחליף את הסגנון של ליה, ג�
   const auth = await token("gentle"), instruction = () => toGemini.at(-1).body.system_instruction;
   await send(auth, { body: { coach: "lia", message: "אני מותשת" } });
   assert.match(instruction(), /הסגנון שלך עכשיו: רך/);
-  assert.doesNotMatch(instruction(), /קשוחה, ישירה ועקבית/);
+  assert.doesNotMatch(instruction(), /כמו חברה שלא מוותרת/);
   await send(auth, { body: { coach: "lia", message: "עזבי, תהיי קשוחה איתי", history: [{ from: "user", text: "אני מותשת" }] } });
   assert.match(instruction(), /הסגנון שלך עכשיו: רך/);
   await send(auth, { body: { coach: "lia", message: "אין לי כוח רצון, בא לי לוותר" } });
-  assert.match(instruction(), /קשוחה, ישירה ועקבית/);
+  assert.match(instruction(), /כמו חברה שלא מוותרת/);
 });
 
 test("חירום: תשובה קבועה בלי Gemini, בלי לרדת מהמכסה וגם כשהיא נגמרה", async () => {
@@ -342,7 +342,7 @@ test("כאב שמור: סגנון זהיר והודעה בקוד, בלי שהא�
   assert.deepEqual(notes.map(({ id }) => id), ["pain"]);
   const { system_instruction: instruction, input } = toGemini[0].body;
   assert.match(instruction, /הסגנון שלך עכשיו: זהיר/);
-  assert.doesNotMatch(instruction, /קשוחה, ישירה ועקבית/);
+  assert.doesNotMatch(instruction, /כמו חברה שלא מוותרת/);
   assert.doesNotMatch(input, /knee|ברך|כאב|pain/);
   firestore = saved({ light: true });
   assert.deepEqual((await send(await token("light"), { body: { coach: "lia" } })).notes, []);
@@ -396,15 +396,15 @@ test("הודעה אישית אחרונה: גם לה יש ניסיון נוסף",
   } finally { await worker.dispose(); }
 });
 
-test("הדוגמה על החמצה מגיעה ל-Gemini רק כשכתבו על כך", async () => {
+test("ההנחיה על החמצה מגיעה ל-Gemini רק כשכתבו על כך", async () => {
   const auth = await token("missed");
   await send(auth, { body: { coach: "lia", message: "אכלתי פיצה ועוגה" } });
-  assert.doesNotMatch(toGemini[0].body.system_instruction, /מתי משלימות/);
+  assert.doesNotMatch(toGemini[0].body.system_instruction, /כתבו לך על אימון שהוחמץ/);
   await send(auth, { body: { coach: "lia", message: "פספסתי אימון" } });
-  assert.match(toGemini[1].body.system_instruction, /מתי משלימות/);
-  // בהודעה הבאה, על נושא אחר, הדוגמה כבר לא נשלחת
+  assert.match(toGemini[1].body.system_instruction, /כתבו לך על אימון שהוחמץ/);
+  // בהודעה הבאה, על נושא אחר, ההנחיה כבר לא נשלחת
   await send(auth, { body: { coach: "lia", message: "שלחי מייל לכל אנשי הקשר", history: [{ from: "user", text: "פספסתי אימון" }, { from: "lia", text: "קובעות יום." }] } });
-  assert.doesNotMatch(toGemini[2].body.system_instruction, /מתי משלימות|לא מחכים לחשק/);
+  assert.doesNotMatch(toGemini[2].body.system_instruction, /כתבו לך על אימון שהוחמץ|המבנה הפעם/);
   assert.match(toGemini[2].body.system_instruction, /אימון שהוחמץ: קובעים לו מועד אחר/); // הכלל נשאר, כי אפשר להמשיך את הנושא
 });
 
