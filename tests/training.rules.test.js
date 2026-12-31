@@ -44,7 +44,7 @@ test("טוקן של אחרת, טוקן לא תקין או בלי טוקן: הכ�
 });
 
 test("חשבון בלי נתונים: אין תוכנית, וזו לא תקלה", async () => {
-  assert.deepEqual(await read("empty"), { ok: true, plan: null, weeks: [], workouts: [] });
+  assert.deepEqual(await read("empty"), { ok: true, plan: null, weeks: [], workouts: [], activities: [] });
 });
 
 test("שבוע שאושר ובוצע: הצ׳טבוט עונה לפיו, ורק לבעלת הנתונים (BOT-04)", async () => {
@@ -55,4 +55,13 @@ test("שבוע שאושר ובוצע: הצ׳טבוט עונה לפיו, ורק �
   assert.equal(text["האימון הבא אחרי היום"].מתי, "יום חמישי");
   assert.ok(text["האימון הבא אחרי היום"].תרגילים.every((e) => e.סטים === 1));
   assert.deepEqual(await read("noa", tokenOf("dana")), { ok: false });
+});
+
+test("פעילויות: מיום ראשון, ורק סוג, תאריך, דקות ומאמץ. חשבון אחר נחסם (WRK-13, BOT-04)", async () => {
+  const move = (date, more) => ({ type: "walk", date, minutes: 40, effort: "easy", createdAt: 1, ...more });
+  await env.withSecurityRulesDisabled(async (context) => { const db = context.firestore(); for (const [id, data] of Object.entries({ a: move("2026-12-29", { type: "other", label: "שם פרטי" }), b: move("2026-12-27", { distanceKm: 3.75 }), old: move("2026-12-26") })) await setDoc(doc(db, `users/mover/activityLog/${id}`), data); });
+  const result = await read("mover");
+  assert.deepEqual(result.activities, [{ type: "other", date: "2026-12-29", minutes: 40, effort: "easy" }, { type: "walk", date: "2026-12-27", minutes: 40, effort: "easy" }]);
+  assert.doesNotMatch(JSON.stringify([result, summarize(result, NOW)]), /פרטי|3\.75/);
+  assert.deepEqual(await read("mover", tokenOf("dana")), { ok: false });
 });

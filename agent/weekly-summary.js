@@ -52,8 +52,9 @@ function plannedIn(plan, week, previous, weekPlan) {
   return { planned: plan.sessions.length, planChanged: since > week.from, otherActivities: Boolean(plan.activities?.length) };
 }
 
+// activities: פעילויות שנרשמו ביד בשבוע הזה (WRK-13). נספרות לחוד, ולא נכנסות ל-done או לסטים.
 // workouts: מהשבוע ומ-56 הימים שלפניו. previous: הכרטיס שכבר שמור לאותו שבוע.
-export function summarize({ week, plan, workouts, previous, weekPlan }) {
+export function summarize({ week, plan, workouts, activities = [], previous, weekPlan }) {
   const sorted = [...workouts].sort((a, b) => a.date.localeCompare(b.date) || (a.startedAt ?? 0) - (b.startedAt ?? 0));
   const before = sorted.filter((w) => w.date < week.from);
   const during = sorted.filter((w) => w.date >= week.from && w.date <= week.to);
@@ -68,6 +69,7 @@ export function summarize({ week, plan, workouts, previous, weekPlan }) {
     sets: during.flatMap((w) => w.exercises ?? []).reduce((sum, e) => sum + (e.sets?.length ?? 0), 0),
     increases: increasesOf(before, during, names),
     painAreas: [...new Set(areas)].sort(),
+    activities: { count: activities.length, minutes: activities.reduce((sum, a) => sum + a.minutes, 0) },
   };
 }
 
@@ -75,13 +77,15 @@ export async function saveSummary({ db, uid, week, trigger }) {
   const root = db.collection("users").doc(uid);
   // המזהה הוא השבוע, ולכן הרצה חוזרת מחליפה את אותו כרטיס (AUT-02)
   const ref = root.collection("weeklySummaries").doc(week.from);
-  const [plan, workouts, previous, weekPlan] = await Promise.all([
+  const [plan, workouts, activities, previous, weekPlan] = await Promise.all([
     root.collection("trainingPlan").doc("current").get(),
     root.collection("workouts").where("date", ">=", addDays(week.from, -LOOK_BACK_DAYS)).where("date", "<=", week.to).get(),
+    // רק הדקות נקראות: בלי סוג, שם או מרחק
+    root.collection("activityLog").where("date", ">=", week.from).where("date", "<=", week.to).select("minutes").get(),
     ref.get(),
     root.collection("weekPlans").doc(week.from).get(),
   ]);
-  const summary = summarize({ week, plan: plan.data(), workouts: workouts.docs.map((d) => d.data()), previous: previous.data(), weekPlan: weekPlan.data() });
+  const summary = summarize({ week, plan: plan.data(), workouts: workouts.docs.map((d) => d.data()), activities: activities.docs.map((d) => d.data()), previous: previous.data(), weekPlan: weekPlan.data() });
   await ref.set({ ...summary, trigger, updatedAt: FieldValue.serverTimestamp() });
 }
 

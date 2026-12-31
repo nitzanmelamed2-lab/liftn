@@ -14,18 +14,21 @@ function updatedText({ trigger, updatedAt }) {
 
 export const summaryDates = ({ weekFrom, weekTo }) => `${short(weekFrom)} עד ${short(weekTo)}`;
 // past: ברשימת השבועות הקודמים. "כדאי לעצור" נכתב לכאב של עכשיו, ולכן שם מופיע רק מה שדווח
-export function summaryLines({ planned, planChanged, otherActivities, done, open, sets, increases, painAreas }, say, { past, hideIncreases } = {}) {
+export function summaryLines({ planned, planChanged, otherActivities, done, open, sets, increases, painAreas, activities }, say, { past, hideIncreases } = {}) {
   const plan = planned === null ? "לא ידוע כמה אימונים היו בתוכנית באותו שבוע."
     : planned === 0 ? "אין אימוני חדר כושר בתוכנית השבועית." : `בתוכנית השבועית: ${count(planned, "אימון אחד", "אימונים")}.`;
+  // activities חסר בכרטיסים שנוצרו לפני שהפעילויות נספרו
+  const moved = activities?.count > 0;
   return [
-    el("p", {}, done || open || sets ? `${done === 1 ? "בוצע אימון אחד" : `בוצעו ${done} אימונים`}. ${plan}` : `לא נרשמו אימונים בשבוע הזה. ${plan}`),
+    el("p", {}, done || open || sets ? `${done === 1 ? "בוצע אימון אחד" : `בוצעו ${done} אימונים`}. ${plan}` : `לא נרשמו ${moved ? "אימוני חדר כושר" : "אימונים"} בשבוע הזה. ${plan}`),
     open > 0 && el("p", {}, `${count(open, "אימון אחד נשאר פתוח", "אימונים נשארו פתוחים")}.`),
     sets > 0 && el("p", {}, `${sets === 1 ? "נרשם סט אחד" : `נרשמו ${sets} סטים`}.`),
+    moved && el("p", {}, `${activities.count === 1 ? "נרשמה פעילות אחת" : `נרשמו ${activities.count} פעילויות`}, ${count(activities.minutes, "דקה אחת", "דקות")}${activities.count === 1 ? "" : " בסך הכול"}.`),
     !hideIncreases && increases.length > 0 && el("div", {}, el("p", { class: "font-strong" }, "משקל גבוה מהפעם הקודמת"),
       el("ul", { class: "list-disc ps-5" }, increases.map((e) => el("li", {}, `${nameOf(e)}: מ-${e.fromKg} ק״ג ל-${e.toKg} ק״ג`)))),
     painAreas.length > 0 && el("p", { class: !past && "notice" }, past ? `דווח כאב: ${areaNames(painAreas)}.` : painText(painAreas, say)),
     planChanged && el("p", { class: "hint" }, "התוכנית נבנתה או השתנתה באמצע השבוע. המספר הוא לשבוע מלא לפי התוכנית החדשה."),
-    otherActivities && el("p", { class: "hint" }, "פעילויות שרשמת עוד לא נספרות כאן."),
+    otherActivities && !activities && el("p", { class: "hint" }, "פעילויות שרשמת עוד לא נספרות כאן."),
   ].filter(Boolean);
 }
 

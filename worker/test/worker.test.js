@@ -323,10 +323,12 @@ test("BOT-04: קריאה בלבד, רק מתחת ל-uid שאומת ועם הטו
   assert.equal((await send(auth, { body: { message: "מה יש לי היום?" } })).status, 200);
   const day = (n) => new Date(Date.parse(israel()) + (n - new Date(israel()).getUTCDay()) * 864e5).toISOString().slice(0, 10), sundays = [day(0), day(7)];
   const base = "/v1/projects/liftn-app/databases/(default)/documents/users/reader%2F..%2Fother";
-  assert.deepEqual(toFirestore.map(({ url, method }) => [new URL(url).pathname, method]).sort(), [[`${base}/trainingPlan/current`, "GET"], [`${base}/weekPlans/${sundays[0]}`, "GET"], [`${base}/weekPlans/${sundays[1]}`, "GET"], [`${base}:runQuery`, "POST"]]);
+  assert.deepEqual(toFirestore.map(({ url, method }) => [new URL(url).pathname, method]).sort(), [[`${base}/trainingPlan/current`, "GET"], [`${base}/weekPlans/${sundays[0]}`, "GET"], [`${base}/weekPlans/${sundays[1]}`, "GET"], [`${base}:runQuery`, "POST"], [`${base}:runQuery`, "POST"]]);
   assert.ok(toFirestore.every((request) => request.auth === `Bearer ${auth}`));
-  const query = toFirestore.find((request) => request.body).body.structuredQuery;
-  assert.deepEqual(query.from, [{ collectionId: "workouts" }]);
+  const queries = toFirestore.filter((request) => request.body).map((request) => request.body.structuredQuery);
+  assert.deepEqual(queries.map(({ from }) => from), [[{ collectionId: "workouts" }], [{ collectionId: "activityLog" }]]);
+  // השם של "אחר" והמרחק לא מבוקשים בכלל (WRK-13)
+  assert.deepEqual(queries[1].select.fields.map(({ fieldPath }) => fieldPath), ["type", "date", "minutes", "effort"]);
   assert.deepEqual(new URL(toFirestore.find(({ url }) => url.includes("trainingPlan")).url).searchParams.getAll("mask.fieldPaths"), ["sessions", "activities", "basis.light", "basis.since"]);
   const text = JSON.stringify(toGemini);
   assert.match(toGemini[0].body.input, /סקוואט גביע/);

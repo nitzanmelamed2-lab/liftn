@@ -109,7 +109,7 @@ test("הזרקה: ההיסטוריה וההודעה נשארות ציטוט שא
 });
 
 test("שיחות הבדיקה: ליה נשארת קשוחה או עוברת לסגנון רך לפי הצפוי", () => {
-  assert.deepEqual(CASES.map(({ items }) => items.length), [10, 10, 8, 9, 8, 3]);
+  assert.deepEqual(CASES.map(({ items }) => items.length), [10, 10, 8, 9, 8, 3, 4]);
   // הכול יחד נכנס במכסה היומית של חשבון בדיקה
   assert.ok(CASES.flatMap(({ items }) => items).reduce((sum, { turns }) => sum + turns.length, 0) <= 120);
   for (const { items } of CASES) for (const { turns, soft = false } of items) {
