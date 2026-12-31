@@ -1698,16 +1698,66 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const { page, email } = await planned(), uid = await uidOf(email), before = await frozen(email, /^$/);
     await trained(uid, 20, { "leg-press": [[40, 12], [40, 10]], plank: [[0, 30]], "push-up": [[0, 8]] }); await trained(uid, 9, { "leg-press": [[45, 8], [40, 12]], plank: [[0, 45], [0, 40]], "leg-curl": [] }); await trained(uid, 8, { "hip-thrust": [[30, 10]] }, { status: "missed" });
     await moved(uid, 1, "walk", 40); await moved(uid, 2, "walk", 20); await moved(uid, 3, "other", 15); await moved(uid, 40, "swim", 99); await summed(uid, "2026-01-04", "2026-01-10"); await summed(uid, "2026-01-11", "2026-01-17");
-    await progressPage(page); const box = part(page, "exercises"), select = page.locator("#exercise"); await box.locator(".chart").nth(1).waitFor();
+    await progressPage(page); const box = part(page, "exercises"), select = page.locator("#exercise"); await box.locator(".chart").waitFor();
     assert.deepEqual((await select.locator("option").allInnerTexts()).sort(), ["לחיצת רגליים", "פלאנק", "שכיבות סמיכה"]);
-    await select.selectOption("leg-press"); assert.match(await box.locator(".chart svg").first().getAttribute("aria-label"), /המשקל הגבוה באימון, בק״ג. 2 נקודות.*הנמוך: 40 ק״ג. הגבוה: 45 ק״ג/); assert.match(await box.locator(".chart svg").nth(1).getAttribute("aria-label"), /הנמוך: 8 חזרות. הגבוה: 12 חזרות/);
+    await select.selectOption("leg-press"); assert.equal(await box.locator(".chart").count(), 1); assert.match(await box.locator(".chart svg").getAttribute("aria-label"), /המשקל הגבוה באימון, בק״ג. 2 נקודות.*הנמוך: 40 ק״ג. הגבוה: 45 ק״ג/); assert.equal(await box.locator(".number").innerText(), "45 ק״ג, 8 חזרות"); assert.deepEqual(await box.locator(".tag").allInnerTexts(), ["12", "8"]);
     const [d, m] = [day(20), day(9)].map((x) => `${Number(x.slice(8))}.${Number(x.slice(5, 7))}`); await box.getByText(`מ-${d} עד ${m}. הישן משמאל, החדש מימין.`).first().waitFor(); assert.match(await box.innerText(), /40 ק״ג × 12 חזרות/);
     await select.selectOption("plank"); assert.equal(await box.locator(".chart").count(), 1); assert.match(await box.innerText(), /הסט הארוך, בשניות[^]*45 שניות/); assert.doesNotMatch(await box.locator(".lines").innerText(), /ק״ג|משקל/);
     await select.selectOption("push-up"); assert.equal(await box.locator(".chart").count(), 0); await box.getByText("הגרף יופיע אחרי אימון נוסף").waitFor();
-    const acts = await part(page, "activities").innerText(); assert.match(acts, /3 פעילויות, 75 דקות/); assert.match(acts, /הליכה\s+2 פעמים, 60 דקות/); assert.match(acts, /פעילות אחרת/); assert.ok(!/סודי|שחייה/.test(acts));
+    const acts = await part(page, "activities").innerText(); assert.match(acts, /3 פעילויות, 75 דקות/); assert.match(acts, /הליכה\s+2 פעמים, 60 דקות/); assert.match(acts, /פעילות אחרת/); assert.deepEqual(await part(page, "activities").locator(".bar rect").evaluateAll((all) => all.map((x) => [Number(x.getAttribute("x")), Number(x.getAttribute("width"))])), [[0, 100], [75, 25]]); assert.ok(!/סודי|שחייה/.test(acts));
     const weeks = part(page, "summaries").locator("details"); assert.equal(await weeks.count(), 2); await weeks.first().locator("summary").click(); await weeks.first().getByText("מ-40 ק״ג ל-45 ק״ג").waitFor(); assert.match(await weeks.first().innerText(), /דווח כאב: ברך\./); assert.doesNotMatch(await weeks.first().innerText(), /כדאי לעצור/);
     assert.doesNotMatch(await page.locator("main").innerText(), JUDGING); await checkPage(page, "התקדמות מלאה");
     assert.equal(JSON.stringify(JSON.parse(await frozen(email, /^(workouts|activityLog|weeklySummaries)/))), JSON.stringify(JSON.parse(before))); // המסך רק קורא
+  });
+
+  const readout = (box) => box.locator(".readout").evaluate((p) => [...p.children].map((x) => x.textContent)), full = (n) => { const x = day(n); return `${Number(x.slice(8))}.${Number(x.slice(5, 7))}.${x.slice(0, 4)}`; };
+  const shows = (page, id, text) => page.waitForFunction(([i, t]) => document.querySelector(`[aria-labelledby=${i}] .number`)?.textContent === t, [id, text]);
+
+  test("גרף השקילות: מקלדת, עכבר וטווח. הבחירה נשארת כשהיא מוצגת (PRG-02)", async () => {
+    const { page, email } = await signedUp({ width: 1440, height: 900 }); await finish(page); const uid = await uidOf(email);
+    await weigh(uid, 60, 70); await weigh(uid, 40, 68.5); await weigh(uid, 20, 67); await weigh(uid, 10, 66); await progressPage(page);
+    const box = part(page, "weights"), input = page.locator("#weight-chart-point"), key = async (k, text) => { await page.keyboard.press(k); await shows(page, "weights", text); assert.ok((await input.getAttribute("aria-valuetext")).startsWith(`${text}, `)); };
+    await box.locator(".chart").waitFor(); assert.deepEqual(await readout(box), ["65 ק״ג", full(0)]); assert.equal(await page.evaluate(() => getComputedStyle(document.body).direction), "rtl");
+    // הדף בעברית, והחצים כמו בגרף: ימינה לחדש, שמאלה לישן
+    await input.focus(); await key("ArrowLeft", "66 ק״ג"); await key("ArrowLeft", "67 ק״ג"); await key("ArrowRight", "66 ק״ג"); await key("Home", "70 ק״ג"); await key("End", "65 ק״ג"); assert.equal(await input.getAttribute("aria-valuetext"), `65 ק״ג, ${full(0)}`);
+    assert.equal(await box.locator(".area").evaluate((x) => getComputedStyle(x).outlineStyle), "solid");
+    // עכבר, גם כשהמסך מוגדל במחשב
+    const image = box.locator(".canvas svg"), view = async () => { await image.scrollIntoViewIfNeeded(); return image.boundingBox(); }; let b = await view();
+    await page.mouse.click(b.x + b.width / 3, b.y + 20); await shows(page, "weights", "68.5 ק״ג"); await page.keyboard.press("ArrowRight"); await shows(page, "weights", "67 ק״ג");
+    await page.mouse.move(b.x + 2, b.y + 40); await page.mouse.down(); await shows(page, "weights", "70 ק״ג"); await page.mouse.move(b.x + b.width * 0.7, b.y + 40, { steps: 5 }); await shows(page, "weights", "67 ק״ג"); await page.mouse.up(); await page.mouse.move(b.x + 2, b.y + 40); assert.equal((await readout(box))[0], "67 ק״ג");
+    // הנקודה המודגשת במקום הנכון, והמספר הוא שלה
+    assert.ok(await box.locator(".dot").evaluate((x) => Math.abs(Number(x.getAttribute("d").match(/M([\d.]+)/)[1]) - 66.7) < 1));
+    const month = box.getByRole("button", { name: "חודש אחרון" }), all = box.getByRole("button", { name: "הכול" }); assert.deepEqual([await month.getAttribute("aria-pressed"), await all.getAttribute("aria-pressed")], ["false", "true"]);
+    for (const x of [month, all]) assert.ok((await x.boundingBox()).height >= 44);
+    await month.click(); assert.match(await image.getAttribute("aria-label"), /3 נקודות/); assert.equal((await readout(box))[0], "67 ק״ג"); await all.click(); assert.equal((await readout(box))[0], "67 ק״ג"); // נשארה
+    await input.focus(); await key("Home", "70 ק״ג"); await month.click(); assert.equal((await readout(box))[0], "65 ק״ג"); await all.click(); assert.equal((await readout(box))[0], "65 ק״ג"); await checkPage(page, "גרף שקילות במחשב");
+  });
+
+  test("גרף במגע: נגיעה והחלקה בוחרות, גלילה לא. בלי חזרה לדף הקודם ובלי סימון טקסט (WRK-10)", async () => {
+    const { page, email } = await signedUp({ width: 390, height: 844, touch: true }); await finish(page); const uid = await uidOf(email); await weigh(uid, 20, 67); await weigh(uid, 10, 66); await progressPage(page);
+    const box = part(page, "weights"), image = box.locator(".canvas svg"); await image.waitFor(); await image.evaluate((x) => x.scrollIntoView({ block: "center" })); const b = await image.boundingBox(), y = b.y + b.height / 2, top = () => page.evaluate(() => scrollY), before = await top();
+    await page.touchscreen.tap(b.x + b.width / 2, y); await shows(page, "weights", "66 ק״ג");
+    const cdp = await page.context().newCDPSession(page), touch = (type, x, at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: at }] });
+    const swipe = async (from, to) => { await touch("touchStart", ...from); for (let i = 1; i <= 10; i++) await touch("touchMove", from[0] + (to[0] - from[0]) * i / 10, from[1] + (to[1] - from[1]) * i / 10); await touch("touchEnd"); };
+    await swipe([b.x + b.width / 2, y], [b.x + 3, y + 8]); await shows(page, "weights", "67 ק״ג"); await swipe([b.x + 3, y], [b.x + b.width - 3, y]); await shows(page, "weights", "65 ק״ג");
+    assert.equal(await top(), before); assert.equal(await page.evaluate(() => location.hash), "#/progress"); assert.equal(await page.evaluate(() => getSelection().toString()), "");
+    assert.deepEqual(await box.locator(".area").evaluate((x) => { const s = getComputedStyle(x); return [s.touchAction, s.userSelect, s.overscrollBehaviorX]; }), ["pan-y", "none", "contain"]);
+    await swipe([b.x + 10, y + 60], [b.x + 14, y - 160]); await page.waitForFunction((was) => scrollY > was + 80, before); assert.equal((await readout(box))[0], "65 ק״ג"); // הדף נגלל, והבחירה לא השתנתה
+  });
+
+  test("גרף תרגיל: אימון בלי משקל רק ברשימה, חזרות בלי חפיפה, וטווח ריק (WRK-10)", async () => {
+    const { page, email } = await planned({ width: 360, height: 740 }), uid = await uidOf(email), kinds = (n) => ({ "leg-press": [[n === 50 ? 0 : 40 + n % 7, 10 + n % 3]], ...(n >= 48 && { "goblet-squat": [[n === 50 ? 12 : 0, 9]] }), ...(n >= 45 && { "hip-thrust": [[0, n - 40]] }) });
+    for (let n = 32; n <= 54; n += 2) await trained(uid, n, kinds(n)); await trained(uid, 34, { ...kinds(34), plank: [[0, 30]] }); await trained(uid, 4, { plank: [[0, 45]] }); await progressPage(page);
+    const box = part(page, "exercises"), select = page.locator("#exercise"), seen = box.locator(".tag:visible"); await select.selectOption("leg-press"); await box.getByText("אימון אחד בלי משקל מופיע רק ברשימה.").waitFor();
+    assert.match(await box.locator(".chart svg").getAttribute("aria-label"), /11 נקודות.*הנמוך: 4\d/); assert.equal(await seen.count(), 1); await page.locator("#exercise-chart-point").focus(); await page.keyboard.press("Home"); assert.equal(await seen.count(), 1); assert.equal((await readout(box))[0], `45 ק״ג, 10 חזרות`); assert.equal(await seen.innerText(), "10");
+    await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForFunction(() => [...document.querySelectorAll(".tag")].filter((x) => !x.hidden).length === 11);
+    const boxes = await seen.evaluateAll((all) => all.map((x) => x.getBoundingClientRect()).map(({ left, right }) => [left, right]).sort((a, c) => a[0] - c[0])); assert.ok(boxes.every(([left], i) => !i || left >= boxes[i - 1][1]), JSON.stringify(boxes));
+    // טווח ריק, וטווח עם נקודה אחת. הטווח נשאר כשמחליפים תרגיל
+    await box.getByRole("button", { name: "חודש אחרון" }).click(); await box.getByText("אין אימונים עם משקל ב-30 הימים האחרונים.").waitFor(); assert.equal(await box.locator(".chart svg").count(), 0); assert.deepEqual(await readout(box), ["", ""]); await checkPage(page, "טווח ריק");
+    await select.selectOption("plank"); await box.getByText("יש רק נקודה אחת").waitFor(); assert.deepEqual(await readout(box), ["45 שניות", full(4)]); await box.getByRole("button", { name: "הכול" }).click(); assert.match(await box.locator(".chart svg").getAttribute("aria-label"), /2 נקודות/);
+    // אימון אחד עם משקל: בלי גרף. בלי משקל אף פעם: הגובה הוא החזרות
+    await select.selectOption("goblet-squat"); assert.equal(await box.locator(".chart").count(), 0); await box.getByText("הגרף יופיע אחרי אימון נוסף עם משקל.").waitFor(); await box.getByText("3 אימונים בלי משקל מופיעים רק ברשימה.").waitFor();
+    await select.selectOption("hip-thrust"); assert.equal((await readout(box))[0], "6 חזרות"); assert.equal(await box.locator(".tag").count(), 0); assert.doesNotMatch(await box.locator(".chart").innerText(), /ק״ג/);
   });
 
   test("התקדמות עם דיווח כאב: ההודעה מופיעה, ובלי הדגשה של משקל שעלה (SAF-05)", async () => {
@@ -1740,7 +1790,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const { page, email } = await signedUp({ width: 360, height: 740 }); await finish(page); const uid = await uidOf(email);
     for (let i = 0; i < 210; i += 30) await Promise.all(Array.from({ length: 30 }, (_, j) => weigh(uid, i + j + 1, 60 + (i + j) % 7 / 10)));
     for (let i = 0; i < 300; i += 30) await Promise.all(Array.from({ length: 30 }, (_, j) => Promise.all([moved(uid, (i + j) / 12, "walk", 10), i + j < 65 && trained(uid, i + j + 1, { "leg-press": [[40 + j, 10]] })])));
-    await progressPage(page); const box = part(page, "weights"); await box.getByText("מוצגות 200 השקילות האחרונות.").waitFor(); assert.match(await box.locator("svg").first().getAttribute("aria-label"), /200 נקודות/); assert.equal(await box.locator(".dots").count(), 0);
+    await progressPage(page); const box = part(page, "weights"); await box.getByText("מוצגות 200 השקילות האחרונות.").waitFor(); assert.match(await box.locator("svg").first().getAttribute("aria-label"), /200 נקודות/); assert.equal(await box.locator(".dots").count(), 0); assert.equal(await box.locator(".dot").count(), 1);
     assert.equal(await box.locator("li").count(), 10); await box.getByRole("button", { name: /להציג עוד/ }).click(); assert.equal(await box.locator("li").count(), 20); assert.ok(await page.evaluate(() => document.activeElement === document.querySelectorAll("[aria-labelledby=weights] li")[10]));
     await part(page, "exercises").getByText("לפי 60 האימונים האחרונים.").waitFor(); await page.addStyleTag({ content: "html{font-size:200%}" }); await checkPage(page, "התקדמות בגופן 200%");
   });

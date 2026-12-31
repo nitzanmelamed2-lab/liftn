@@ -44,6 +44,12 @@
   --outline: #8B6573;
   --error: #8E1F2F;
 
+  /* הגרפים ב"התקדמות": הרקע, טקסט משני, והקו עם הנקודות */
+  --chart-from: #FFF1F1;
+  --chart-to: #F9CFD9;
+  --chart-muted: #6B3F4E;
+  --chart-line: #8E2A4C;
+
   /* כרטיס המים: הרקע, המים מלמעלה למטה, והגל שמאחור. הטקסט קריא על כולם */
   --water-card-from: #E9F4F9;
   --water-card-to: #F4F3F9;
