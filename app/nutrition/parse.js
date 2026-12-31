@@ -1,5 +1,6 @@
 // כתיבה חופשית (NUT-06), בלי מסך, בלי AI ובלי רשת: הטקסט לא יוצא מהטלפון. מפרקת טקסט לשורות, ומחפשת כל אחת במוצרים האישיים, ב"צמרת" ובמתכונים.
 // שום דבר לא נשמר כאן. מה שלא זוהה נשאר שורה, ומה שלא ברור מסומן לבדיקה.
+import { isProduct } from "./brands.js";
 import { GRAM } from "./diary.js";
 import { near, prepare, search, stem, tokens } from "./search.js";
 
@@ -24,7 +25,7 @@ const VAV = /^ו(ניל|ופל|פל|פלים|ופלים|ודקה|דקה|יסקי
 const USUAL = Object.entries({
   "ביצה|ביצה קשה": "1564", "חביתה|ביצת עין|ביצה מקושקשת|מקושקשת": "1572", "חלב|חלב רגיל": "15", "משקה סויה": "1755", "משקה שקדים": "8549", "משקה שיבולת שועל": "10148", "קפה|קפה שחור|נס קפה|נס|אמריקנו": "4806", "קפה הפוך|הפוך|קפוצ'ינו|לאטה": "4814", תה: "4832", "מים|כוס מים": "10140", סודה: "4842", "קולה|קוקה קולה": "4843", "קולה זירו|קוקה קולה זירו|קולה דיאט|דיאט קולה|קוקה קולה דיאט|קולה ללא סוכר|קולה בלי סוכר": "4844", "מיץ תפוזים|מיץ תפוז": "3148", בירה: "4918",
   "לחם|לחם לבן": "1919", "לחם מלא|לחם חיטה מלאה": "8345", פיתה: "9667", "פיתה מלאה": "9666", בייגל: "1980", "אורז|אורז לבן": "2721", "אורז מלא": "2727", "פסטה|ספגטי|מקרוני|אטריות": "8552", פתיתים: "2625", קוסקוס: "10127", קינואה: "2773", "דייסה|דייסת שיבולת שועל|שיבולת שועל|קוואקר": "9241", קורנפלקס: "2826", גרנולה: "2849", "פריכית|פריכיות|פריכיות אורז": "2552",
-  "חזה עוף": "811", שניצל: "824", "צ'יפס": "3492", סלמון: "1298", "טונה|טונה במים": "1360", פיצה: "2913", "פלאפל|כדור פלאפל": "1650", "גבינה צהובה|גבנ\"צ|גבנצ": "8606", "גבינה לבנה": "8952", קוטג: "494", "גבינה בולגרית|בולגרית": "435", "יוגורט|יוגרט": "62", "חומוס|סלט חומוס": "1640", טחינה: "1887", "טחינה גולמית": "1898", חמאה: "4388", "שמן זית": "4443", סוכר: "4500:כפית", דבש: "4544:כפית", ריבה: "4577",
+  "חזה עוף": "811", שניצל: "824", "צ'יפס": "3492", סלמון: "1298", "טונה|טונה במים": "1360", פיצה: "2913", "פלאפל|כדור פלאפל": "1650", "גבינה צהובה|גבנ\"צ|גבנצ": "8606", "גבינה לבנה": "8952", קוטג: "494", "גבינה בולגרית|בולגרית": "435", "יוגורט|יוגרט": "62", "חומוס|סלט חומוס": "1640", טחינה: "1887", "טחינה גולמית": "1898", חמאה: "4388", "שמן זית": "4443", סוכר: "4500:כפית", דבש: "4544:כפית", ריבה: "4577", "קטשופ|קטשופ עגבניות": "3700",
   "סלט|סלט ירקות|סלט ישראלי": "3895", "תפוח|תפוח עץ": "3201", עגבניה: "3663", מלפפון: "3793", גזר: "3626", פלפל: "3839", תפוז: "3120", אבטיח: "3322", "תות|תות שדה": "3339", ענבים: "3250:כוס", בטטה: "3658", "תפוח אדמה|תפוחי אדמה|תפוד": "3453", "פירה|פירה תפוחי אדמה": "3505", תמר: "8213", "זית|זיתים": "4278", עדשים: "1669", שקדים: "1815", "אגוז מלך|אגוזי מלך": "1854", "שוקולד|שוקולד חלב": "4644", במבה: "2581:שקית", ביסלי: "2585:שקית",
 }).flatMap(([names, value]) => { const [code, unit] = value.split(":"); return names.split("|").map((name) => [name, { code, unit }]); });
 const keyOf = (words) => words.map(stem).join(" ");
@@ -101,6 +102,22 @@ const EXTRA = /(?<!ללא |בלי |תוספת )(שמן|מרגרינה|חמאה|�
 // "דג סלמון", "בשר עוף": המאכל עצמו במילה השנייה. לבד הן כלליות מדי
 const GENERIC = ["דג", "בשר", "עופ"], BEFORE = [...GENERIC, "כדורי", "סלט", "גבינת", "אטרי", "תות"];
 
+// "באורז" ו"אורז" הם אותו מרכיב
+const bare = (words) => words.map((x, i) => (i > 0 && x.length > 3 && x.startsWith("ב") && !COOKED.test(x) ? x.slice(1) : x));
+const USUAL_CODES = new Set(usualCodes());
+// מה מותר שיהיה בשם הכללי ולא בשם המוצר: רק הכנה, מלח ושמן. מילה אחרת היא מאכל אחר, כמו "חריף" או "בטעם"
+const PLAIN = /^(?!שמנת$)(מבושל|אפוי|צלוי|קלוי|מאוד|טרי|ביתי|עמ|ללא|בלי|תוספת|מלח|ב?שמנ?|סויה|זית|קנולה|שומנ?|בבישול|ה?בית|בשר)(ת|ה)?$/;
+const DRY_COOKED = /יבש(?:ה|ים|ות)?,? (?=מבושל)/, notDry = (name) => name.replace(DRY_COOKED, "");
+const percents = (name) => (name.match(/\d+(?:\.\d+)?(?=\s*%)/g) ?? []).join();
+// התוצאה שנבחרה היא מוצר של חברה או מאכל משומר, ולא כתבו זאת: אותו מאכל בגרסה הכללית, אם יש. קודם בלי שמן.
+// מוצר מהרשימה שלנו, כמו חלב, נשאר
+function general(best, others, asked) {
+  if (!best || USUAL_CODES.has(best.code) || !isProduct(best.name, asked)) return best;
+  const known = [...tokens(asked), ...tokens(best.name)].flatMap((x) => [x, ...bare(["", x]).slice(1)]).map(stem);
+  const same = others().filter((x) => !isProduct(x.name, asked) && percents(x.name) === percents(best.name) && (COOKED_FOOD.test(x.name) || !COOKED_FOOD.test(best.name)) && tokens(notDry(x.name)).every((word) => known.includes(stem(word)) || PLAIN.test(word) || (word !== "שמנת" && PLAIN.test(stem(word)))));
+  return same.find((x) => !EXTRA.test(x.name)) ?? same[0] ?? best;
+}
+
 // index: המאגר מוכן לחיפוש. own, recipes: רשימות
 export function createReader({ index, own = [], recipes = [] }) {
   const mine = prepare(own), dishes = prepare(recipes), byCode = new Map(index.map(({ food }) => [food.code, food]));
@@ -125,8 +142,9 @@ export function createReader({ index, own = [], recipes = [] }) {
     if (!close && foods.length) {
       const starts = (x) => query.some((word) => stem(word) === stem(tokens(x.name)[0]));
       // "פירה" היא תחילת המילה "פירות". התאמה לחלק ממילה מסומנת
-      const whole = (x) => { const has = new Set(tokens(x.name).map(stem)); return query.every((word) => has.has(stem(word))); };
-      const score = (x, i) => i + (starts(x) ? 0 : 40) + (AVOID.test(x.name) ? 60 : 0) + (wanted(x, amount) ? 0 : 25), best = foods.slice(0, 60).map((x, i) => [score(x, i), x]).sort((a, b) => a[0] - b[0])[0][1];
+      const whole = (x) => { const has = new Set(tokens(x.name).map(stem)), plain = bare(query); return query.every((word, i) => has.has(stem(word)) || has.has(stem(plain[i]))); };
+      const score = (x, i) => i + (starts(x) ? 0 : 40) + (AVOID.test(x.name) ? 60 : 0) + (wanted(x, amount) ? 0 : 25), ranked = (list) => list.map((x, i) => [score(x, i), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x), [first] = ranked(foods.slice(0, 60));
+      const best = general(first, () => ranked([...foods, ...inIndex([bare(query).join(" ")]).foods]).filter((x) => starts(x) === starts(first) && (whole(x) || !whole(first)) && wanted(x, amount) >= wanted(first, amount) && AVOID.test(notDry(x.name)) <= AVOID.test(first.name)), text[0]);
       if (dish && !wanted(best, amount) && share(query, dish.name) === 1) return { recipe: dish };
       if (!tight || (share(query, best.name) >= 0.6 && stem(tokens(best.name)[0]) === stem(query[0]))) return food && !starts(best) ? { food, unit: known.unit } : { food: best, unsure: !starts(best) || !whole(best) };
     }
@@ -276,12 +294,12 @@ export function createReader({ index, own = [], recipes = [] }) {
       if (!query.length || asked.every((x) => x.length < 2 || GENERIC.includes(x) || COOKED.test(x))) continue;
       const known = byCode.get(usual.get(keyOf(query))?.code);
       if (known && fits(known)) return known;
-      const sure = (food) => { const has = tokens(food.name).map(base); return asked.every((x) => has.includes(x)) && (has[0] === asked[0] || (BEFORE.includes(has[0]) && has[1] === asked[0])); };
-      const { foods, close } = inIndex([query.join(" ")]), all1 = close ? [] : foods.filter(sure), dry = all1.some((x) => DRY.test(x.name));
-      const found = all1.filter((x) => fits(x) && (!AVOID.test(x.name.replace(/יבשי?ם?, מבושל/, "")) || query.some((word) => AVOID.test(word))));
+      const plain = bare(query).map(base), sure = (food) => { const has = tokens(food.name).map(base); return asked.every((x, i) => has.includes(x) || has.includes(plain[i])) && (has[0] === asked[0] || (BEFORE.includes(has[0]) && has[1] === asked[0])); };
+      const { foods, close } = inIndex([query.join(" ")]), all1 = close ? [] : foods.filter(sure), more = () => inIndex([bare(query).join(" ")]).foods.filter((x) => sure(x) && !SKIN.test(x.name) && !AVOID.test(notDry(x.name)) && (!isCooked || COOKED_FOOD.test(x.name)) && !(isFresh && COOKED_FOOD.test(x.name))), dry = all1.some((x) => DRY.test(x.name));
+      const allowed = (x) => fits(x) && (!AVOID.test(x.name.replace(/יבשי?ם?, מבושל/, "")) || query.some((word) => AVOID.test(word)));
       const score = (x, i) => i + (EXTRA.test(x.name) && !query.some((word) => EXTRA.test(word)) ? 1000 : 0) + (dry && !isFresh && !COOKED_FOOD.test(x.name) ? 500 : 0);
-      const [best] = found.map((x, i) => [score(x, i), x]).sort((a, b) => a[0] - b[0]);
-      if (best) return best[1];
+      const ranked = (list) => list.filter(allowed).map((x, i) => [score(x, i), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x), found = ranked(all1);
+      if (found.length) return general(found[0], () => [...found, ...more()], name);
     }
     return null;
   }
