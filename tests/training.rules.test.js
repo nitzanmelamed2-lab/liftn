@@ -1,17 +1,18 @@
-// הקריאה של הצ׳טבוט מ-Firestore (BOT-04), מול האמולטור ועם firestore.rules האמיתיים.
+// כל הקריאות של ה-Worker מ-Firestore (BOT-04, NUT-10), מול האמולטור ועם firestore.rules האמיתיים.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { doc, setDoc } from "firebase/firestore";
+import { doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { buildPlan } from "../app/workouts/plan.js";
-import { readTraining, summarize } from "../worker/src/training.js";
+import { hasTargets, readTraining, summarize } from "../worker/src/training.js";
 
-const projectId = "demo-liftn", NOW = new Date("2026-12-29T10:00:00Z"); // יום שלישי
+const ORIGIN = "http://127.0.0.1:8080", projectId = "demo-liftn", NOW = new Date("2026-12-29T10:00:00Z"); // יום שלישי
 const part = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
 // האמולטור מקבל טוקן בלי חתימה. ב-Worker החתימה נבדקת קודם (token.js).
 const tokenOf = (uid) => `${part({ alg: "none", typ: "JWT" })}.${part({ sub: uid, user_id: uid, aud: projectId, iss: `https://securetoken.google.com/${projectId}`, iat: 1, exp: 9999999999, auth_time: 1, firebase: { sign_in_provider: "password", identities: {} } })}.`;
-const read = (uid, token = tokenOf(uid)) => readTraining({ uid, token, projectId, now: NOW, origin: "http://127.0.0.1:8080" });
+const read = (uid, token = tokenOf(uid)) => readTraining({ uid, token, projectId, now: NOW, origin: ORIGIN });
+const targets = (uid, token = tokenOf(uid)) => hasTargets({ uid, token, projectId, origin: ORIGIN });
 const { plan } = buildPlan({ days: [0, 2, 4], workoutTypes: ["gym"], gymDays: 3, goals: ["habit"], noTargets: true }, { experience: "some", since: "2026-12-20" });
 const workout = (date, more) => ({ date, sessionId: plan.sessions[0].sessionId, name: "x", status: "done", startedAt: 1, exercises: [{ exerciseId: "goblet-squat", sets: [{ reps: 10, weightKg: 12.5 }] }], pain: [], ...more });
 
@@ -55,4 +56,34 @@ test("שבוע שאושר ובוצע: הצ׳טבוט עונה לפיו, ורק �
   assert.equal(text["האימון הבא אחרי היום"].מתי, "יום חמישי");
   assert.ok(text["האימון הבא אחרי היום"].תרגילים.every((e) => e.סטים === 1));
   assert.deepEqual(await read("noa", tokenOf("dana")), { ok: false });
+});
+
+// הפרופיל נכתב דרך הכללים, באותו נתיב כמו profileRef ב-app/data.js
+const saveProfile = (uid, more) => setDoc(doc(env.authenticatedContext(uid).firestore(), "users", uid, "profile", "main"), { age: 30, acceptedDemo: true, onboarded: true, noTargets: false, pauseLoadChanges: false, ...more, updatedAt: serverTimestamp() });
+
+test("NUT-10, SAF-02: צילום ארוחה רק בחשבון עם יעדים. בלי יעדים או בלי פרופיל: לא", async () => {
+  await saveProfile("with-targets"); await saveProfile("no-targets", { noTargets: true });
+  assert.equal(await targets("with-targets"), true);
+  assert.equal(await targets("no-targets"), false);
+  assert.equal(await targets("no-profile"), false);
+});
+
+test("SAF-02: פרופיל של חשבון אחר לא נקרא, וגם לא בלי טוקן תקין", async () => {
+  await saveProfile("with-targets"); await saveProfile("no-targets", { noTargets: true });
+  for (const uid of ["with-targets", "no-targets", "no-profile"]) for (const token of [tokenOf("noa"), "abc", ""]) assert.equal(await targets(uid, token), null, uid);
+});
+
+test("כל כתובת שה-Worker קורא: בעלת הנתונים מורשית, אחרת נדחית, והנתיב הוא זה של האפליקציה", async (t) => {
+  const real = globalThis.fetch, seen = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => { const response = await real(url, options); seen.push([decodeURIComponent(new URL(url).pathname).split("/documents/")[1], response.status]); return response; });
+  const paths = ["users/dana/profile/main", "users/dana/trainingPlan/current", "users/dana/weekPlans/2026-12-27", "users/dana/weekPlans/2027-01-03", "users/dana:runQuery"];
+  await env.withSecurityRulesDisabled(async (context) => { for (const path of paths.slice(0, 4)) await setDoc(doc(context.firestore(), path), path.includes("profile") ? { noTargets: false } : plan); });
+  for (const [token, status] of [[tokenOf("dana"), 200], [tokenOf("noa"), 403]]) {
+    seen.length = 0;
+    await Promise.all([read("dana", token), targets("dana", token)]);
+    assert.deepEqual(seen.sort(), paths.map((path) => [path, status]));
+  }
+  // app/data.js טוען את Firebase מכתובת אינטרנט, ולכן משווים לטקסט שלו
+  const app = readFileSync(new URL("../app/data.js", import.meta.url), "utf8");
+  for (const path of ['doc(db, "users", uid, "profile", "main")', 'doc(db, "users", uid, "trainingPlan", "current")', 'doc(db, "users", uid, "workouts", id)', 'mine(uid, "weekPlans")']) assert.ok(app.includes(path), path);
 });
