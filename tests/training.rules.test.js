@@ -45,7 +45,7 @@ test("טוקן של אחרת, טוקן לא תקין או בלי טוקן: הכ�
 });
 
 test("חשבון בלי נתונים: אין תוכנית, וזו לא תקלה", async () => {
-  assert.deepEqual(await read("empty"), { ok: true, plan: null, weeks: [], workouts: [] });
+  assert.deepEqual(await read("empty"), { ok: true, light: false, plan: null, weeks: [], workouts: [] });
 });
 
 test("שבוע שאושר ובוצע: הצ׳טבוט עונה לפיו, ורק לבעלת הנתונים (BOT-04)", async () => {
@@ -68,6 +68,11 @@ test("NUT-10, SAF-02: צילום ארוחה רק בחשבון עם יעדים. �
   assert.equal(await targets("no-profile"), false);
 });
 
+test("SAF-02, SAF-05: ״ללא יעדים״ או כאב בשאלון נקראים מהפרופיל, גם בלי תוכנית", async () => {
+  await saveProfile("with-targets"); await saveProfile("no-targets", { noTargets: true }); await saveProfile("pain", { pauseLoadChanges: true });
+  for (const [uid, light] of [["with-targets", false], ["no-targets", true], ["pain", true]]) assert.equal((await read(uid)).light, light, uid);
+});
+
 test("SAF-02: פרופיל של חשבון אחר לא נקרא, וגם לא בלי טוקן תקין", async () => {
   await saveProfile("with-targets"); await saveProfile("no-targets", { noTargets: true });
   for (const uid of ["with-targets", "no-targets", "no-profile"]) for (const token of [tokenOf("noa"), "abc", ""]) assert.equal(await targets(uid, token), null, uid);
@@ -81,7 +86,8 @@ test("כל כתובת שה-Worker קורא: בעלת הנתונים מורשית
   for (const [token, status] of [[tokenOf("dana"), 200], [tokenOf("noa"), 403]]) {
     seen.length = 0;
     await Promise.all([read("dana", token), targets("dana", token)]);
-    assert.deepEqual(seen.sort(), paths.map((path) => [path, status]));
+    // הפרופיל נקרא פעמיים: בשיחה ובצילום
+    assert.deepEqual(seen.sort(), [paths[0], ...paths].map((path) => [path, status]));
   }
   // app/data.js טוען את Firebase מכתובת אינטרנט, ולכן משווים לטקסט שלו
   const app = readFileSync(new URL("../app/data.js", import.meta.url), "utf8");
