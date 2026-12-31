@@ -65,6 +65,8 @@
   @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
 }
 
+@keyframes chart-in { from { opacity: 0; } }
+
 @layer components {
   /* מבנה: דף רגיל, או ראש עם מאמנת וגיליון שעולה עליו */
   .page { @apply mx-auto w-full max-w-[34rem] px-[18px] pb-8 flex flex-col gap-3.5; min-height: calc(100 * var(--dvh)); padding-top: calc(1.5rem + env(safe-area-inset-top)); }
@@ -139,17 +141,44 @@
   .more > .line { @apply px-4 flex items-center justify-between gap-3 list-none; }
   .more > .line::-webkit-details-marker { display: none; }
   .how { @apply text-action font-strong whitespace-nowrap; }
-  /* גרף קו (WRK-10). הטקסט מחוץ ל-SVG. הנקודות הן קו באורך אפס, ולכן נשארות עגולות בכל רוחב */
-  .chart { @apply flex flex-col gap-2 min-w-0; }
-  .chart > .plot { @apply grid gap-x-2 text-small font-medium text-muted; grid-template-columns: auto minmax(0, 1fr); }
+  /* הגרפים ב"התקדמות" (WRK-10, PRG-02, PRG-03). הטקסט מחוץ ל-SVG. הנקודות הן קו באורך אפס, ולכן נשארות עגולות בכל רוחב */
+  .tint { @apply flex flex-col gap-3 min-w-0 p-4 rounded-card text-text; background: linear-gradient(160deg, var(--chart-from), var(--chart-to)); forced-color-adjust: none; }
+  .tint .hint, .chart .date, .chart .plot { color: var(--chart-muted); }
+  .chart > [role="status"]:empty, .chart > .body:empty { display: none; }
+  .chart > .body { @apply flex flex-col gap-2; }
+  .chart > .readout { @apply flex flex-wrap items-baseline gap-x-3; }
+  .chart .number { @apply text-title font-title leading-tight; }
+  .chart .date { @apply font-medium; }
+  .chart > .ranges { @apply flex flex-wrap gap-2; }
+  .ranges > button { @apply min-h-11 px-4 py-1 rounded-full font-medium cursor-pointer; border: 1.5px solid var(--chart-muted); }
+  .ranges > button[aria-pressed="true"] { @apply text-on-dark font-strong; background: var(--chart-line); border-color: transparent; }
+  .chart .plot { @apply grid gap-x-1 text-small font-medium pt-5; grid-template-columns: auto minmax(0, 1fr); }
   .chart .scale { @apply flex flex-col justify-between text-end; }
-  .chart .area { @apply h-40 px-1.5 py-[0.7em]; }
+  /* pan-y: גלילת הדף נשארת. החלקה לצדדים בוחרת נקודה, בלי לסמן טקסט ובלי לחזור לדף הקודם */
+  .chart .area { @apply relative h-44 px-3 py-[0.7em] cursor-pointer select-none rounded-thumb; touch-action: pan-y; overscroll-behavior-x: contain; -webkit-touch-callout: none; }
+  .chart .area:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: 2px; }
+  .chart .area > input { @apply absolute inset-0 size-full m-0 pointer-events-none; opacity: 0; }
+  .chart .canvas { @apply relative size-full; animation: chart-in 0.25s ease-out; }
   .chart svg { @apply block size-full overflow-visible; }
-  .chart path { fill: none; vector-effect: non-scaling-stroke; }
-  .chart .grid-line { stroke: var(--outline); stroke-width: 1; opacity: 0.35; }
-  .chart .line { stroke: var(--action); stroke-width: 2.5; stroke-linejoin: round; }
-  .chart .dots { stroke: var(--action); stroke-width: 9; stroke-linecap: round; }
+  .chart path { fill: none; stroke: var(--chart-line); stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .chart .grid-line { stroke: var(--chart-muted); stroke-width: 1; opacity: 0.2; }
+  .chart .under { stroke: none; }
+  .chart stop { stop-color: var(--chart-line); }
+  .chart .near { stop-opacity: 0.32; }
+  .chart .far { stop-opacity: 0; }
+  .chart .line { stroke-width: 3; }
+  .chart .dots { stroke-width: 9; }
+  .chart .stem { stroke-width: 1.5; opacity: 0.55; }
+  .chart .halo { stroke: var(--chart-from); stroke-width: 22; }
+  .chart .dot { stroke-width: 16; }
+  .chart .tag { @apply absolute px-1 leading-tight text-text; translate: 0 calc(-100% - 8px); }
+  .chart .tag.below { translate: 0 8px; }
+  .chart .tag.now { @apply font-strong rounded-full text-on-dark; background: var(--chart-line); translate: 0 calc(-100% - 13px); }
+  .chart .tag.now.below { translate: 0 13px; }
   .chart .plot > .span { @apply col-start-2 flex flex-wrap justify-between gap-x-3; }
+  .bars { @apply flex flex-col gap-4; }
+  .bars > li { @apply flex flex-wrap justify-between gap-x-4 gap-y-1; }
+  .bars .bar { @apply block w-full h-3 rounded-full overflow-hidden; background: var(--chart-from); fill: var(--chart-line); }
   .lines { @apply flex flex-col; }
   .lines > li { @apply flex flex-wrap justify-between gap-x-4 gap-y-0.5 py-2.5; }
   .lines > li + li { border-top: 1px solid var(--ring-track); }

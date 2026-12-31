@@ -1,6 +1,5 @@
 // החישובים של מסך "התקדמות" (WRK-10, PRG-03). עובדות בלבד: בלי מגמה, בלי מקסימום משוער ובלי השוואה.
 import { TYPES, addDays } from "../activities/types.js";
-import { EXERCISES } from "../workouts/exercises.js";
 import { newestFirst, todayInIsrael } from "../workouts/log.js";
 import { sundayOf } from "../workouts/week.js";
 
@@ -14,20 +13,25 @@ export function recordedExercises(workouts) {
   for (const workout of newestFirst(workouts)) for (const { exerciseId, name } of workout.exercises ?? []) if (!found.has(exerciseId) && doneSets(workout, exerciseId).length) found.set(exerciseId, { exerciseId, name });
   return [...found.values()];
 }
-// נקודה לכל אימון, מהישן לחדש. עם משקל: המשקל הגבוה, והחזרות באותו סט. בלי משקל: הסט הארוך
+// הסט שמייצג כל אימון, מהישן לחדש. עם משקל: המשקל הגבוה, והחזרות באותו סט. בלי משקל: הסט הארוך.
+// loaded: נרשם בתרגיל משקל לפחות פעם אחת. entries: כל האימונים, לרשימה. points: האימונים שבגרף.
+// שדה משקל ריק נשמר כ-0, ולכן אימון בלי משקל לא מצויר כאפס. unweighted: כמה כאלה
 export function exerciseSeries(workouts, exerciseId) {
-  const entries = newestFirst(workouts).reverse().map((w) => ({ date: w.date, at: timeOf(w), sets: doneSets(w, exerciseId) })).filter((x) => x.sets.length);
-  const loaded = Boolean(EXERCISES[exerciseId]?.load) || entries.some((x) => x.sets.some((s) => s.weightKg > 0));
-  return { loaded, entries: entries.map((x) => {
+  const all = newestFirst(workouts).reverse().map((w) => ({ date: w.date, at: timeOf(w), sets: doneSets(w, exerciseId) })).filter((x) => x.sets.length);
+  const loaded = all.some((x) => x.sets.some((s) => s.weightKg > 0)), entries = all.map((x) => {
     const weightKg = loaded ? Math.max(...x.sets.map((s) => s.weightKg ?? 0)) : 0;
     return { ...x, weightKg, reps: Math.max(...x.sets.filter((s) => !loaded || (s.weightKg ?? 0) === weightKg).map((s) => s.reps)) };
-  }) };
+  });
+  const points = entries.filter((x) => !loaded || x.weightKg > 0);
+  return { loaded, entries, points, unweighted: entries.length - points.length };
 }
+// "חודש אחרון" בגרפים: 30 ימים, כולל היום
+export const monthStart = (today) => addDays(today, -29);
 
 // הפעילויות בשבוע הנוכחי ובשלושה שלפניו, בסכום אחד
 export const WEEKS = 4;
 export function recentActivities(list, today) {
   const from = addDays(sundayOf(today), -7 * (WEEKS - 1)), recent = list.filter((x) => x.date >= from && x.date <= today), sum = (items) => items.reduce((all, x) => all + x.minutes, 0);
   const types = [...new Set([...TYPES, ...recent.map((x) => x.type)])].map((type) => ({ type, items: recent.filter((x) => x.type === type) })).filter((x) => x.items.length).map(({ type, items }) => ({ type, count: items.length, minutes: sum(items) }));
-  return { from, count: recent.length, minutes: sum(recent), types: types.sort((a, b) => b.count - a.count) };
+  return { from, count: recent.length, minutes: sum(recent), types: types.sort((a, b) => b.minutes - a.minutes) };
 }
