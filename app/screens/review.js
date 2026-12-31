@@ -4,13 +4,14 @@ import { numberField, readNumber, selectField, showProblems } from "../ui/form.j
 import { words } from "../ui/parts.js";
 import { todayInIsrael } from "../workouts/log.js";
 import { offerUndo } from "../workouts/screens.js";
-import { GRAM, MEALS, amountProblem, fromFood, fromRecipe, valuesOf } from "../nutrition/diary.js";
+import { GRAM, MEALS, amountLabel, amountProblem, fromFood, fromRecipe, valuesOf } from "../nutrition/diary.js";
 import { foodIndex, foodOf } from "../nutrition/foods.js";
 import { MINE, fromOwn } from "../nutrition/own.js";
 import { createReader } from "../nutrition/parse.js";
 import { AI_ESTIMATE, fromEstimate } from "../nutrition/photo.js";
 import { RECIPES, recipeOf } from "../nutrition/recipes.js";
 import { dayPath, valuesText } from "./diary.js";
+import { art } from "./pictures.js";
 
 const BIG = 2500;
 const rowsText = (n) => (n === 1 ? "פריט אחד" : `${n} פריטים`);
@@ -45,7 +46,7 @@ export function reviewForm({ food, go, redraw }, { mine, date, again, alive, fin
     function update() {
       const options = reader().options(input.value);
       status.textContent = options.length ? "" : input.value.trim() ? "לא נמצא מאכל כזה. אפשר לנסות מילה אחרת." : "";
-      list.replaceChildren(...options.map((found) => { const { own, recipe, food: base } = found; return el("li", {}, el("button", { class: "row plain w-full text-start", type: "button", onclick: () => choose(found) }, words((own ?? recipe ?? base).name, own ? MINE : recipe ? "מתכון" : ""))); }));
+      list.replaceChildren(...options.map((found) => { const { own, recipe, food: base } = found; return el("li", {}, el("button", { class: "row plain w-full text-start", type: "button", onclick: () => choose(found) }, art(own ? "own" : recipe ? "recipe" : "food", (own ?? recipe ?? base).name, recipe?.id), words((own ?? recipe ?? base).name, own ? MINE : recipe ? "מתכון" : ""))); }));
     }
     update();
     return el("div", { class: "stack !gap-2" }, el("div", { class: "field" }, el("label", { for: input.id }, "חיפוש מאכל לשורה הזאת"), el("div", { class: "field-box" }, el("span", { class: "badge" }, icon("magnifying-glass", 24)), input)), status, list);
@@ -63,12 +64,12 @@ export function reviewForm({ food, go, redraw }, { mine, date, again, alive, fin
       big.textContent = !bad && (valuesOf({ ...now, amount: row.amount }).kcal ?? 0) > BIG ? "זו כמות גדולה. כדאי לבדוק את המספר." : "";
       total();
     };
-    const amount = numberField({ name, icon: "scales", label: base ? "כמות" : `כמות (${item.unit})`, value: Number.isFinite(row.amount) ? row.amount : "", min: 0, oninput: () => { row.amount = readNumber(form, name); show(); } });
+    const amount = numberField({ name, icon: "scales", label: base ? "כמות" : amountLabel(item.unit), value: Number.isFinite(row.amount) ? row.amount : "", min: 0, oninput: () => { row.amount = readNumber(form, name); show(); } });
     const unit = base && selectField({ name: `unit-${row.id}`, label: "יחידה", icon: "bowl-food", options: [["", GRAM], ...base.units.map(([text, grams], i) => [String(i), `${text} (${Math.round(grams * 10) / 10} גרם)`])], value: row.unit });
     unit?.querySelector("select").addEventListener("change", ({ target }) => { row.unit = target.value; row.amount = row.unit === "" ? 100 : 1; form.elements[name].value = row.amount; show(); });
     shows.push(show);
     const other = !row.choosing && el("button", { class: "btn-text self-start !px-1", type: "button", "data-key": `other-${row.id}`, onclick: () => change(row.id, { choosing: true }, `find-${row.id}`) }, icon("swap", 22), "לבחור מאכל אחר", el("span", { class: "sr-only" }, ` במקום ${item.name}`));
-    return card(row, heading(row, item.name), wrote(row), row.notes?.length > 0 && el("div", { class: "notice stack !gap-1" }, row.notes.map((text) => el("p", {}, text))), el("div", { class: "flex flex-wrap gap-2.5" }, [amount, unit].filter(Boolean).map((box) => el("div", { class: box === unit ? "grow-[3] basis-[11rem] min-w-0" : "grow basis-[5.5rem] min-w-0" }, box))), result, big,
+    return card(row, el("div", { class: "flex items-center gap-3" }, art(item.kind, item.name, item.ref), heading(row, item.name)), wrote(row), row.notes?.length > 0 && el("div", { class: "notice stack !gap-1" }, row.notes.map((text) => el("p", {}, text))), el("div", { class: "flex flex-wrap gap-2.5" }, [amount, unit].filter(Boolean).map((box) => el("div", { class: box === unit ? "grow-[3] basis-[11rem] min-w-0" : "grow basis-[5.5rem] min-w-0" }, box))), result, big,
       el("p", { class: "hint" }, row.pick.free ? `${AI_ESTIMATE}. לא מצאנו התאמה במאגר` : row.pick.own ? `מקור: ${MINE}` : row.pick.recipe ? "מקור: המתכונים ב-LiftN, ערכים למנה" : fromIndex),
       row.choosing && picker(row), el("div", { class: "flex flex-wrap gap-x-4" }, other, drop(row)));
   }
