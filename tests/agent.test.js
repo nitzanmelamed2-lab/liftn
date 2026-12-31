@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { createAgent } from "../app/agent/state.js";
 import { checkEdit, editText, refusedText } from "../app/agent/edit.js";
 import { agentState, canAsk, onToday, pollEvery, proposalState, STATES } from "../app/agent/status.js";
+import { MEDICAL } from "../app/agent/medical.js";
 import { triggerAgent } from "../app/agent/trigger.js";
 import { WORKER_URL } from "../app/chat/client.js";
 import { painNow } from "../app/workouts/log.js";
@@ -109,6 +110,12 @@ test("ההפעלה קורית אחרי השמירה, וכישלון שלה לא 
   remote.request = async () => { throw new Error("denied"); };
   await assert.rejects(agent.askWeek()); assert.deepEqual(take(), []); assert.ok(!agent.acting()); // לא נשמר, ולכן לא מפעילים
   await agent.answer("q", "x"); assert.deepEqual(take(), ["answer"]); agent.close();
+});
+
+test("SAF-08: מה נחשב מידע רפואי בזיכרון ובתשובות, ואילו משפטים רגילים עוברים", () => {
+  for (const text of ["הרופא אמר לנוח", "הייתי אצל רופאה", "הפיזיותרפיסט אמר להימנע מסקוואט", "פיזיותרפיסטית", "פניתי לאיש מקצוע", "דיברתי עם אשת מקצוע", "איש המקצוע אמר", "אורתופד", "לאורתופדית",
+    "אני מקבלת טיפול רפואי", "הטיפול הרפואי הסתיים", "אני עדיין בטיפול", "יש לי דלקת", "כואב לי"]) assert.match(text, MEDICAL);
+  for (const text of ["להשאיר את הסקוואט מושהה", "רק בבוקר", "שלושה אימונים, עד 45 דקות", "הטיפול בילדים הוא בערב", "יש לי טיפול פנים ביום שלישי", "מעדיפה מאמנת מקצועית", "יש לי יום עבודה ארוך, אני אשת מכירות", "המקצוע שלי דורש משמרות", "יותר תרגילי גב", "לא רוצה להתאמן בשבת"]) assert.doesNotMatch(text, MEDICAL);
 });
 
 test("פנייה ל-Worker: בלי תוכן, וניסיון נוסף אחד רק כשביקשו לחכות", async () => {

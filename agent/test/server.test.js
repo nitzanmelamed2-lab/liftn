@@ -143,16 +143,18 @@ test("SAF-08: תשובה עם מידע רפואי לא מגיעה לסוכן, ו
   await ask("q1", "להשאיר את הסקוואט מושהה בגלל דיווח הכאב?", "כן", 3); // שאלה מותרת, ותשובה בלי מידע רפואי
   await ask("q2", "כמה אימונים השבוע?", "שניים, כי יש לי דלקת", 2);
   await ask("q3", "איך הכאב?", "לוקחת תרופה", 1);
+  await ask("q4", "מה לשנות?", "הפיזיותרפיסט אמר להימנע מלחיצת רגליים", 0);
   const { client } = await connect("1", "proposal", undefined, { memory: false });
   const raw = (await client.callTool({ name: "get_coach_memory", arguments: {} })).content[0].text, { answers } = JSON.parse(raw);
-  assert.doesNotMatch(raw, /דלקת|שניים|תרופה/);
+  assert.doesNotMatch(raw, /דלקת|שניים|תרופה|פיזיותרפיסט|להימנע/);
   assert.equal(answers[0].answer, "כן");
-  assert.deepEqual(answers.map((a) => [Boolean(a.question), Boolean(a.notPassed), "answer" in a]), [[true, false, true], [true, true, false], [false, true, false]]);
+  assert.deepEqual(answers.map((a) => [Boolean(a.question), Boolean(a.notPassed), "answer" in a]), [[true, false, true], [true, true, false], [false, true, false], [true, true, false]]);
 });
 
 test("זיכרון: בלי מידע רפואי", async () => {
   const { call } = await connect("1");
   assert.equal((await call("write_coach_memory", { kind: "decision", text: "כאב בברך" })).error, "NO_MEDICAL_MEMORY");
+  assert.equal((await call("write_coach_memory", { kind: "decision", text: "לחזור לסקוואט אחרי אישור של רופאה" })).error, "NO_MEDICAL_MEMORY");
   assert.ok((await call("write_coach_memory", { kind: "decision", text: "שני אימונים" })).saved);
   assert.equal((await call("get_coach_memory")).items.length, 2);
 });
