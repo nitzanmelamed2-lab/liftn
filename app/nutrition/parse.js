@@ -30,11 +30,13 @@ const USUAL = Object.entries({
 }).flatMap(([names, value]) => { const [code, unit] = value.split(":"); return names.split("|").map((name) => [name, { code, unit }]); });
 const keyOf = (words) => words.map(stem).join(" ");
 const usual = new Map(USUAL.map(([name, value]) => [keyOf(tokens(name)), value]));
-// רק לכתיבה חופשית: מילים יומיומיות שהחיפוש נתן להן מאכל אחר, כמו "עוף" שהיה "פאי עוף". קוד, מידה וכמות. בלי קוד: לא מנחשים
+// לכתיבה חופשית: מילים יומיומיות שהחיפוש נתן להן מאכל אחר, כמו "עוף" שהיה "פאי עוף". קוד, מידה וכמות. בלי קוד: לא מנחשים
 const WRITTEN = new Map(Object.entries({
   "עוף|עוף צלוי|עוף מבושל|עוף אפוי|עוף בתנור|עוף בגריל|עוף על האש|בשר עוף": "8837", "כנפיים|כנפי עוף": "893", "פרגית|פרגיות": "924", "שוק עוף": "851", "שניצל עוף": "824", "מרק עוף": "1538", "הודו|בשר הודו": "995",
   בשר: "636", "בשר טחון": "1478", סטייק: "609", קבב: "667", דג: "1219", "תפוח אדמה אפוי|תפוחי אדמה אפויים|תפוד אפוי": "3453", "ירקות|ירקות מבושלים": "4124", "ירקות קלויים|ירקות בגריל": "4099", "שעועית|שעועית לבנה": "1605", "מרק|מרק ירקות": "4348",
-  "כריך|סנדוויץ'|סנדוויץ|סנדביץ'|סנדוויצ'": "1919:פרוסה בינונית:2", "טוסט|טוסטים": "1921:פרוסה בינונית:2", "פסטה ברוטב עגבניות|פסטה ברוטב אדום": "2655", "סלט עם שמן זית": "3895", "אגוזים|אגוז": "1854", גלידה: "293", פרי: "",
+  "כריך|סנדוויץ'|סנדוויץ|סנדביץ'|סנדוויצ'": "1919:פרוסה בינונית:2", "טוסט|טוסטים": "1921:פרוסה בינונית:2", "פסטה ברוטב עגבניות|פסטה ברוטב אדום": "2655", "סלט עם שמן זית": "3895", "אגוזים|אגוז": "1854", גלידה: "293", חלבה: "4711:כפית", "חלבה ללא סוכר|חלבה בלי סוכר": "4713",
+  // כללי מדי, גם בצילום: בוחרות לבד
+  "פרי|פירות|פירות טריים|פירות חתוכים|פירות העונה|קערת פירות|פשטידה|פשטידות|פשטידה ביתית": "",
 }).flatMap(([names, value]) => { const [code, unit, count] = value.split(":"); return names.split("|").map((name) => [keyOf(tokens(name).filter((x) => x !== "עמ")), { code, unit, count: count && Number(count) }]); }));
 const LOAF = /^(טוסט|כריך|סנדוויץ'?|סנדביץ'?|סנדוויצ'?)$/;
 
@@ -96,7 +98,7 @@ function amountOf(all) {
 
 const AVOID = /מיובש|אבק|לא מבושל|קמח|תינוקות|יבש|דיאט|נטול|מסוכר|חלב אם|תרכיז|ללא גלוטן|לפסח|ללא סוכר|תחליף|עם עצם|עם עצמות|קליפה וגרעין/;
 // תוספת אחרי "עם" בלי כמות: כף או כפית רק למה שמורחים, יוצקים או מפזרים. לשאר המידה הרגילה של המאכל. חלב הוא תוספת קטנה רק בשתייה חמה
-const SPREAD = /^(ממרח|רוטב|מטבל|ריבה|דבש|חמאה|חמאת|מרגרינה|שמן|מיונז|קטשופ|חרדל|סירופ|סילאן|טחינה|סלט טחינה|פסטו|שמנת|גבינת שמנת|גבינה לבנה|גבינת קוטג'|לבנה|סלט חומוס|סוכר|קקאו|שומשום|אבוקדו|גבינה בולגרית|גבינת פטה)(?=[\s,]|$)|גרנולה/;
+const SPREAD = /^(ממרח|רוטב|מטבל|ריבה|דבש|חמאה|חמאת|מרגרינה|שמן|מיונז|קטשופ|חרדל|סירופ|סילאן|טחינה|סלט טחינה|פסטו|שמנת|גבינת שמנת|גבינה לבנה|גבינת קוטג'|לאבנה|סלט חומוס|סוכר|קקאו|שומשום|אבוקדו|גבינה בולגרית|גבינת פטה)(?=[\s,]|$)|גרנולה/;
 const WHOLE = /^(אבוקדו|גבינה בולגרית|גבינת פטה)/, OLIVES = /^זיתים/, SOME_OLIVES = 5;
 const MILK = /^(חלב \d|משקה (סויה|שקדים|שיבולת שועל))/, HOT = /^(קפה|נס|תה|אספרסו|הפוך|קפוצ'ינו|לאטה|אמריקנו|מקיאטו)$/, MILK_SPOON = 10;
 const hostOf = (words) => (words.some((x) => HOT.test(x)) ? "hot" : "food");
@@ -104,6 +106,9 @@ const hostOf = (words) => (words.some((x) => HOT.test(x)) ? "hot" : "food");
 const POWDER = /ISOLATE|CONCENTRATE|PROTEIN|Whey|חלבון.*אבקה/i, asksPowder = (words) => words.some((x) => /^(אבק|חלבון|פרוטאין)|[a-z]/i.test(x));
 // במאגר "משקה סויה", ולא "חלב סויה"
 const plantMilk = (words) => words.map((x, i) => (x === "חלב" && (/^(סוי+ה|שקד.*)$/.test(words[i + 1] ?? "") || (words[i + 1] === "שיבולת" && words[i + 2] === "שועל")) ? "משקה" : x));
+// "לבנה" בתחילת השם היא לאבנה, ולא "לבן". ב"גבינה לבנה" היא הצבע
+const labane = (words) => (words[0] === "לבנה" ? ["לאבנה", ...words.slice(1)] : words);
+const tooGeneral = (words) => WRITTEN.get(keyOf(words))?.code === "";
 const FIRST = ["יחידה", "יחידה בינונית", "פרוסה בינונית", "פרוסה", "עיגול/כדור", "מנה בינונית", "מנה", "משולש", "גביע", "ספל", "כוס", "פחית", "שקית", "יחידה קטנה", "יחידה גדולה", "מנה קטנה", "מנה גדולה", "כף", "כף גדושה", "כף שטוחה", "כפית", "ריבוע/ קוביה"];
 
 // בצילום: מילים שאפשר לחפש בלעדיהן, ומה לא יכול להתקבל אז. "ברוקולי מבושל" לא יהפוך לברוקולי טרי
@@ -166,7 +171,7 @@ export function createReader({ index, own = [], recipes = [] }) {
   // tight: רק התאמה שמכסה את רוב השם, כדי לא לחבר שני מאכלים למאכל אחד שלא כתבו
   function find(words, amount, tight) {
     if (dietAt(words) >= 0) return findDiet(words);
-    const query = plantMilk(tokens(words.join(" "))).filter((x) => x !== "עמ"), text = [query.join(" ")];
+    const query = labane(plantMilk(tokens(words.join(" ")))).filter((x) => x !== "עמ"), text = [query.join(" ")];
     if (!query.length || query.every((x) => x.length < 2)) return null;
     const key = keyOf(query), [ownFood] = mine.filter(({ words: w }) => keyOf(w.map((x) => x.word)) === key);
     if (ownFood) return { own: ownFood.food };
@@ -263,7 +268,7 @@ export function createReader({ index, own = [], recipes = [] }) {
       const at = words.findIndex((x) => LOAF.test(x)) + 1, filling = words.slice(at);
       if (filling.length && !/^ב(לחם|לחמני|פית|באגט|טורטי)/.test(filling[0])) return phrase([...words.slice(0, at), "עם", ...(/^טוסט/.test(words[at - 1]) && filling.join() === "גבינה" ? ["גבינה", "צהובה"] : filling)], host, nested);
     }
-    const tight = (glue < 0 && without < 0) || named(words) ? null : find(amount.words, amount, true);
+    const tight = (glue < 0 && without < 0) || named(words) || words[glue + 1] === "לבנה" ? null : find(amount.words, amount, true);
     // "אורז עם עוף": שני מאכלים מוכרים, ולא מתכון שיש בו גם דברים אחרים
     const both = tight?.recipe && glue > 0 && [words.slice(0, glue), words.slice(glue + 1)].every((part) => { const key = keyOf(tokens(amountOf(part).words.join(" "))); return WRITTEN.get(key)?.code || usual.has(key); }) && !tokens(tight.recipe.name).every((x) => /^(מהיר|קל|ביתי|עמ)$/.test(x) || words.some((word) => stem(word) === stem(x)));
     if ((glue < 0 && without < 0) || named(words) || (tight && !both)) return [row(text, words, host)];
@@ -334,7 +339,9 @@ export function createReader({ index, own = [], recipes = [] }) {
   function options(text, count = 8) {
     const plain = text.trim().split(/\s+/);
     if (dietAt(plain) >= 0) { const { list, score } = diets(plain); return list.map((x, i) => [score(x.name), i, x]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, count).map(([, , { name, ...pick }]) => pick); }
-    const words = plantMilk(tokens(text)).filter((x) => x !== "עמ" && !/^\d/.test(x));
+    const asked = labane(plantMilk(tokens(text))).filter((x) => x !== "עמ" && !/^\d/.test(x));
+    // כללי מדי: מציעות פשטידות או פירות. במאגר כתוב "פשטידת תרד"
+    const words = tooGeneral(asked) ? [/^פשטיד/.test(asked[0]) ? "פשטידת" : "פירות"] : asked;
     const from = (part) => {
       const key = keyOf(part), known = WRITTEN.get(key) ?? usual.get(key), first = known && byCode.get(known.code), foods = inIndex(part).foods.filter((x) => x !== first);
       return [...all(mine, part).foods.map((x) => ({ own: x })), ...(first ? [{ food: first }] : []), ...all(dishes, part).foods.slice(0, 2).map((recipe) => ({ recipe })), ...[...foods.filter((x) => !AVOID.test(x.name)), ...foods.filter((x) => AVOID.test(x.name))].map((food) => ({ food }))].slice(0, count);
@@ -348,7 +355,8 @@ export function createReader({ index, own = [], recipes = [] }) {
   // שם אחד מצילום ארוחה (NUT-11), מול המאגר בלבד. רק התאמה בטוחה: כל מילה בשם, והמאכל עצמו בתחילת השם.
   // עדיף מבושל על פני יבש או לא מבושל, ובלי תוספות שלא נראו. null: אין התאמה
   function match(name) {
-    const base = (x) => stem(x).replace(/^(מבושל|אפוי|צלוי|קלוי)ת$/, "$1"), words = plantMilk(tokens(name));
+    const base = (x) => stem(x).replace(/^(מבושל|אפוי|צלוי|קלוי)ת$/, "$1"), words = labane(plantMilk(tokens(name)));
+    if (tooGeneral(words)) return null;
     const keep = (...without) => words.filter((x) => !without.some((test) => test.test(stem(x))));
     const isFresh = words.some((x) => FRESH.test(stem(x))), isCooked = words.some((x) => COOKED.test(stem(x)));
     const fits = (food) => (!isCooked || (COOKED_FOOD.test(food.name) && !DRY.test(food.name.replace(/יבשי?ם?, מבושל/, "")))) && !(isFresh && COOKED_FOOD.test(food.name)) && !SKIN.test(food.name);
