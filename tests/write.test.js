@@ -121,3 +121,22 @@ test("NUT-07: החלפה בהפרש של עד 5%, ובלי כמות לא סבי�
   const recipe = { ...fromRecipe(RECIPES[0]), amount: 1 }, egg = { ...fromFood(byCode.get("1564")), amount: 100 };
   assert.equal(proteinChange(recipe, recipe), 0); assert.equal(proteinChange(recipe, { ...egg, per: { kcal: 1 } }), null); assert.equal(proteinText(-3.2), "חלבון: 3.2 ג׳ פחות"); assert.equal(proteinText(4), "חלבון: 4 ג׳ יותר"); assert.match(proteinText(null), /אין נתון/);
 });
+
+test("NUT-06: טקסט שנקטע באמצע. מילת קישור בסוף לא נחשבת, והמאכל שלפניה מזוהה", () => {
+  const same = (cut, whole) => assert.deepEqual(read(cut).map(({ text, ...row }) => row), read(whole).map(({ text, ...row }) => row), cut);
+  for (const whole of ["עוף צלוי", "ביצה", "שתי ביצים", "אורז", "קפה עם סוכר", "2 פרוסות לחם", "ביצה וקפה"]) for (const word of ["עם", "בלי", "ללא", "ו", "ו-", "של", "או", "עם בלי"]) same(`${whole} ${word}`, whole);
+  check([["עוף צלוי עם", /עוף/], ["ביצה ו", /^1 יחידה \| ביצה קשה/], ["שתי ביצים ו", /^2 יחידה \| ביצה קשה/], ["אורז בלי", /\| אורז לבן, מבושל/], ["ביצה ו לחם", /ביצה קשה/, /לחם לבן/], ["אורז עם ועוף", /אורז לבן/, /עוף/], ["כוס של", "unknown"]]);
+  for (const text of ["עם", "בלי", "ללא", "ו", "ו-", "של", "עם בלי", " ", ","]) assert.deepEqual(read(text), [], text);
+  // המילים עדיין עובדות באמצע
+  check([["קפה עם חלב", /קפה/, /חלב 3%/], ["קפה בלי סוכר", /קפה/]]); assert.match(read("קפה בלי סוכר")[0].notes.join(), /לא הוספנו: סוכר/);
+});
+
+test("NUT-06: שום קיצוץ של משפט רגיל, אות אחרי אות, לא זורק שגיאה", () => {
+  const sentences = ["אכלתי שתי ביצים, חצי אבוקדו וקפה עם חלב", "עוף צלוי עם אורז ובלי רוטב", "לא אכלתי לחם, אלא רק סלט עם שמן זית", "2 פרוסות לחם עם גבינה צהובה וכוס של מיץ תפוזים", "קפה עם סוכר עם חלב ו-3 עוגיות", "לא גמרתי את הפיצה (1/2) + קולה", "200 גרם חזה עוף עם כף וחצי טחינה", "עלי גפן ממולאים באורז ללא שמן"];
+  let count = 0;
+  for (const sentence of sentences) for (let end = 0; end <= sentence.length; end++) for (const text of [sentence.slice(0, end), sentence.slice(end)]) {
+    let rows; assert.doesNotThrow(() => { rows = read(text); }, `״${text}״`); count++;
+    for (const row of rows) { assert.ok(["ok", "unknown", "skipped"].includes(row.state), text); assert.ok(typeof row.text === "string" && !/undefined|NaN/.test(JSON.stringify(row)), text); }
+  }
+  assert.ok(count > 500);
+});
