@@ -5,18 +5,21 @@ import { todayInIsrael } from "../workouts/log.js";
 import { offerUndo } from "../workouts/screens.js";
 import { amountText } from "../nutrition/diary.js";
 import { MOST, STEP, buildMenu, goalOf, itemOf, occupied, openMeals, replaceRow, sumOf } from "../nutrition/menu.js";
+import { pictureOf } from "../nutrition/pictures.js";
 import { recipeOf } from "../nutrition/recipes.js";
 import { dayPath, dayText, difference, mealName, otherDay, valuesText } from "./diary.js";
 
 export const menuPath = (date) => (date === todayInIsrael() ? "nutrition/menu" : `nutrition/menu/${date}`);
 const shown = (n) => n.toLocaleString("he-IL");
+const SAMPLE_DAY = ["own-01", "own-10", "own-18", "nhlbi-33"]; // בוקר, צהריים, ערב ונשנוש. רק לתמונות, לפני שיש יעד
 const TAKEN = "חלק מהארוחות כבר ביומן, ולכן הן ירדו מהתפריט. שום דבר לא נוסף פעמיים.";
 
 // kit: { frame, dishThumb, state, notCertified } מ-nutrition.js. state.menu: ההצעה הנוכחית
 export function menuScreen({ food, go, redraw }, { frame, dishThumb, state, notCertified }, date) {
   const page = (...content) => frame("תפריט יומי", otherDay(date), ...content), target = food.target(date), prefs = food.prefs(), here = location.hash;
   if (!target) return page(!food.loaded() ? el("p", { class: "notice" }, "הנתונים מהחשבון עוד לא נטענו. צריך חיבור לאינטרנט.")
-    : el("section", { class: "card stack" }, el("p", {}, "התפריט נבנה לפי יעד הקלוריות, ולכן צריך קודם לקבוע יעד."), el("a", { class: "btn", href: "#/nutrition/target" }, "לקביעת יעד")));
+    : el("section", { class: "card stack items-center text-center", "aria-labelledby": "whole-day" }, el("div", { class: "plates", "aria-hidden": "true" }, SAMPLE_DAY.map((id) => el("span", {}, el("img", { decoding: "async", src: pictureOf(id, "small"), alt: "", width: 192, height: 192, onerror: ({ target: image }) => image.remove() })))),
+      el("h2", { id: "whole-day" }, "יום שלם של ארוחות, לפי היעד שלך"), el("p", {}, "ההצעות מהמתכונים שלנו. אפשר להחליף כל מנה."), el("a", { class: "btn w-full", href: "#/nutrition/target" }, "לקביעת יעד")));
   if (!food.loaded()) return page(el("p", { class: "notice" }, "היומן מהחשבון עוד לא נטען, ולכן לא יודעים אילו ארוחות כבר רשומות. צריך חיבור לאינטרנט."));
 
   const items = food.items(date), open = openMeals(items, date === todayInIsrael() ? new Date().getHours() : undefined);
@@ -42,7 +45,7 @@ export function menuScreen({ food, go, redraw }, { frame, dishThumb, state, notC
     const { meal, id, amount } = row, recipe = recipeOf(id), item = itemOf(row);
     const step = (by, name, text) => {
       const next = amount + by, off = next < STEP || next > MOST;
-      return el("button", { class: "btn-round bg-surface text-action", type: "button", "data-key": `${meal}-${name}`, "aria-label": `${text}: ${recipe.name}`, "aria-disabled": String(off), onclick: () => { if (!off) change({ rows: setRow(meal, { ...row, amount: next }), edited: true }, `${meal}-${name}`); } }, icon(name, 22));
+      return el("button", { class: "btn-round edge bg-surface text-action", type: "button", "data-key": `${meal}-${name}`, "aria-label": `${text}: ${recipe.name}`, "aria-disabled": String(off), onclick: () => { if (!off) change({ rows: setRow(meal, { ...row, amount: next }), edited: true }, `${meal}-${name}`); } }, icon(name, 22));
     };
     return el("section", { class: "card stack !gap-2.5", "aria-labelledby": `menu-${meal}` },
       el("h2", { id: `menu-${meal}` }, mealName(meal)),

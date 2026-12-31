@@ -5,11 +5,12 @@ import { still } from "../ui/motion.js";
 import { ring, words } from "../ui/parts.js";
 import { todayInIsrael } from "../workouts/log.js";
 import { DAYS, offerUndo } from "../workouts/screens.js";
-import { LIMITS, MEALS, WATER, addDays, amountProblem, amountText, toComplete, totals, valuesOf } from "../nutrition/diary.js";
+import { LIMITS, MEALS, WATER, addDays, amountLabel, amountProblem, amountText, toComplete, totals, valuesOf } from "../nutrition/diary.js";
 import { AI_ESTIMATE } from "../nutrition/photo.js";
 import { pictureOf } from "../nutrition/pictures.js";
 import { DAYS_AHEAD, DAYS_BACK } from "../nutrition/store.js";
 import { offerFor } from "../nutrition/target.js";
+import { art } from "./pictures.js";
 
 // התשובות לא ידועות (פרופיל חלקי): מתנהגים כמו "ללא יעדים" (SAF-02)
 export const careful = (profile) => Boolean(profile.partial || profile.noTargets !== false);
@@ -115,7 +116,7 @@ export function todayCalories({ food }) {
   dial.classList.add("large", "dish");
   const value = target ? [el("p", { class: "sr-only" }, `${shownNumber(kcal)} קלוריות מתוך ${shownNumber(target.kcal)}. ${difference(kcal, target.kcal)}.`),
     el("span", { "aria-hidden": "true", class: "big" }, shownNumber(kcal)), el("span", { "aria-hidden": "true" }, `מתוך ${shownNumber(target.kcal)}`), el("span", { "aria-hidden": "true", class: "spare font-strong mt-1" }, difference(kcal, target.kcal))]
-    : [el("span", { class: "big" }, shownNumber(kcal)), " ", el("span", {}, "קלוריות נאכלו"), el("a", { class: "btn-text", href: "#/nutrition/target", "data-key": "target" }, "לקביעת יעד")];
+    : [el("span", { class: "big" }, shownNumber(kcal)), " ", el("span", {}, "קלוריות נאכלו"), el("span", { class: "text-small" }, "אחרי קביעת יעד תופיע כאן טבעת התקדמות."), el("a", { class: "btn-text", href: "#/nutrition/target", "data-key": "target" }, "לקביעת יעד")];
   return el("section", { class: "card show stack !gap-2 items-center", "aria-labelledby": "calories" }, el("h2", { id: "calories", class: "self-start flex items-center gap-2" }, icon("fork-knife", 24), "קלוריות"),
     el("div", { class: "view" }, dial, el("div", { class: "value" }, value, el("a", { class: "btn-text underline underline-offset-4", href: "#/nutrition" }, "ליומן"))));
 }
@@ -150,7 +151,7 @@ export function mealList({ food, redraw }, date, addTo, saveMeal) {
       !future && el("button", { class: "tick", type: "button", "data-key": `tick-${item.id}`, "aria-pressed": String(eaten), "aria-label": `${item.name}, נאכל`,
         onclick: () => act(food.save({ ...item, status: eaten ? "planned" : "eaten" }), eaten ? "סומן כמתוכנן." : "סומן כנאכל.", `tick-${item.id}`) }, icon("check", 22)),
       el("a", { class: "grow basis-[9rem] flex items-center gap-2 text-text no-underline font-body min-h-11", href: `#/nutrition/item/${item.id}`, "data-key": item.id },
-        words(item.name, `${amountText(item)}${eaten ? "" : " · מתוכנן"}`, item.kind === "own" ? "ערכים שהזנת" : item.kind === "free" && AI_ESTIMATE, item.note), el("span", { class: "count" }, kcal === undefined ? "?" : shownNumber(kcal), el("span", {}, "קל׳"))));
+        art(item.kind, item.name, item.ref), words(item.name, `${amountText(item)}${eaten ? "" : " · מתוכנן"}`, item.kind === "own" ? "ערכים שהזנת" : item.kind === "free" && AI_ESTIMATE, item.note), el("span", { class: "count" }, kcal === undefined ? "?" : shownNumber(kcal), el("span", {}, "קל׳"))));
   };
   return MEALS.map(([key, title]) => {
     const mine = items.filter((item) => item.meal === key), left = future ? [] : toComplete(mine), sum = totals(mine).kcal;
@@ -202,7 +203,7 @@ export function itemScreen(frame, { food, back, redraw }, id) {
     if (["amount", "meal", "note", "status"].every((key) => next[key] === (item[key] ?? ""))) return back(home, id);
     leave(food.save(next), "השינוי נשמר.", id);
   } },
-  numberField({ name: "amount", icon: "scales", label: `כמות (${item.unit})`, value: item.amount, min: 0, oninput: () => draw() }), result, mealField(item.meal),
+  numberField({ name: "amount", icon: "scales", label: amountLabel(item.unit), value: item.amount, min: 0, oninput: () => draw() }), result, mealField(item.meal),
   !future && selectField({ name: "status", label: "מצב", icon: "check-circle", options: [["eaten", "נאכל"], ["planned", "מתוכנן"]], value: item.status }),
   el("div", { class: "field" }, el("label", { for: "note" }, "הערה, לא חובה"), el("div", { class: "field-box" }, el("span", { class: "badge" }, icon("pencil-simple", 24)), el("input", { class: "input", id: "note", name: "note", type: "text", maxlength: LIMITS.note, autocomplete: "off", value: item.note ?? "" }))),
   el("button", { class: "btn", type: "submit" }, "שמירה"));
@@ -210,7 +211,8 @@ export function itemScreen(frame, { food, back, redraw }, id) {
   return frame(item.name, item.kind === "own" ? el("p", { class: "hint" }, "ערכים שהזנת במוצר אישי.") : item.kind === "free" && el("p", { class: "hint" }, `${AI_ESTIMATE}, מתוך צילום. אין למאכל הזה התאמה במאגר.`), form, el("a", { class: "btn btn-outline", href: `#/nutrition/item/${id}/swap`, "data-key": "swap" }, "החלפה באותן קלוריות"), el("button", { class: "btn-text", type: "button", onclick: () => leave(food.drop(id), "הוסר מהיומן.", `meal-${item.meal}`) }, icon("trash", 22), "הסרה מהיומן"));
 }
 const NAMES = [["protein", "חלבון"], ["carbs", "פחמימות"], ["fat", "שומן"]];
+// כל ערך נשאר שלם, וגם הנקודה שאחריו. השורה נשברת רק בין ערך לערך
 export function valuesText(item) {
   const values = valuesOf(item);
-  return [values.kcal === undefined ? "אין נתון על קלוריות" : `${shownNumber(values.kcal)} קלוריות`, ...NAMES.filter(([key]) => values[key] !== undefined).map(([key, name]) => `${name} ${values[key]}\u00a0ג׳`)].join(" · ");
+  return [values.kcal === undefined ? "אין נתון על קלוריות" : `${shownNumber(values.kcal)}\u00a0קלוריות`, ...NAMES.filter(([key]) => values[key] !== undefined).map(([key, name]) => `${name}\u00a0${values[key]}\u00a0ג׳`)].join("\u00a0· ");
 }

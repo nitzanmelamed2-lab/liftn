@@ -4,8 +4,8 @@ const FIREBASE = "https://www.gstatic.com/firebasejs/";
 const HOME = new URL("./", self.location).href;
 // הדמויות כבדות, ודף הבדיקה עובד רק עם חיבור
 const SKIP = ["avatar/model/", "vendor/three.js", "check/", "sw.js"].map((path) => HOME + path);
-// נשמרים כבר בביקור הראשון, גם אם עוד לא הוצגו: פונטים, מאמנות ותמונות קטנות
-const LOOKS = ["ui/fonts/google-sans-400-700.woff2", "ui/fonts/gveret-levin-400.woff2", "ui/brand/liftn-logo-small.svg",
+// נשמרים כבר בביקור הראשון, גם אם עוד לא הוצגו: פונטים, מאמנות, תמונות קטנות והציור הכללי למאכל
+const LOOKS = ["nutrition/drawings/plate.webp", "ui/fonts/google-sans-400-700.woff2", "ui/fonts/gveret-levin-400.woff2", "ui/brand/liftn-logo-small.svg",
   ...["lia", "nitzan"].flatMap((coach) => [`${coach}-cutout`, `thumb-${coach}-upper`, `thumb-${coach}-legs`]).map((name) => `ui/photos/${name}.webp`)].map((path) => HOME + path);
 const ours = (url) => url.startsWith(FIREBASE) || (url.startsWith(HOME) && !SKIP.some((path) => url.startsWith(path)));
 const keyOf = (request) => (request.mode === "navigate" ? new URL(request.url).origin + new URL(request.url).pathname : request.url);

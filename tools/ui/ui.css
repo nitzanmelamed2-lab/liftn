@@ -161,6 +161,17 @@
   .thumb[data-tone="1"] { background: linear-gradient(160deg, var(--thumb-lilac-1), var(--thumb-lilac-2)); }
   .thumb[data-tone="2"] { background: linear-gradient(160deg, var(--thumb-peach-1), var(--thumb-peach-2)); }
   .thumb > img { @apply size-full object-cover; }
+  /* ציור או תמונה ליד שם של מאכל. גודל קבוע, גם לפני שהתמונה נטענת */
+  .art { @apply shrink-0 inline-flex items-center justify-center overflow-hidden; width: 46px; height: 46px; border-radius: 14px; background: linear-gradient(160deg, var(--thumb-pink-1), var(--thumb-pink-2)); }
+  .art[data-tone="1"] { background: linear-gradient(160deg, var(--thumb-lilac-1), var(--thumb-lilac-2)); }
+  .art[data-tone="2"] { background: linear-gradient(160deg, var(--thumb-peach-1), var(--thumb-peach-2)); }
+  .art > img { width: 38px; height: 38px; }
+  .art.photo > img { @apply size-full object-cover; }
+  /* ארבע מנות עגולות שחופפות זו לזו */
+  .plates { @apply flex justify-center w-full; }
+  .plates > span { @apply shrink-0 rounded-full overflow-hidden bg-surface; width: min(29%, 7rem); aspect-ratio: 1; border: 3px solid var(--surface); }
+  .plates > span + span { margin-inline-start: -5%; }
+  .plates img { @apply block size-full object-cover; transform: scale(1.12); }
   .face.big { width: min(4.5rem, 20vw); height: min(4.5rem, 20vw); }
   .face { @apply size-11 shrink-0 rounded-full object-cover; background: linear-gradient(160deg, var(--thumb-pink-1), var(--thumb-pink-2)); }
 
@@ -266,6 +277,7 @@
   /* הכניסה לפרופיל. עיגול, כדי שלא ייראה כמו כפתור החזרה */
   .me { @apply inline-flex items-center justify-center size-11.5 shrink-0 rounded-full bg-surface text-action shadow-card cursor-pointer no-underline; }
   .me:hover { outline: 2px solid currentColor; outline-offset: -2px; }
+  .btn-round.edge { border: 1.5px solid currentColor; }
   .btn-round:hover, .btn-square:hover { outline: 2px solid currentColor; outline-offset: -2px; }
   @media (prefers-reduced-motion: no-preference) {
     .btn, .btn-round, .btn-square, .btn-text, a.row { transition: transform 0.15s; }

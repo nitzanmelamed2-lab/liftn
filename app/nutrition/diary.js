@@ -37,6 +37,8 @@ export function amountProblem(amount, per) {
   if (amount > LIMITS.amount[1] || (per.kcal ?? 0) * amount > LIMITS.total) return "הכמות גדולה מאוד. כדאי לבדוק את המספר.";
   return null;
 }
+// "יחידה (50 גרם)": בלי סוגריים בתוך סוגריים
+export const amountLabel = (unit) => (unit.includes("(") ? `כמות: ${unit}` : `כמות (${unit})`);
 export function amountText({ unit, amount }) {
   const n = fixed(amount, 2);
   if (unit === GRAM) return `${n} גרם`;
