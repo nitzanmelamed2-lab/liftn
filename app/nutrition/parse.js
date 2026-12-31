@@ -118,6 +118,14 @@ function general(best, others, asked) {
   return same.find((x) => !EXTRA.test(x.name)) ?? same[0] ?? best;
 }
 
+// טקסט שנקטע באמצע: "עוף צלוי עם". מילת קישור בסוף לא נחשבת
+const LOOSE = new Set(["עם", "בלי", "ללא", "ו", "של", "או"]);
+function noLoose(words) {
+  let end = words.length;
+  while (end > 0 && LOOSE.has(words[end - 1])) end--;
+  return words.slice(0, end);
+}
+
 // index: המאגר מוכן לחיפוש. own, recipes: רשימות
 export function createReader({ index, own = [], recipes = [] }) {
   const mine = prepare(own), dishes = prepare(recipes), byCode = new Map(index.map(({ food }) => [food.code, food]));
@@ -184,7 +192,7 @@ export function createReader({ index, own = [], recipes = [] }) {
   function row(text, words, host) {
     const whole = named(words);
     if (whole) return { text, state: "ok", ...fill(whole.found, { number: whole.number }) };
-    const amount = amountOf(words), found = find(amount.words, amount);
+    const amount = amountOf(words), found = words.length === 1 && words[0] in UNITS ? null : find(amount.words, amount); // "כוס" לבד היא לא מאכל
     if (!found) return { text, state: "unknown", hint: amount.words.join(" "), ...(amount.number !== undefined && { number: amount.number }) };
     return { text, state: "ok", ...fill(found, { ...amount, host }) };
   }
@@ -212,12 +220,15 @@ export function createReader({ index, own = [], recipes = [] }) {
   }
 
   // "קפה עם חלב", "קפה בלי סוכר"
-  function phrase(words, host, nested) {
+  function phrase(all, host, nested) {
+    const words = noLoose(all);
+    if (!words.length) return [];
     const text = words.join(" "), amount = amountOf(words);
     const glue = words.findIndex((x, i) => i > 0 && x === "עם"), without = words.findIndex((x, i) => i > 0 && (x === "בלי" || x === "ללא"));
     if ((glue < 0 && without < 0) || named(words) || find(amount.words, amount, true)) return [row(text, words, host)];
     if (without >= 0 && (glue < 0 || without > glue)) {
       const rows = phrase(words.slice(0, without), host, nested), last = rows.at(-1);
+      if (!last) return [];
       return [...rows.slice(0, -1), { ...last, text: `${last.text} ${words.slice(without).join(" ")}`, ...(last.notes && { notes: [...last.notes, `לא הוספנו: ${words.slice(without + 1).join(" ")}.`] }) }];
     }
     // "קפה עם סוכר עם חלב": שניהם בקפה
@@ -226,7 +237,12 @@ export function createReader({ index, own = [], recipes = [] }) {
   }
 
   // "ו" החיבור פותחת שורה חדשה, חוץ ממאכל אחד שזה השם שלו
-  function pieces(words) {
+  function pieces(all) {
+    // "ביצה ו לחם", וגם "ביצה ו" שנקטע: ו' לבד רק מפרידה
+    const at = all.findIndex((x) => /^ו[-–]?$/.test(x));
+    if (at >= 0) return [...pieces(all.slice(0, at)), ...pieces(all.slice(at + 1))];
+    const words = noLoose(all);
+    if (!words.length) return [];
     const amount = amountOf(words);
     if (words.slice(1).some((x) => x.startsWith("ו")) && (named(words) || find(amount.words, amount, true))) return [words];
     const list = [[]];

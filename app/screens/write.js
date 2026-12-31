@@ -25,9 +25,12 @@ export function writeScreen({ food, go, redraw }, { frame, state, addingTo, food
       place.replaceChildren(el("p", { role: "status" }, "טוענים את מאגר המאכלים…"));
       loadFoods().then(() => {
         if (state.write !== mine || mine.rows || location.hash !== here) return;
-        const rows = reader().read(mine.text);
+        // הטקסט נשאר בשדה, ואפשר לתקן אותו ולנסות שוב
+        const fix = (message) => { place.replaceChildren(); problem.textContent = message; text.setAttribute("aria-invalid", "true"); text.focus(); };
+        let rows;
+        try { rows = reader().read(mine.text); } catch { return fix("לא הצלחנו לקרוא את הטקסט. הוא נשאר כאן. אפשר לשנות אותו ולנסות שוב, או לחזור ולחפש מאכל."); }
+        if (!rows.length) return fix("לא מצאנו כאן מאכל. אפשר לכתוב למשל: שתי ביצים וקפה.");
         place.replaceChildren();
-        if (!rows.length) { problem.textContent = "לא מצאנו כאן מאכל. אפשר לכתוב למשל: שתי ביצים וקפה."; text.setAttribute("aria-invalid", "true"); return text.focus(); }
         mine.rows = rows.map((row) => ({ ...row, id: mine.next++ }));
         again("rows");
       }, () => { if (location.hash === here) place.replaceChildren(foodsNotLoaded(read)); });
