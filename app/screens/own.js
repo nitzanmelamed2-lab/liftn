@@ -3,15 +3,16 @@ import { el, icon } from "../ui/dom.js";
 import { choices, field, numberField, readNumber, showProblems } from "../ui/form.js";
 import { go as arrow, words } from "../ui/parts.js";
 import { offerUndo } from "../workouts/screens.js";
-import { GRAM, MOST_FAVORITES, amountProblem, mealNow } from "../nutrition/diary.js";
+import { GRAM, MOST_FAVORITES, amountLabel, amountProblem, mealNow } from "../nutrition/diary.js";
 import { MINE, OWN_LIMITS, fromOwn, shownPer, toPer, warnings } from "../nutrition/own.js";
 import { addForm, valuesText } from "./diary.js";
 import { partForm } from "./meals.js";
+import { art } from "./pictures.js";
 
 export const OWN_PATH = "nutrition/own", NEW_OWN = `${OWN_PATH}/new`;
 const perText = ({ unit }) => (unit === GRAM ? "ל-100 גרם" : `ל${unit === "מנה" ? "מנה" : `יחידה: ${unit}`}`);
 const kcalText = (food) => { const { kcal } = shownPer(food); return `${Math.round(kcal ?? 0).toLocaleString("he-IL")} קל׳ ${perText(food)}`; };
-export const ownRow = (food) => el("li", {}, el("a", { class: "row plain", href: `#/${OWN_PATH}/${food.id}`, "data-key": food.id }, words(food.name, kcalText(food), MINE), arrow()));
+export const ownRow = (food) => el("li", {}, el("a", { class: "row plain", href: `#/${OWN_PATH}/${food.id}`, "data-key": food.id }, art("own", food.name), words(food.name, kcalText(food), MINE), arrow()));
 
 // כפתור אחד למאכל, למתכון ולמוצר אישי
 export function favoriteButton({ food, redraw }, id) {
@@ -37,7 +38,7 @@ export function ownScreen(context, kit, id) {
   if (!mine) return null;
   const { date, note } = kit.addingTo(context), item = fromOwn(mine), result = el("p", { class: "font-strong", role: "status" });
   const show = () => { const amount = readNumber(form, "amount"); result.textContent = amountProblem(amount, item.per) ? "" : valuesText({ ...item, amount }); };
-  const parts = { make: () => item, readAmount: (node) => readNumber(node, "amount"), fields: [numberField({ name: "amount", icon: "scales", label: `כמות (${mine.unit})`, value: mine.unit === GRAM ? 100 : 1, min: 0, oninput: () => show() }), result] };
+  const parts = { make: () => item, readAmount: (node) => readNumber(node, "amount"), fields: [numberField({ name: "amount", icon: "scales", label: amountLabel(mine.unit), value: mine.unit === GRAM ? 100 : 1, min: 0, oninput: () => show() }), result] };
   const form = state.into ? partForm(context, kit, parts) : addForm(context, { date, meal: state.meal ?? mealNow(new Date().getHours()), ...parts });
   show();
   return frame(mine.name, !state.into && note,
