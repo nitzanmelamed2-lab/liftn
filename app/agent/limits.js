@@ -1,5 +1,6 @@
 // הגבולות הקבועים של הצעה (PRD 6.3, SAF-05). כאן אין החלטות אימון, רק מה אסור. אותו קובץ בודק בשרת ובמסך העריכה, ורק השרת קובע.
 import { EXERCISES } from "../workouts/exercises.js";
+import { tooClose } from "../workouts/plan.js";
 import { addDays, isDate, toMinutes, toTime } from "./dates.js";
 
 export const DAY_START = "06:00";
@@ -154,10 +155,12 @@ export function checkSchedule({ plan, events, week, sessions, now }) {
 }
 
 export const REST_HOURS = 48;
+export const ADJACENT_REST_HOURS = 24; // ימים צמודים בתוכנית: יום אחד, מתחילת אימון לתחילת הבא
 const startOf = ({ date, start }) => Date.parse(date) / 60_000 + toMinutes(start);
 
 // לפחות 48 שעות בין תחילת שני אימונים של אותה קבוצת שרירים (PRD, WRK-01). בטן לא נספרת.
-// חל רק על עריכה. בתוך השבוע של ההצעה, ולא מול השבוע שלפניו או אחריו.
+// חל על הצעות של הסוכן ועל עריכה. בתוך השבוע של ההצעה, ולא מול השבוע שלפניו או אחריו.
+// חריג: שני אימונים שכבר צמודים בתוכנית הקבועה, ורק בקבוצות שמשותפות להם שם. גם אז לא קרוב יותר מאשר בתוכנית.
 export function checkRest({ plan, sessions }) {
   const regions = new Map(plan.sessions.flatMap((s) => s.exercises).map((e) => [e.exerciseId, e.region]));
   const worked = (session) => session.exercises
@@ -165,13 +168,23 @@ export function checkRest({ plan, sessions }) {
     .filter((e) => e.region !== "core");
   // תרגיל שלא במאגר: אין לו קבוצה, ולכן משווים לפי פלג הגוף.
   const same = (a, b) => (a.group && b.group ? a.group === b.group : a.region === b.region);
+  const shared = (one, two) => worked(one).filter((a) => worked(two).some((b) => same(a, b)));
+  const close = tooClose(plan.sessions);
+  const inPlan = (one, two) => {
+    const pair = close.find((p) => [one, two].every((s) => p.some((x) => x.sessionId === s.sessionId)));
+    return pair ? shared(...pair) : [];
+  };
   const ordered = [...sessions].sort((a, b) => startOf(a) - startOf(b));
   ordered.forEach((later, i) => {
     for (const earlier of ordered.slice(0, i)) {
-      if (startOf(later) - startOf(earlier) >= REST_HOURS * 60) continue;
-      if (!worked(later).some((a) => worked(earlier).some((b) => same(a, b)))) continue;
-      throw new ToolError("REST_TOO_SHORT", `בין ${earlier.sessionId} ל-${later.sessionId} יש פחות מ-${REST_HOURS} שעות, והם עובדים על אותה קבוצת שרירים.`,
-        { sessionId: later.sessionId, otherId: earlier.sessionId });
+      const gap = startOf(later) - startOf(earlier);
+      if (gap >= REST_HOURS * 60) continue;
+      const clash = shared(later, earlier), usual = inPlan(later, earlier);
+      if (!clash.length) continue;
+      const allowed = clash.every((a) => usual.some((b) => same(a, b))), hours = allowed ? ADJACENT_REST_HOURS : REST_HOURS;
+      if (gap >= hours * 60) continue;
+      throw new ToolError("REST_TOO_SHORT", `בין ${earlier.sessionId} ל-${later.sessionId} יש פחות מ-${hours} שעות, והם עובדים על אותה קבוצת שרירים.`,
+        { sessionId: later.sessionId, otherId: earlier.sessionId, ...(allowed && { hours }) });
     }
   });
 }

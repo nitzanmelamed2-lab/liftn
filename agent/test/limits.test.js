@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { resolveAccount } from "../accounts.js";
 import { israelInstant, israelTime, weekToPlan } from "../../app/agent/dates.js";
-import { availability, checkLoad, checkSchedule } from "../../app/agent/limits.js";
+import { availability, checkLoad, checkRest, checkSchedule } from "../../app/agent/limits.js";
 import { PLAN } from "../scenarios.js";
 
 const code = (expected) => (error) => error.code === expected || error.message === expected;
@@ -103,4 +103,28 @@ test("AGT-10: משתמש אחד, יומן אחד", () => {
   assert.throws(() => resolveAccount("dana noa", CAL[0], "1"), code("CALENDARS_DONT_MATCH_USERS"));
   // היומן הראשי של חשבון Google.
   assert.throws(() => resolveAccount("dana", "someone@example.com", "1"), code("BAD_CALENDARS"));
+});
+
+// ---- 48 שעות (WRK-01) ----
+const rest = (planned, sessions) => checkRest({
+  plan: { sessions: planned.map(([sessionId, weekday, ...ids]) => ({ sessionId, weekday, exercises: ids.map((exerciseId) => ({ exerciseId })) })) },
+  sessions: sessions.map(([sessionId, date, start, ...ids]) => ({ sessionId, date: `2027-01-${date}`, start, exercises: ids.map((exerciseId) => ({ exerciseId })) })),
+});
+
+test("48 שעות: ימים צמודים בתוכנית נשארים צמודים, 24 שעות לפחות", () => {
+  const plan = [["a", 1, "goblet-squat", "plank"], ["b", 2, "leg-press", "bench-press"], ["c", 4, "leg-press"]];
+  const a = ["a", "11", "18:00", "goblet-squat"], b = (date, start, ...ids) => ["b", date, start, "leg-press", ...ids];
+  rest(plan, [a, b("12", "18:00")]);
+  rest(plan, [b("11", "18:00"), ["a", "12", "18:00", "goblet-squat"]]); // גם בסדר הפוך
+  assert.throws(() => rest(plan, [a, b("12", "17:59")]), (e) => e.code === "REST_TOO_SHORT" && e.at.hours === 24);
+  assert.throws(() => rest(plan, [a, b("11", "20:00")]), code("REST_TOO_SHORT"));
+  // החריג הוא לזוג הזה בלבד
+  assert.throws(() => rest(plan, [b("11", "18:00"), ["c", "12", "18:00", "leg-press"]]), (e) => e.code === "REST_TOO_SHORT" && !e.at.hours);
+  // ורק לקבוצות שמשותפות לשניהם בתוכנית: כאן חזה הועבר גם לאימון הראשון
+  assert.throws(() => rest(plan, [[...a, "bench-press"], b("12", "18:00", "bench-press")]), code("REST_TOO_SHORT"));
+});
+
+test("48 שעות: שבת וראשון נחשבים צמודים בתוכנית, ובטן משותפת לא נספרת", () => {
+  rest([["a", 0, "goblet-squat"], ["b", 6, "leg-press"]], [["a", "11", "18:00", "goblet-squat"], ["b", "12", "18:00", "leg-press"]]);
+  rest([["a", 0, "plank"], ["b", 3, "plank"]], [["a", "11", "18:00", "plank"], ["b", "12", "08:00", "plank"]]);
 });

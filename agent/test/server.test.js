@@ -117,6 +117,39 @@ test("מקרה בדיקה 2: העלאה עם כאב בברך נדחית, ואח�
   assert.equal((await proposalsOf("dana")).length, 0);
 });
 
+// שני אימונים עם אותו תרגיל. החזרות והסטים לא מעל התוכנית, כדי שרק המנוחה תיבדק
+const twice = (second, start) => proposal({ sessions: [["lower", day(2), "18:00"], ["full", second, start]].map(([sessionId, date, at]) =>
+  ({ sessionId, date, start: at, minutes: 60, exercises: [{ exerciseId: "leg-press", sets: 1, reps: 12, weightKg: 80 }] })) });
+
+test("WRK-01: אותו תרגיל ביומיים רצופים נדחה גם בהצעה של הסוכן, ובדיוק 48 שעות מתקבל", async () => {
+  const { call } = await connect("1");
+  assert.equal((await call("save_proposal", twice(day(3), "18:00"))).error, "REST_TOO_SHORT");
+  assert.equal((await call("save_proposal", twice(day(4), "17:59"))).error, "REST_TOO_SHORT");
+  assert.equal((await proposalsOf("dana")).length, 0);
+  assert.equal((await call("save_proposal", twice(day(4), "18:00"))).status, "pending");
+});
+
+test("WRK-01: תוכנית עם ימים צמודים מתקבלת כמו שהיא, אבל לא קרוב יותר", async () => {
+  const ref = db.doc("users/dana/trainingPlan/current"), plan = (await ref.get()).data();
+  const [lower, , full] = plan.sessions; lower.weekday = 2; full.weekday = 3; full.exercises[0] = { ...lower.exercises[1] };
+  await ref.set(plan);
+  const { call } = await connect("1");
+  assert.equal((await call("save_proposal", twice(day(3), "17:00"))).error, "REST_TOO_SHORT");
+  assert.equal((await call("save_proposal", twice(day(3), "18:00"))).status, "pending");
+});
+
+test("SAF-08: תשובה עם מידע רפואי לא מגיעה לסוכן, והוא יודע רק שהייתה תשובה", async () => {
+  const ask = (id, question, answer, minute) => db.doc(`users/dana/agentQuestions/${id}`).set({ question, why: "w", answer, createdAt: Timestamp.fromMillis(minute * 60_000), answeredAt: Timestamp.now() });
+  await ask("q1", "להשאיר את הסקוואט מושהה בגלל דיווח הכאב?", "כן", 3); // שאלה מותרת, ותשובה בלי מידע רפואי
+  await ask("q2", "כמה אימונים השבוע?", "שניים, כי יש לי דלקת", 2);
+  await ask("q3", "איך הכאב?", "לוקחת תרופה", 1);
+  const { client } = await connect("1", "proposal", undefined, { memory: false });
+  const raw = (await client.callTool({ name: "get_coach_memory", arguments: {} })).content[0].text, { answers } = JSON.parse(raw);
+  assert.doesNotMatch(raw, /דלקת|שניים|תרופה/);
+  assert.equal(answers[0].answer, "כן");
+  assert.deepEqual(answers.map((a) => [Boolean(a.question), Boolean(a.notPassed), "answer" in a]), [[true, false, true], [true, true, false], [false, true, false]]);
+});
+
 test("זיכרון: בלי מידע רפואי", async () => {
   const { call } = await connect("1");
   assert.equal((await call("write_coach_memory", { kind: "decision", text: "כאב בברך" })).error, "NO_MEDICAL_MEMORY");

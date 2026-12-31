@@ -129,6 +129,9 @@ test("בדיקת העריכה במסך: אותם גבולות כמו בשרת, �
   assert.equal(check([a, b]), null);
   assert.equal(check([{ ...a, date: "2027-01-12", start: "10:30" }]).code, "NOT_FREE"); assert.equal(check([{ ...a, date: "2027-01-17" }]).code, "OUTSIDE_WEEK");
   const rest = check([a, { ...b, start: "17:00" }]); assert.equal(rest.code, "REST_TOO_SHORT"); assert.match(refusedText(rest, names), /^אימון ב: פחות מ-48 שעות אחרי "אימון א"/);
+  // צמודים כבר בתוכנית: 24 שעות, וגם ההסבר אומר 24
+  const near = { sessions: plan.sessions.map((s, i) => ({ ...s, weekday: i + 1 })) }, close = (start) => checkEdit({ proposal: given, sessions: [a, { ...b, date: "2027-01-12", start }], plan: near, workouts: [], profile: free, now: new Date(NOW) });
+  assert.equal(close("18:00"), null); assert.match(refusedText(close("17:00"), names), /^אימון ב: פחות מ-24 שעות אחרי "אימון א"/);
   const heavy = [{ ...a, exercises: [e("goblet-squat", "lower", 21)] }]; assert.equal(check(heavy), null);
   const pain = check(heavy, { workouts: [{ date: TODAY, pain: [{ area: "knee" }], exercises: [] }] }); assert.equal(pain.code, "PAIN_BLOCKS_INCREASE"); assert.match(editText(pain, names), /כאב.*20 ק״ג/);
   for (const profile of [{}, { noTargets: true, pauseLoadChanges: false }]) assert.equal(check(heavy, { profile }).code, "NO_INCREASE");

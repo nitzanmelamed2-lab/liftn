@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { PAIN_WINDOW_DAYS, REST_HOURS } from "../../app/agent/limits.js";
+import { ADJACENT_REST_HOURS, PAIN_WINDOW_DAYS, REST_HOURS } from "../../app/agent/limits.js";
 import { describeTools } from "../tools.js";
 
 const skill = readFileSync(new URL("../../.claude/skills/weekly-coach/SKILL.md", import.meta.url), "utf8");
@@ -33,4 +33,7 @@ test("SAF-05: הסקיל מפנה לדיווח שקיים במסך האימון,
 
 test("WRK-01: עיקרון המנוחה בסקיל זהה למספר השעות בקוד", () => {
   assert.match(section("העלאת עומס"), new RegExp(`אותה קבוצת שרירים משאירים לפחות ${REST_HOURS} שעות`));
+  assert.match(section("העלאת עומס"), new RegExp(`הנימוק אומר ביושר שיש ביניהם פחות מ-${REST_HOURS} שעות, ולמה`));
+  const save = describeTools("proposal").find((tool) => tool.name === "save_proposal").description;
+  assert.match(save, new RegExp(`לפחות ${REST_HOURS} שעות.*${ADJACENT_REST_HOURS} שעות לפחות, ואז הנימוק אומר זאת`));
 });

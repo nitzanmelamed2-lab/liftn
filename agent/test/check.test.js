@@ -296,6 +296,13 @@ test("48 שעות בין אימונים של אותה קבוצת שרירים: �
   assert.equal((await edit((s) => { s[2].date = day(3); })).status, "done"); // עליון ביום 2 צמוד, עם פלאנק משותף
 });
 
+test("ימים צמודים בתוכנית: אפשר לערוך הצעה כזאת, אבל לא לקרב יותר", async () => {
+  const plan = structuredClone(PLAN); plan.sessions[2].weekday = 2; await root().collection("trainingPlan").doc("current").set(plan);
+  const near = (start) => (s) => { s[1].date = day(3); s[2].date = day(2); s[2].start = start; };
+  const { where } = await refused("REST_TOO_SHORT", near("17:30")); assert.deepEqual(where, { sessionId: "legs", otherId: "lower", hours: 24 });
+  assert.equal((await edit(near("18:00"))).status, "done");
+});
+
 test("קלט שלא מהאפליקציה: תרגיל זר, אימון זר, שדה נוסף ומספרים לא תקינים נדחים", async () => {
   for (const bad of [
     (s) => { s[0].exercises[0].exerciseId = "leg-press"; }, // קיים בתוכנית, אבל לא באימון הזה
