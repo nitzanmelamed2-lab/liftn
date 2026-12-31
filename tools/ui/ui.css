@@ -132,6 +132,7 @@
   .row .go { @apply shrink-0 me-1.5 ms-auto; }
   .row .count { @apply shrink-0 me-1.5 ms-auto text-center font-strong text-lead leading-tight; }
   .row .count > span { @apply block text-small font-medium text-muted; }
+  .row .count.big { font-size: 1.5rem; }
   .row.plain { @apply px-4 py-3 min-h-14.5; }
   /* שורה שנפתחת */
   .more { @apply box; }

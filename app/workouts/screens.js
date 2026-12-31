@@ -3,7 +3,7 @@ import { el, icon } from "../ui/dom.js";
 import { busy, choices, readNumber, selectField, showProblems } from "../ui/form.js";
 import { backTo, coachOf, facts, go as goIcon, headline, hero, me, minutesRing, screen as heroScreen, splitName, words } from "../ui/parts.js";
 import { pop } from "../ui/motion.js";
-import { thumb } from "../ui/thumbs.js";
+import { coachThumb, iconThumb, thumb } from "../ui/thumbs.js";
 import { speak } from "../onboarding/flow.js";
 import { EXERCISES, GROUPS } from "./exercises.js";
 import { equipment, focusOf } from "./facts.js";
@@ -12,6 +12,7 @@ import {
   LIMITS, MIN_OPTIONS, PAIN_AREAS, PAIN_DAYS, alternatives, finishWorkout, hasContent, hurts, isIncrease, painNow, previousSet, previousSets,
   setCount, startWorkout, swapIn, todayInIsrael, weightChanges,
 } from "./log.js";
+import { GYM_LOOK, activityLook, areaOf, periodOf } from "./recent.js";
 import { needsRest } from "./rest.js";
 import { comingUp, isAdapted, sundayOf, thisWeek } from "./week.js";
 import { EFFORTS, addDays, doneFor, nameOf as activityName } from "../activities/types.js";
@@ -132,19 +133,27 @@ function markable(item, i, activities, today) {
 }
 const addActivity = () => el("a", { class: "btn btn-outline", href: "#/workouts/activity/new", "data-key": "add-activity" }, icon("plus", 22), "הוספת פעילות");
 
-// אימונים ופעילויות ביחד, מהחדש לישן
+// אימונים ופעילויות ביחד, מהחדש לישן, תחת כותרות זמן. בלי סכום לשבוע, כדי לא להשוות
 const MORE = 10;
 let shown = MORE;
-function recent(workouts, activities) {
+const bigNumber = (n, one, many) => el("span", { class: "count big" }, String(n), el("span", {}, n === 1 ? one : many));
+function recent(workouts, activities, plan, coach) {
+  const today = TODAY(), gym = (w) => { const area = areaOf(w, plan); return area ? coachThumb(coach, area) : iconThumb(GYM_LOOK); };
   const rows = [
-    ...workouts.filter((w) => w.status !== "in_progress").map((w) => ({ date: w.date, at: w.startedAt ?? 0, href: `#/workouts/log/${w.id}`, name: w.name, text: w.status === "missed" ? "לא בוצע" : count(setCount(w), "סט אחד", "סטים") })),
-    ...activities.map((a) => ({ date: a.date, at: a.createdAt, href: `#/workouts/activity/${a.id}`, name: activityName(a), text: [count(a.minutes, "דקה אחת", "דקות"), a.distanceKm !== undefined && `${a.distanceKm} ק״מ`, `מאמץ ${EFFORTS[a.effort]}`].filter(Boolean).join(", ") })),
+    ...workouts.filter((w) => w.status !== "in_progress").map((w) => ({ date: w.date, at: w.startedAt ?? 0, href: `#/workouts/log/${w.id}`, name: w.name, picture: () => gym(w), more: [w.status === "missed" && "לא בוצע"], number: w.status !== "missed" && [setCount(w), "סט", "סטים"] })),
+    ...activities.map((a) => ({ date: a.date, at: a.createdAt, href: `#/workouts/activity/${a.id}`, name: activityName(a), picture: () => iconThumb(activityLook(a.type)), more: [a.distanceKm !== undefined && `${a.distanceKm} ק״מ`, `מאמץ ${EFFORTS[a.effort]}`], number: [a.minutes, "דקה", "דקות"] })),
   ].sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
   if (!rows.length) return null;
-  const list = el("ul", { class: "stack !gap-3" }), button = el("button", { class: "btn-text self-start !px-0", type: "button", "data-key": "more-past", onclick: () => { const from = shown; shown += MORE; draw(); list.children[from].querySelector("a").focus(); } }, "להציג עוד");
-  const draw = () => { list.replaceChildren(...rows.slice(0, shown).map((r) => el("li", {}, el("a", { class: "row plain", href: r.href }, words(r.name, `${showDate(r.date)}, ${r.text}`), goIcon())))); button.hidden = rows.length <= shown; };
+  const row = (r) => el("li", {}, el("a", { class: "row", href: r.href }, r.picture(), words(r.name, [showDate(r.date), ...r.more].filter(Boolean).join(", ")), r.number && bigNumber(...r.number)));
+  const lists = el("div", { class: "stack" }), button = el("button", { class: "btn-text self-start !px-0", type: "button", "data-key": "more-past", onclick: () => { const from = shown; shown += MORE; draw(); lists.querySelectorAll("a")[from].focus(); } }, "להציג עוד");
+  const draw = () => {
+    const groups = new Map();
+    for (const r of rows.slice(0, shown)) { const title = periodOf(r.date, today); groups.set(title, [...(groups.get(title) ?? []), r]); }
+    lists.replaceChildren(...[...groups].map(([title, items], i) => el("div", { class: "stack !gap-2" }, el("h3", { id: `past-${i}`, class: "font-strong" }, title), el("ul", { class: "stack !gap-3", "aria-labelledby": `past-${i}` }, items.map(row)))));
+    button.hidden = rows.length <= shown;
+  };
   draw();
-  return el("section", { class: "stack", "aria-labelledby": "past" }, el("h2", { id: "past" }, "אימונים אחרונים"), list, button);
+  return el("section", { class: "stack", "aria-labelledby": "past" }, el("h2", { id: "past" }, "אימונים אחרונים"), lists, button);
 }
 
 // הכניסה לסרטונים (WRK-06), גם כשעוד אין תוכנית
@@ -152,7 +161,7 @@ const videosRow = () => el("a", { class: "row plain", href: "#/workouts/videos" 
 
 export function week({ profile, store, activities, draw }) {
   const say = speak(profile.address), plan = store.plan(), today = TODAY(), screen = (...content) => el("main", { class: "page with-nav" }, headline("אימונים"), ...content, videosRow());
-  const past = () => [recent(store.workouts(), activities.list()), syncStatus(store, activities)], noPlan = (...content) => screen(...content, addActivity(), ...past());
+  const past = () => [recent(store.workouts(), activities.list(), plan, coachOf(profile)), syncStatus(store, activities)], noPlan = (...content) => screen(...content, addActivity(), ...past());
   if (!store.loaded() && !plan) return screen(el("p", { role: "status" }, "טוענים את התוכנית…"));
 
   const missing = profile.partial ? [] : missingAnswers(profile);
