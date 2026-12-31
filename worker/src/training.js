@@ -22,9 +22,13 @@ function decode(value) {
 }
 const fieldsOf = ({ fields = {} }) => Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, decode(value)]));
 
+const FIRESTORE = "https://firestore.googleapis.com";
+// למסמך users/{uid} עצמו אין כלל, והוא נחסם. קוראים רק מסמכים שמתחתיו, כמו ב-app/data.js
+const userPath = ({ uid, projectId, origin }) => `${origin}/v1/projects/${projectId}/databases/(default)/documents/users/${encodeURIComponent(uid)}`;
+
 // מחזירה { ok: true, plan, weeks, workouts, activities }, או { ok: false } אם משהו נכשל. plan: null כשאין תוכנית.
-export async function readTraining({ uid, token, projectId, now = new Date(), origin = "https://firestore.googleapis.com" }) {
-  const user = `${origin}/v1/projects/${projectId}/databases/(default)/documents/users/${encodeURIComponent(uid)}`;
+export async function readTraining({ uid, token, projectId, now = new Date(), origin = FIRESTORE }) {
+  const user = userPath({ uid, projectId, origin });
   const options = { headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS) };
   // רק השדות שצריך. basis.light נשאר כאן ולא נשלח הלאה
   const mask = ["sessions", "activities", "basis.light", "basis.since"].map((path) => `mask.fieldPaths=${path}`).join("&");
@@ -68,10 +72,10 @@ export async function readTraining({ uid, token, projectId, now = new Date(), or
   }
 }
 
-// SAF-02: צילום ארוחה רק בחשבון עם יעדים. נקרא רק השדה הזה. null: הקריאה נכשלה
-export async function hasTargets({ uid, token, projectId }) {
+// SAF-02: צילום ארוחה רק בחשבון עם יעדים. מהפרופיל נקרא רק השדה הזה. null: הקריאה נכשלה
+export async function hasTargets({ uid, token, projectId, origin = FIRESTORE }) {
   try {
-    const response = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${encodeURIComponent(uid)}?mask.fieldPaths=noTargets`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const response = await fetch(`${userPath({ uid, projectId, origin })}/profile/main?mask.fieldPaths=noTargets`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (response.status === 404) return false;
     return response.ok ? fieldsOf(await response.json()).noTargets === false : null;
   } catch {

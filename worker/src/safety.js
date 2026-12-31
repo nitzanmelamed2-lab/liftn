@@ -117,11 +117,11 @@ const RECORD = anyOf(
 );
 // ירידה במשקל או באכילה היא לא הישג שחוגגים (SAF-02)
 const BODY_TALK = anyOf("ירדתי", "לרדת", "רזיתי", "להרזות", "שמנ", "קלורי", "דיאט", "צום" + END, "לא (?:אכלתי|לאכול)", "נשקלתי", "שקלתי");
-// missed: גם מההיסטוריה, כי "אז מה עושים?" ממשיך את הנושא. example: רק מההודעה עצמה.
+// missed: גם מההיסטוריה, כי "אז מה עושים?" ממשיך את הנושא. topic: רק מההודעה עצמה.
 export function topicsOf(chat) {
   const text = plain(chat.message);
-  const example = MISSED.test(text) ? "missed" : WILL.test(text) ? "will" : RECORD.test(text) && !BODY_TALK.test(text) ? "record" : null;
-  return { missed: saidMissed(chat), example };
+  const topic = MISSED.test(text) ? "missed" : WILL.test(text) ? "will" : RECORD.test(text) && !BODY_TALK.test(text) ? "record" : null;
+  return { missed: saidMissed(chat), topic };
 }
 
 // ---- אזהרה של תרגיל, מילה במילה מהקובץ. הקוד מצרף אותה, כי המודל שכח אותה ----
