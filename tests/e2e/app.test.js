@@ -1639,7 +1639,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.getByRole("button", { name: "שמירה", exact: true }).dblclick(); await at(page, "workouts"); await saidSaved(page); await synced(page);
     const [saved, ...more] = await activitiesOf(email); assert.equal(more.length, 0);
     assert.deepEqual(Object.keys(saved).sort(), ["createdAt", "date", "distanceKm", "effort", "minutes", "type", "updatedAt"]); assert.deepEqual([saved.type, saved.date, Number(saved.minutes), saved.effort, saved.distanceKm], ["walk", dayAt(-1), 45, "medium", 3.5]);
-    const row = page.locator("[aria-labelledby=past] a"); assert.match(await row.innerText(), /הליכה[^]*45 דקות, 3.5 ק״מ, מאמץ בינוני/); await checkPage(page, "אימונים עם פעילות");
+    const row = page.locator("[aria-labelledby=past] a"); assert.match(await row.innerText(), /הליכה[^]*3.5 ק״מ, מאמץ בינוני\s+45\s+דקות/); await checkPage(page, "אימונים עם פעילות");
     await row.click(); await page.getByRole("heading", { name: "עריכת פעילות" }).waitFor(); await checkPage(page, "עריכה"); await pick(page, { type: "other", minutes: 50 }); await press(page, "שמירה"); await page.getByText("צריך לכתוב שם קצר.").waitFor();
     await page.fill("#label", "ריקוד"); await press(page, "שמירה"); await saidSaved(page, "הפעילות עודכנה."); await row.getByText("ריקוד").waitFor(); await synced(page); assert.equal((await activitiesOf(email))[0].label, "ריקוד");
     await press(page, "ביטול"); await row.getByText("הליכה").waitFor(); await row.click(); await press(page, "מחיקת הפעילות"); await saidSaved(page, "הפעילות נמחקה."); assert.equal(await row.count(), 0);
@@ -1831,6 +1831,40 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await progressPage(page); const box = part(page, "weights"); await box.getByText("מוצגות 200 השקילות האחרונות.").waitFor(); assert.match(await box.locator("svg").first().getAttribute("aria-label"), /200 נקודות/); assert.equal(await box.locator(".dots").count(), 0); assert.equal(await box.locator(".dot").count(), 1);
     assert.equal(await box.locator("li").count(), 10); await box.getByRole("button", { name: /להציג עוד/ }).click(); assert.equal(await box.locator("li").count(), 20); assert.ok(await page.evaluate(() => document.activeElement === document.querySelectorAll("[aria-labelledby=weights] li")[10]));
     await part(page, "exercises").getByText("לפי 60 האימונים האחרונים.").waitFor(); await page.addStyleTag({ content: "html{font-size:200%}" }); await checkPage(page, "התקדמות בגופן 200%");
+  });
+
+  test("אימונים אחרונים: תמונה או אייקון, מספר, כותרות זמן, ״לא בוצע״ ו״להציג עוד״ (WRK-13)", async () => {
+    const { page, email } = await planned({ width: 360, height: 740 }), uid = await uidOf(email), past = page.locator("[aria-labelledby=past]"), rows = past.locator("a.row"), sunday = new Date(day(0)).getUTCDay();
+    const workout = (n, sessionId, name, sets, status = "done") => put(`users/${uid}/workouts/r${n}`, { date: str(day(n)), sessionId: str(sessionId), name: str(name), status: str(status), startedAt: whole(daysAgo(n).getTime()), pain: some([]), exercises: some(sets ? [obj({ exerciseId: str("leg-press"), name: str("x"), sets: some(Array.from({ length: sets }, () => obj({ weightKg: { doubleValue: 40 }, reps: whole(10) }))) })] : []) });
+    const did = (n, type, minutes, more = {}) => put(`users/${uid}/activityLog/r${n}`, { type: str(type), date: str(day(n)), minutes: whole(minutes), effort: str("hard"), createdAt: whole(daysAgo(n).getTime()), ...more });
+    await did(0, "walk", 1, { distanceKm: { doubleValue: 299.9 } }); // השבוע. שאר השורות לפי תחילת השבוע
+    const last = sunday + 1, old = sunday + 8;
+    await workout(last, "lower-a", "פלג גוף תחתון", 0, "missed"); await workout(last + 1, "gone", "אימון ישן", 0, "missed"); await workout(last + 2, "upper-a", "פלג גוף עליון", 1); await did(last + 3, "home-yoga", 600);
+    await did(old, "other", 40, { label: str("ריקוד עם שם ארוך במיוחד של ארבעים תווים") }); for (let n = 1; n <= 9; n++) await did(old + n, "bike", 30 + n);
+    await page.reload(); await past.getByText("להציג עוד").waitFor();
+    assert.deepEqual(await past.locator("h3").allInnerTexts(), ["השבוע", "בשבוע שעבר", "קודם"]); assert.equal(await rows.count(), 10);
+    const text = async (i) => (await rows.nth(i).innerText()).replace(/\s+/g, " "), image = (i) => rows.nth(i).locator("img").getAttribute("src"), tone = (i) => rows.nth(i).locator(".thumb").getAttribute("data-tone");
+    assert.match(await text(0), /^הליכה .*299\.9 ק״מ, מאמץ קשה 1 דקה$/); assert.match(await text(1), /^פלג גוף תחתון .*, לא בוצע$/); assert.match(await image(1), /thumb-lia-legs/); assert.match(await text(2), /^אימון ישן .*, לא בוצע$/); assert.equal(await rows.nth(2).locator("img").count(), 0); assert.equal(await rows.nth(2).locator(".thumb svg").count(), 1);
+    assert.match(await text(3), /1 סט$/); assert.match(await image(3), /thumb-lia-upper/); assert.match(await text(4), /600 דקות$/); assert.deepEqual([await tone(0), await tone(1), await tone(2), await tone(4)], ["2", "0", "0", "1"]);
+    // קורא מסך שומע הכול בשם הקישור
+    await page.getByRole("link", { name: /^הליכה .*299\.9 ק״מ, מאמץ קשה 1 דקה$/ }).waitFor(); await page.getByRole("link", { name: /^פלג גוף תחתון .*לא בוצע$/ }).waitFor();
+    // אותו מצב לחיצה ומיקוד כמו שורה בתוכנית
+    const looks = (a) => a.evaluate((x) => { const s = getComputedStyle(x); return [s.cursor, s.outlineStyle, s.outlineWidth, s.boxShadow]; }), plan = page.locator('a.row[href^="#/workouts/session/"]').first();
+    await plan.focus(); await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab"); const usual = await looks(plan); await rows.first().focus(); assert.deepEqual(await looks(rows.first()), usual); assert.equal(usual[1], "solid"); assert.equal(usual[0], "pointer");
+    // המיקוד עובר לשורה החדשה הראשונה, גם תחת כותרת קיימת
+    await past.getByRole("button", { name: "להציג עוד" }).focus(); await page.keyboard.press("Enter"); assert.equal(await rows.count(), 15); assert.ok(await rows.nth(10).evaluate((x) => x === document.activeElement)); assert.equal(await past.locator("h3").count(), 3); assert.ok(!(await past.getByRole("button", { name: "להציג עוד" }).isVisible()));
+    assert.doesNotMatch(await past.innerText(), JUDGING);
+    // שום דבר לא נחתך או נכנס מתחת למספר, גם בטקסט של 200%
+    const clash = () => rows.evaluateAll((all) => all.filter((row) => { const out = row.getBoundingClientRect(), parts = [...row.children].map((x) => x.getBoundingClientRect()); return parts.some((a, i) => a.left < out.left || a.right > out.right || a.bottom > out.bottom || parts.slice(i + 1).some((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)) || [...row.querySelectorAll("span")].some((x) => x.scrollWidth > x.clientWidth + 1 && x.clientWidth > 0 && getComputedStyle(x).display !== "inline"); }).map((x) => x.innerText));
+    assert.deepEqual(await clash(), []); await checkPage(page, "אימונים אחרונים"); await page.addStyleTag({ content: "html{font-size:200%}" }); assert.deepEqual(await clash(), []); await checkPage(page, "אימונים אחרונים 200%");
+    await rows.first().press("Enter"); await page.getByRole("heading", { name: "עריכת פעילות" }).waitFor();
+  });
+
+  test("אימונים אחרונים: המאמנת שנבחרה בפרופיל (WRK-13)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email); await trained(uid, 1, { "leg-press": [[40, 10]] }); await page.goto(`${app.url}#/coaches`); await page.reload();
+    await put(`users/${uid}/workouts/n`, { date: str(day(2)), sessionId: str("upper-a"), name: str("פלג גוף עליון"), status: str("missed"), startedAt: whole(1), pain: some([]), exercises: some([]) });
+    const images = () => page.locator("[aria-labelledby=past] img").evaluateAll((all) => all.map((x) => x.src.split("/").at(-1))); const show = async () => { await page.goto(`${app.url}#/workouts`); await page.reload(); await page.waitForFunction(() => document.querySelectorAll("[aria-labelledby=past] img").length === 2); return images(); };
+    assert.deepEqual(await show(), ["thumb-lia-legs.webp", "thumb-lia-upper.webp"]); await page.goto(`${app.url}#/start/coach`); await at(page, "start/coach"); await page.check("[value=nitzan]"); await press(page, "סיום"); await at(page, "today"); assert.deepEqual(await show(), ["thumb-nitzan-legs.webp", "thumb-nitzan-upper.webp"]);
   });
 
   // כל המסמכים של החשבון, בלי הזמן של הפרופיל
