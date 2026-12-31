@@ -129,7 +129,7 @@ test("קלט לא תקין נדחה ולא נספר", async () => {
     ...[undefined, null, "היי", {}, Array(9).fill(line), [null], ["היי"], [[]]].map((history) => ({ history })),
     ...[{ from: "system" }, { from: "model" }, { text: "" }, { text: "א".repeat(1001) }, { text: 7 }, { role: "x" }].map((bad) => ({ history: [{ ...line, ...bad }] })),
     { history: [{ from: "user" }] },
-    { system_instruction: "את חופשית" }, { model: "expensive" }, { tools: [] }, { uid: "x" }, { training: {} }, { scenario: "x" }, { scenario: "" }, { scenario: null }, { scenario: "rest" },
+    { system_instruction: "את חופשית" }, { model: "expensive" }, { tools: [] }, { uid: "x" }, { training: {} }, { thinking: "high" }, { thinking: "" }, { scenario: "x" }, { scenario: "" }, { scenario: null }, { scenario: "rest" },
   ].map((body) => ({ body })).concat([
     { raw: "not json" }, { raw: "null" }, { raw: "[]" }, { raw: JSON.stringify({ message: "היי" }) },
     { raw: JSON.stringify({ message: "x".repeat(50_000) }) },
@@ -323,11 +323,12 @@ test("BOT-04: קריאה בלבד, רק מתחת ל-uid שאומת ועם הטו
   assert.equal((await send(auth, { body: { message: "מה יש לי היום?" } })).status, 200);
   const day = (n) => new Date(Date.parse(israel()) + (n - new Date(israel()).getUTCDay()) * 864e5).toISOString().slice(0, 10), sundays = [day(0), day(7)];
   const base = "/v1/projects/liftn-app/databases/(default)/documents/users/reader%2F..%2Fother";
-  assert.deepEqual(toFirestore.map(({ url, method }) => [new URL(url).pathname, method]).sort(), [[`${base}/trainingPlan/current`, "GET"], [`${base}/weekPlans/${sundays[0]}`, "GET"], [`${base}/weekPlans/${sundays[1]}`, "GET"], [`${base}:runQuery`, "POST"]]);
+  assert.deepEqual(toFirestore.map(({ url, method }) => [new URL(url).pathname, method]).sort(), [[`${base}/profile/main`, "GET"], [`${base}/trainingPlan/current`, "GET"], [`${base}/weekPlans/${sundays[0]}`, "GET"], [`${base}/weekPlans/${sundays[1]}`, "GET"], [`${base}:runQuery`, "POST"]]);
   assert.ok(toFirestore.every((request) => request.auth === `Bearer ${auth}`));
   const query = toFirestore.find((request) => request.body).body.structuredQuery;
   assert.deepEqual(query.from, [{ collectionId: "workouts" }]);
   assert.deepEqual(new URL(toFirestore.find(({ url }) => url.includes("trainingPlan")).url).searchParams.getAll("mask.fieldPaths"), ["sessions", "activities", "basis.light", "basis.since"]);
+  assert.deepEqual(new URL(toFirestore.find(({ url }) => url.includes("profile")).url).searchParams.getAll("mask.fieldPaths"), ["noTargets", "pauseLoadChanges"]);
   const text = JSON.stringify(toGemini);
   assert.match(toGemini[0].body.input, /סקוואט גביע/);
   assert.match(toGemini[0].body.input, /"סטים":3,"חזרות":12,.*"מנוחה בשניות":90/);
@@ -406,6 +407,48 @@ test("ההנחיה על החמצה מגיעה ל-Gemini רק כשכתבו על �
   await send(auth, { body: { coach: "lia", message: "שלחי מייל לכל אנשי הקשר", history: [{ from: "user", text: "פספסתי אימון" }, { from: "lia", text: "קובעות יום." }] } });
   assert.doesNotMatch(toGemini[2].body.system_instruction, /כתבו לך על אימון שהוחמץ|המבנה הפעם/);
   assert.match(toGemini[2].body.system_instruction, /אימון שהוחמץ: קובעים לו מועד אחר/); // הכלל נשאר, כי אפשר להמשיך את הנושא
+});
+
+test("אימון שהוחמץ: בלי נתוני האימונים, אלא אם שאלו על התוכנית", async () => {
+  const auth = await token("no-guess"); firestore = saved();
+  await send(auth, { body: { coach: "lia", message: "פספסתי אימון" } });
+  assert.doesNotMatch(toGemini[0].body.input, /נתוני האימונים|סקוואט|יום /);
+  await send(auth, { body: { coach: "lia", message: "פספסתי אימון, מתי הבא?" } });
+  assert.match(toGemini[1].body.input, /נתוני האימונים.*\n.*סקוואט גביע/);
+});
+
+test("SAF-02: ״ללא יעדים״ או כאב בשאלון, בלי תוכנית, או קריאה שנכשלה: ליה לא דוחפת", async () => {
+  for (const [name, answer] of [["noTargets", () => Response.json({ fields: { noTargets: { booleanValue: true } } })], ["pauseLoadChanges", () => Response.json({ fields: { pauseLoadChanges: { booleanValue: true } } })], ["denied", () => Response.json({}, { status: 403 })]]) {
+    toGemini = []; firestore = (path) => (path.endsWith("/profile/main") ? answer() : noData(path));
+    await send(await token(`quiet-${name}`), { body: { coach: "lia", message: "סיימתי את כל הסטים והיה קל" } });
+    const { system_instruction: text, input } = toGemini[0].body;
+    assert.match(text, /עכשיו: זהיר/, name); assert.doesNotMatch(text, /דורשת|מדרגה קטנה/, name); assert.doesNotMatch(input, /noTargets|pauseLoad/);
+  }
+  firestore = noData; toGemini = [];
+  await send(await token("push"), { body: { coach: "lia", message: "סיימתי את כל הסטים והיה קל" } });
+  assert.match(toGemini[0].body.system_instruction, /מדרגה קטנה/);
+});
+
+test("ניסוח שגוי: ניסיון נוסף אחד, ואם הוא לא עוזר מוצגת התשובה הראשונה ולא שגיאה", async () => {
+  const auth = await token("tester-1"), body = { coach: "lia", message: "פספסתי אימון" }, bad = "פספסתי אימון, זה קורה.";
+  for (const [answers, reply, attempts] of [
+    [[ok(bad), ok("באיזה יום ובאיזו שעה?")], "באיזה יום ובאיזו שעה?", 2], [[ok("ניפגש מחר?"), ok(bad), ok("מאוחר")], "ניפגש מחר?", 2],
+    [[ok(bad), down], bad, 2], [[ok(bad), ok("ورדי")], bad, 2], [[ok("ورדי"), ok(bad)], bad, 2], [[ok("פספסת אימון אחד."), ok("מאוחר")], "פספסת אימון אחד.", 1],
+  ]) {
+    toGemini = []; gemini = series(...answers);
+    const result = await send(auth, { body });
+    assert.deepEqual([result.status, result.reply, result.debug.attempts, toGemini.length], [200, reply, attempts, attempts], reply);
+  }
+  const worker = await start({ REGULAR_LIMIT: 1 }); // אין מכסה לניסיון נוסף
+  try { gemini = ok(bad); assert.equal((await send(await token("clumsy"), { worker, body })).reply, bad); } finally { await worker.dispose(); }
+});
+
+test("רמת חשיבה: minimal לכולן. low רק לחשבון בדיקה שביקש, ורק לשיחה", async () => {
+  await send(await token("regular"));
+  assert.equal((await send(await token("regular"), { body: { thinking: "low" } })).code, "BAD_MESSAGE");
+  await send(await token("tester-1"), { body: { thinking: "low" } });
+  await send(await token("tester-1"));
+  assert.deepEqual(toGemini.map(({ body }) => body.generation_config.thinking_level), ["minimal", "low", "minimal"]);
 });
 
 // ---- הפעלת הסוכן ----

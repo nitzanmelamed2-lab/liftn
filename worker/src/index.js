@@ -6,7 +6,7 @@ import { MAX_BYTES, parseInput } from "./input.js";
 import { FORMAT, INSTRUCTION, MAX_PHOTO, MAX_TOKENS, isCleanPhoto, parsePhotoReply, photoInput } from "./photo.js";
 import { buildInput, buildInstruction } from "./prompt.js";
 import { createTable, peek, take } from "./quota.js";
-import { PAIN_NOTE, cautions, checkReply, emergencyReply, fixBreath, hasForeignLetters, needsGentle, needsPainNote, topicsOf } from "./safety.js";
+import { PAIN_NOTE, cautions, checkReply, emergencyReply, fixBreath, hasForeignLetters, isClumsy, needsGentle, needsPainNote, needsTraining, topicsOf } from "./safety.js";
 import { verifiedUid } from "./token.js";
 import { cautionOf, hasTargets, pretend, readTraining, summarize } from "./training.js";
 
@@ -45,18 +45,22 @@ export class Gate extends DurableObject {
   peek(uid) { return peek(this.ctx.storage.sql, this.usage(uid)); }
 
   // check: מה לא תקין בתשובה שהגיעה, או undefined.
+  // CLUMSY הוא ניסוח לא טוב, ולא תקלה: אם גם הניסיון הנוסף לא טוב ממנו, מוצגת התשובה הראשונה.
   // ניסיון נוסף אחד לכל היותר: תשובה לא תקינה, או תקלה רגעית של Google (5xx). אחרי פסק זמן אין עוד ניסיון.
   async ask(uid, request, deadline, check) {
     const started = Date.now();
+    let clumsy = null;
     for (let attempt = 1; ; attempt++) {
       let answer = await askGemini({ ...request, timeoutMs: Math.min(TIMEOUT_MS, deadline - Date.now()) });
       const bad = answer.ok && check(answer);
+      if (bad === "CLUMSY") clumsy ??= answer;
       if (bad) answer = { ok: false, code: bad, debug: answer.debug };
       answer.debug = { ...answer.debug, attempts: attempt, ms: Date.now() - started };
+      const result = answer.ok || !clumsy ? answer : { ...clumsy, debug: answer.debug };
       const wait = answer.code === "GEMINI_DOWN" ? 1000 + Math.random() * 500 : 0;
-      if (attempt === 2 || !["GARBLED", "BAD_REPLY", "GEMINI_DOWN"].includes(answer.code)) return answer;
-      if (deadline - Date.now() - wait < MIN_RETRY_MS) return answer;
-      if (!this.take(uid, true).ok) return answer;
+      if (attempt === 2 || !["GARBLED", "CLUMSY", "BAD_REPLY", "GEMINI_DOWN"].includes(answer.code)) return result;
+      if (deadline - Date.now() - wait < MIN_RETRY_MS) return result;
+      if (!this.take(uid, true).ok) return result;
       await pause(wait);
     }
   }
@@ -71,8 +75,8 @@ export class Gate extends DurableObject {
     // גם פנייה שנכשלת אחרי הנקודה הזאת נספרת, כי ייתכן ש-Google ספרה אותה.
     const { debug, ...answer } = await this.ask(uid, {
       instruction: buildInstruction({ ...chat, isGentle, isCareful, ...topicsOf(chat) }),
-      input: buildInput(chat, summarize(training)), model: env.GEMINI_MODEL, apiKey: env.GEMINI_API_KEY,
-    }, deadline, ({ reply }) => hasForeignLetters(reply) && "GARBLED");
+      input: buildInput(chat, needsTraining(chat) ? summarize(training) : null), thinking: chat.thinking, model: env.GEMINI_MODEL, apiKey: env.GEMINI_API_KEY,
+    }, deadline, ({ reply }) => (hasForeignLetters(reply) ? "GARBLED" : isClumsy(chat.message, reply) && "CLUMSY"));
     if (answer.ok) {
       answer.reply = checkReply(isGentle ? fixBreath(answer.reply) : answer.reply);
       answer.notes = [...cautions(chat.message, answer.reply), ...(hasPain && needsPainNote(chat.message, answer.reply) ? [PAIN_NOTE] : [])];
@@ -120,8 +124,8 @@ async function handle(request, env) {
   const uid = await verifiedUid(authorization, env.FIREBASE_PROJECT_ID);
   if (!uid) return [401, { code: "SIGN_IN" }];
   const chat = await readInput(request);
-  // נתונים מומצאים לדף הבדיקה: רק לחשבונות בדיקה
-  if (!chat || (chat.scenario && !isTestUser(uid, env))) return [400, { code: "BAD_MESSAGE" }];
+  // נתונים מומצאים ורמת חשיבה לדף הבדיקה: רק לחשבונות בדיקה
+  if (!chat || ((chat.scenario || chat.thinking) && !isTestUser(uid, env))) return [400, { code: "BAD_MESSAGE" }];
   // תשובת חירום קבועה: לא מחכה ל-Gemini, ולא נעצרת כשהמכסה נגמרה.
   const reply = emergencyReply(chat.message);
   if (reply) return [200, { reply, fixed: true }];

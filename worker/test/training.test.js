@@ -86,7 +86,9 @@ test("דיווח כאב מ-14 הימים או light מעבירים לסגנון 
   assert.deepEqual(care({ workouts: [workout("2026-12-15", { pain })] }), { hasPain: true, isCareful: true });
   assert.deepEqual(care({ workouts: [workout("2026-12-14", { pain })] }), { hasPain: false, isCareful: false });
   assert.deepEqual(care({ plan: { ...plan, basis: { light: true } } }), { hasPain: false, isCareful: true });
-  assert.deepEqual(cautionOf({ ok: false }), { hasPain: false, isCareful: false });
+  assert.deepEqual(care({ light: true }), { hasPain: false, isCareful: true }); // מהפרופיל, גם בלי תוכנית
+  assert.deepEqual(cautionOf({ ok: true, plan: null, workouts: [], light: true }), { hasPain: false, isCareful: true });
+  assert.deepEqual(cautionOf({ ok: false }), { hasPain: false, isCareful: true }); // לא ידוע: לא דוחפים
 });
 
 test("הנתונים המומצאים לדף הבדיקה מתאימים לשם שלהם בכל יום בשבוע", () => {
@@ -100,8 +102,8 @@ test("הנתונים המומצאים לדף הבדיקה מתאימים לשם 
     assert.match(state("failed").מצב, /נכשלה/);
   }
   assert.equal(SCENARIOS.length, 6);
-  // רק "pain" מפעיל את הסגנון הזהיר, ושום דבר מהדיווח לא מגיע ל-Gemini
-  for (const scenario of SCENARIOS) assert.deepEqual(cautionOf(pretend(scenario)), { hasPain: scenario === "pain", isCareful: scenario === "pain" }, scenario);
+  // "pain" וקריאה שנכשלה מפעילים את הסגנון הזהיר, ושום דבר מהדיווח לא מגיע ל-Gemini
+  for (const scenario of SCENARIOS) assert.deepEqual(cautionOf(pretend(scenario)), { hasPain: scenario === "pain", isCareful: ["pain", "failed"].includes(scenario) }, scenario);
   assert.doesNotMatch(JSON.stringify(summarize(pretend("pain"))), /כאב|knee|ברך/);
 });
 

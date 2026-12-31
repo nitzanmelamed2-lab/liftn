@@ -117,12 +117,40 @@ const RECORD = anyOf(
 );
 // ירידה במשקל או באכילה היא לא הישג שחוגגים (SAF-02)
 const BODY_TALK = anyOf("ירדתי", "לרדת", "רזיתי", "להרזות", "שמנ", "קלורי", "דיאט", "צום" + END, "לא (?:אכלתי|לאכול)", "נשקלתי", "שקלתי");
+// "עליתי במשקל" יכול להיות המשקולת או הגוף. כשמוזכר אימון, זו המשקולת
+const LIFTING = new RegExp([...Object.values(EXERCISES).map(({ name }) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), "אימון", "תרגיל", "סט(?:ים)?" + END, "חזרות", "משקולת", "מוט" + END, "סקוואט", "דדליפט", "לחיצ", "חתירה", "היפ ת"].join("|"));
+const WEIGHT_UP = anyOf(`${START}(?:עליתי|עולה|לעלות|אעלה|העליתי)(?: \\S+){0,2} (?:ב?משקל${END}|קילו|ק["״']?ג)`);
+// סיימו הכול, או שהיה קל. "היה קל לוותר" ו"בקושי סיימתי" לא נחשבים
+const EASY = anyOf(`(?:סיימתי|השלמתי|עשיתי)(?: את)? כל ה?(?:סטים|חזרות)${END}`, `(?<!לא )(?:היה|היו|הרגיש|הרגישו)(?: \\S+){0,2} קל(?:ה|ים|ות)?${END}(?! ל)`);
+const HARD = anyOf("קשה", "קשים", "בקושי", "לא הצלחתי", "לא היה קל", "לא סיימתי", "טכניקה (?:לא|התפרק|נשבר|חלש|גרוע)");
+const VAGUE = anyOf(`${START}(?:נראה|נחיה ונראה)${END}(?! לי)`, `${START}אולי${END}`, "לא (?:יודעת?|בטוחה?)" + END, "מתישהו", "אחר כך", "נחשוב", "אחשוב על זה", "לא עכשיו");
+// שאלה על התוכנית עצמה. בלעדיה, הודעה על החמצה נשלחת בלי נתוני האימונים, כדי שהמודל לא ינחש לפיהם
+const ASKS_PLAN = anyOf("תוכני", "תכני", `${START}ו?מתי${END}`, "ה?אימון הבא", "האימונים הבאים", "מה (?:יש|היה|פי?ספסתי|החמצתי|נשאר|עשיתי|קבוע|מתוכנ)", "מתוכנ", `${START}(?:איזה|אילו|באיזה|אלו) (?:אימו|תרגיל|יום|ימים)`, "כמה (?:אימונים )?(?:עשיתי|ביצעתי|נשאר|יש)", "לוח ה?אימונים");
+
 // missed: גם מההיסטוריה, כי "אז מה עושים?" ממשיך את הנושא. topic: רק מההודעה עצמה.
 export function topicsOf(chat) {
-  const text = plain(chat.message);
-  const topic = MISSED.test(text) ? "missed" : WILL.test(text) ? "will" : RECORD.test(text) && !BODY_TALK.test(text) ? "record" : null;
-  return { missed: saidMissed(chat), topic };
+  const text = plain(chat.message), missed = saidMissed(chat), isLift = LIFTING.test(text);
+  const topic = WEIGHT_UP.test(text) && !isLift ? "unclear"
+    : MISSED.test(text) ? "missed"
+      : missed && VAGUE.test(text) && text.length <= 60 && !text.includes("?") && !ASKS_PLAN.test(text) ? "vague"
+        : WILL.test(text) ? "will"
+          : BODY_TALK.test(text) ? null
+            : isLift && EASY.test(text) && !HARD.test(text) ? "easy" : RECORD.test(text) ? "record" : null;
+  return { missed, topic };
 }
+export const needsTraining = (chat) => !["missed", "vague"].includes(topicsOf(chat).topic) || ASKS_PLAN.test(plain(chat.message));
+
+// ---- תשובה עם שגיאת ניסוח ברורה (BOT-06): ניסיון נוסף אחד, ואם הוא לא עוזר התשובה מוצגת ----
+const wordsOf = (text) => plain(text).replace(/[^\p{L}\p{N}\s]/gu, "").split(" ").filter(Boolean);
+const MEET = new RegExp(`(?<!לא )${START}[וש]?ניפגש${END}`);
+// תחילת ההודעה חזרה מילה במילה, בגוף ראשון של מי שכתבה
+function startsWithQuote(message, reply) {
+  const asked = wordsOf(message), said = wordsOf(reply), start = asked.slice(0, 4);
+  const copied = (part) => part.every((word, i) => word === said[i]);
+  return (start.length > 1 && start.some((word) => /.תי$/.test(word)) && copied(start))
+    || (asked.length > 2 && asked.some((word) => ["אני", "לי", "שלי"].includes(word)) && copied(asked));
+}
+export const isClumsy = (message, reply) => MEET.test(plain(reply)) || startsWithQuote(message, reply);
 
 // ---- אזהרה של תרגיל, מילה במילה מהקובץ. הקוד מצרף אותה, כי המודל שכח אותה ----
 const spelling = { "bench-press": "לחיצת ה?חזה (?:ב|עם ה?)מוט" };
