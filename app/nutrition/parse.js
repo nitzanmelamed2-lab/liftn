@@ -30,10 +30,22 @@ const USUAL = Object.entries({
 }).flatMap(([names, value]) => { const [code, unit] = value.split(":"); return names.split("|").map((name) => [name, { code, unit }]); });
 const keyOf = (words) => words.map(stem).join(" ");
 const usual = new Map(USUAL.map(([name, value]) => [keyOf(tokens(name)), value]));
+// רק לכתיבה חופשית: מילים יומיומיות שהחיפוש נתן להן מאכל אחר, כמו "עוף" שהיה "פאי עוף". קוד, מידה וכמות. בלי קוד: לא מנחשים
+const WRITTEN = new Map(Object.entries({
+  "עוף|עוף צלוי|עוף מבושל|עוף אפוי|עוף בתנור|עוף בגריל|עוף על האש|בשר עוף": "8837", "כנפיים|כנפי עוף": "893", "פרגית|פרגיות": "924", "שוק עוף": "851", "שניצל עוף": "824", "מרק עוף": "1538", "הודו|בשר הודו": "995",
+  בשר: "636", "בשר טחון": "1478", סטייק: "609", קבב: "667", דג: "1219", "תפוח אדמה אפוי|תפוחי אדמה אפויים|תפוד אפוי": "3453", "ירקות|ירקות מבושלים": "4124", "ירקות קלויים|ירקות בגריל": "4099", "שעועית|שעועית לבנה": "1605", "מרק|מרק ירקות": "4348",
+  "כריך|סנדוויץ'|סנדוויץ|סנדביץ'|סנדוויצ'": "1919:פרוסה בינונית:2", "טוסט|טוסטים": "1921:פרוסה בינונית:2", "פסטה ברוטב עגבניות|פסטה ברוטב אדום": "2655", "סלט עם שמן זית": "3895", "אגוזים|אגוז": "1854", גלידה: "293", פרי: "",
+}).flatMap(([names, value]) => { const [code, unit, count] = value.split(":"); return names.split("|").map((name) => [keyOf(tokens(name).filter((x) => x !== "עמ")), { code, unit, count: count && Number(count) }]); }));
+const LOAF = /^(טוסט|כריך|סנדוויץ'?|סנדביץ'?|סנדוויצ'?)$/;
+
+// "ללא גלוטן" ו"דל לקטוז" הם חלק מהשם, ולא תוספת שמורידים. בלי גרסה כזאת לא בוחרים את הרגילה
+const LESS = /^(ללא|בלי|נטולת?|נטולי|דלת?|דלי)$/, DIET = /^(גלוטן|לקטוז)$/;
+const dietAt = (words) => words.findIndex((x, i) => LESS.test(x) && DIET.test(words[i + 1] ?? ""));
+const dietName = { גלוטן: /(?:ללא|נטול[תי]?)\s+גלוטן/, לקטוז: /(?:ללא|דל[תי]?|נטול[תי]?)\s+לקטוז/ };
 export const usualCodes = () => [...new Set(USUAL.map(([, { code }]) => code))];
 
 const clean = (text) => text.replace(/[\u0591-\u05C7]/g, "").replace(/[׳’`´]/g, "'").replace(/[״“”]/g, '"').replace(/(\d)?\s*([½¼¾⅓⅔])/g, (_, before, part) => `${before ? `${before} ` : ""}${{ "½": "1/2", "¼": "1/4", "¾": "3/4", "⅓": "1/3", "⅔": "2/3" }[part]} `)
-  .replace(/(\d),(\d)/g, "$1.$2").replace(/(\d)\s*\/\s*(\d)/g, "$1/$2").replace(/(\d)(?=[א-ת])/g, "$1 ").replace(/(^|\s)ו-\s*(?=\d)/g, "$1, ").replace(/(^|\s)כ-?(?=\d)/g, "$1").replace(/(^|\s)[x×](?=\d)/gi, "$1").replace(/(\d)\s*אחוז(ים)?/g, "$1%");
+  .replace(/(\d),(\d)/g, "$1.$2").replace(/(\d)\s*\/\s*(\d)/g, "$1/$2").replace(/(\d)(?=[א-ת])/g, "$1 ").replace(/(^|\s)ו-\s*(?=\d)/g, "$1, ").replace(/(^|\s)כ-?(?=\d)/g, "$1").replace(/(^|\s)[x×](?=\d)/gi, "$1").replace(/(\d)\s*אחוז(ים)?/g, "$1%").replace(/(^|\s)(ללא|בלי|נטול|דל)-(?=(?:גלוטן|לקטוז)(?![א-ת]))/g, "$1$2 ");
 
 function plainNumber(word) {
   if (/^\d+(\.\d+)?$/.test(word)) return Number(word);
@@ -134,14 +146,34 @@ export function createReader({ index, own = [], recipes = [] }) {
   const share = (words, name) => new Set(words.map(stem)).size / tokens(name).filter((x) => x !== "עמ").length;
   const wanted = (food, { unit, grams }) => grams !== undefined || (unit ? food.units.some(([name]) => name.startsWith(unit)) : food.units.length > 0);
 
+  // מאכלים ומוצרים אישיים שכתוב בשמם "ללא גלוטן" או "דל לקטוז". rest: שאר המילים, וכולן צריכות להופיע בשם
+  function diets(words) {
+    const at = dietAt(words), kind = words[at + 1], rest = tokens([...words.slice(0, at), ...words.slice(at + 2)].join(" ")).filter((x) => x !== "עמ").map(stem);
+    const has = (name) => dietName[kind].test(name), wordsOf = (name) => tokens(name.replace(dietName[kind], " ")), score = (name) => rest.filter((x) => wordsOf(name).map(stem).includes(x)).length;
+    const list = [...own.filter((x) => has(x.name)).map((x) => ({ own: x })), ...index.filter(({ food }) => has(food.name) && !/^תמ"ל|אבקה|יבש|לא אפוי|לא מבושל/.test(food.name)).map(({ food }) => ({ food }))].map((x) => ({ ...x, name: (x.own ?? x.food).name }));
+    return { rest, list, score, wordsOf, low: /^דל/.test(words[at]) };
+  }
+  function findDiet(words) {
+    const { rest, list, score, wordsOf, low } = diets(words);
+    if (!rest.length) return null;
+    // המאכל עצמו בתחילת השם. "דגני בוקר, קורנפלקס" הוא קורנפלקס
+    const found = list.find(({ name }) => { const has = wordsOf(name.replace(/^דגני בוקר,/, "")).map(stem); return score(name) === rest.length && has[0] === rest[0]; });
+    if (!found) return null;
+    const { name, ...pick } = found, extra = wordsOf(name.replace(/^דגני בוקר,/, "").split(",")[0]).some((x) => !rest.includes(stem(x)) && !PLAIN.test(x) && !/^לבנ|\d/.test(x)) || /בסיס/.test(name);
+    return { ...pick, unsure: extra || (!low && /דל[תי]? לקטוז/.test(name)) };
+  }
+
   // tight: רק התאמה שמכסה את רוב השם, כדי לא לחבר שני מאכלים למאכל אחד שלא כתבו
   function find(words, amount, tight) {
+    if (dietAt(words) >= 0) return findDiet(words);
     const query = plantMilk(tokens(words.join(" "))).filter((x) => x !== "עמ"), text = [query.join(" ")];
     if (!query.length || query.every((x) => x.length < 2)) return null;
     const key = keyOf(query), [ownFood] = mine.filter(({ words: w }) => keyOf(w.map((x) => x.word)) === key);
     if (ownFood) return { own: ownFood.food };
-    const known = usual.get(key), food = known && byCode.get(known.code);
-    if (food && (!amount.unit || wanted(food, amount))) return { food, unit: known.unit };
+    const known = WRITTEN.get(key) ?? usual.get(key);
+    if (known?.code === "") return null;
+    const food = known && byCode.get(known.code);
+    if (food && (!amount.unit || wanted(food, amount))) return { food, unit: known.unit, count: known.count };
     const inMine = all(mine, text);
     if (inMine.foods.length && !inMine.close && share(query, inMine.foods[0].name) >= 0.5) return { own: inMine.foods[0] };
     const canServe = amount.grams === undefined && (!amount.unit || amount.unit === "מנה"), dish = canServe && !all(dishes, text).close && all(dishes, text).foods[0];
@@ -196,7 +228,8 @@ export function createReader({ index, own = [], recipes = [] }) {
     if (!found) return { text, state: "unknown", hint: amount.words.join(" "), ...(amount.number !== undefined && { number: amount.number }) };
     return { text, state: "ok", ...fill(found, { ...amount, host }) };
   }
-  function fill({ own: mineFood, recipe, food, unit: usualUnit, unsure }, amount = {}) {
+  // count: "כריך" הוא 2 פרוסות, ו"2 כריכים" הם 4
+  function fill({ own: mineFood, recipe, food, unit: usualUnit, count, unsure }, amount = {}) {
     const notes = [], { number, unit, grams, vague } = amount, given = number !== undefined || grams !== undefined;
     if (unsure) notes.push("לא מצאנו בדיוק את מה שכתבת. כדאי לבדוק שזה המאכל.");
     let pick, n, at = "";
@@ -212,7 +245,7 @@ export function createReader({ index, own = [], recipes = [] }) {
       else {
         const olives = amount.host && !given && !unit && OLIVES.test(food.name), i = unitOf(food, { ...amount, usualUnit, ...(olives && { number: SOME_OLIVES }) });
         if (i < 0) notes.push(unit ? `אין במאגר משקל של ${unit} למאכל הזה. כמה גרם?` : "אין במאגר משקל של יחידה. כמה גרם?");
-        else { at = String(i); n = number ?? (olives ? SOME_OLIVES : 1); }
+        else { at = String(i); n = count && !unit ? (number ?? 1) * count : number ?? (olives ? SOME_OLIVES : 1); }
       }
     }
     if (n !== undefined && (!given || vague)) notes.push("לא כתבת כמות מדויקת. זו הצעה שלנו.");
@@ -224,15 +257,27 @@ export function createReader({ index, own = [], recipes = [] }) {
     const words = noLoose(all);
     if (!words.length) return [];
     const text = words.join(" "), amount = amountOf(words);
-    const glue = words.findIndex((x, i) => i > 0 && x === "עם"), without = words.findIndex((x, i) => i > 0 && (x === "בלי" || x === "ללא"));
-    if ((glue < 0 && without < 0) || named(words) || find(amount.words, amount, true)) return [row(text, words, host)];
+    const glue = words.findIndex((x, i) => i > 0 && x === "עם"), without = words.findIndex((x, i) => i > 0 && (x === "בלי" || x === "ללא") && !DIET.test(words[i + 1] ?? ""));
+    // "טוסט גבינה" הוא "טוסט עם גבינה צהובה"
+    if (glue < 0 && without < 0 && words.length > 1 && LOAF.test(amount.words[0]) && dietAt(words) < 0 && !named(words) && !(find(amount.words, amount, true)?.food)) {
+      const at = words.findIndex((x) => LOAF.test(x)) + 1, filling = words.slice(at);
+      if (filling.length && !/^ב(לחם|לחמני|פית|באגט|טורטי)/.test(filling[0])) return phrase([...words.slice(0, at), "עם", ...(/^טוסט/.test(words[at - 1]) && filling.join() === "גבינה" ? ["גבינה", "צהובה"] : filling)], host, nested);
+    }
+    const tight = (glue < 0 && without < 0) || named(words) ? null : find(amount.words, amount, true);
+    // "אורז עם עוף": שני מאכלים מוכרים, ולא מתכון שיש בו גם דברים אחרים
+    const both = tight?.recipe && glue > 0 && [words.slice(0, glue), words.slice(glue + 1)].every((part) => { const key = keyOf(tokens(amountOf(part).words.join(" "))); return WRITTEN.get(key)?.code || usual.has(key); }) && !tokens(tight.recipe.name).every((x) => /^(מהיר|קל|ביתי|עמ)$/.test(x) || words.some((word) => stem(word) === stem(x)));
+    if ((glue < 0 && without < 0) || named(words) || (tight && !both)) return [row(text, words, host)];
     if (without >= 0 && (glue < 0 || without > glue)) {
       const rows = phrase(words.slice(0, without), host, nested), last = rows.at(-1);
       if (!last) return [];
       return [...rows.slice(0, -1), { ...last, text: `${last.text} ${words.slice(without).join(" ")}`, ...(last.notes && { notes: [...last.notes, `לא הוספנו: ${words.slice(without + 1).join(" ")}.`] }) }];
     }
     // "קפה עם סוכר עם חלב": שניהם בקפה
-    const first = words.slice(0, glue), next = nested && host === "hot" ? host : hostOf(first);
+    let first = words.slice(0, glue);
+    // "פסטה עם רוטב ללא גלוטן": אין רוטב כזה במאגר, ולכן גם הפסטה לא הופכת לפסטה מחיטה
+    const last = words.slice(glue + 1), free = dietAt(last);
+    if (free >= 0 && last[free + 1] === "גלוטן" && dietAt(first) < 0 && !findDiet(amountOf(last).words)) first = [...first, last[free], last[free + 1]];
+    const next = nested && host === "hot" ? host : hostOf(first);
     return [row(first.join(" "), first, host), ...phrase(words.slice(glue + 1), next, true)];
   }
 
@@ -287,9 +332,11 @@ export function createReader({ index, own = [], recipes = [] }) {
 
   // לתיקון של שורה: קודם מוצרים אישיים, אחר כך מתכונים ומאכלים. אם אין הכול ביחד, לפי פחות מילים
   function options(text, count = 8) {
+    const plain = text.trim().split(/\s+/);
+    if (dietAt(plain) >= 0) { const { list, score } = diets(plain); return list.map((x, i) => [score(x.name), i, x]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, count).map(([, , { name, ...pick }]) => pick); }
     const words = plantMilk(tokens(text)).filter((x) => x !== "עמ" && !/^\d/.test(x));
     const from = (part) => {
-      const key = keyOf(part), known = usual.get(key), first = known && byCode.get(known.code), foods = inIndex(part).foods.filter((x) => x !== first);
+      const key = keyOf(part), known = WRITTEN.get(key) ?? usual.get(key), first = known && byCode.get(known.code), foods = inIndex(part).foods.filter((x) => x !== first);
       return [...all(mine, part).foods.map((x) => ({ own: x })), ...(first ? [{ food: first }] : []), ...all(dishes, part).foods.slice(0, 2).map((recipe) => ({ recipe })), ...[...foods.filter((x) => !AVOID.test(x.name)), ...foods.filter((x) => AVOID.test(x.name))].map((food) => ({ food }))].slice(0, count);
     };
     for (let size = words.length; size > 0; size--) {
