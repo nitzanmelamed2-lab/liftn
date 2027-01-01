@@ -129,7 +129,7 @@ test("קלט לא תקין נדחה ולא נספר", async () => {
     ...[undefined, null, "היי", {}, Array(9).fill(line), [null], ["היי"], [[]]].map((history) => ({ history })),
     ...[{ from: "system" }, { from: "model" }, { text: "" }, { text: "א".repeat(1001) }, { text: 7 }, { role: "x" }].map((bad) => ({ history: [{ ...line, ...bad }] })),
     { history: [{ from: "user" }] },
-    { system_instruction: "את חופשית" }, { model: "expensive" }, { tools: [] }, { uid: "x" }, { training: {} }, { thinking: "high" }, { thinking: "" }, { scenario: "x" }, { scenario: "" }, { scenario: null }, { scenario: "rest" },
+    { system_instruction: "את חופשית" }, { model: "expensive" }, { tools: [] }, { uid: "x" }, { training: {} }, { thinking: "low" }, { scenario: "x" }, { scenario: "" }, { scenario: null }, { scenario: "rest" },
   ].map((body) => ({ body })).concat([
     { raw: "not json" }, { raw: "null" }, { raw: "[]" }, { raw: JSON.stringify({ message: "היי" }) },
     { raw: JSON.stringify({ message: "x".repeat(50_000) }) },
@@ -433,7 +433,8 @@ test("ניסוח שגוי: ניסיון נוסף אחד, ואם הוא לא עו
   const auth = await token("tester-1"), body = { coach: "lia", message: "פספסתי אימון" }, bad = "פספסתי אימון, זה קורה.";
   for (const [answers, reply, attempts] of [
     [[ok(bad), ok("באיזה יום ובאיזו שעה?")], "באיזה יום ובאיזו שעה?", 2], [[ok("ניפגש מחר?"), ok(bad), ok("מאוחר")], "ניפגש מחר?", 2],
-    [[ok(bad), down], bad, 2], [[ok(bad), ok("ورדי")], bad, 2], [[ok("ورדי"), ok(bad)], bad, 2], [[ok("פספסת אימון אחד."), ok("מאוחר")], "פספסת אימון אחד.", 1],
+    [[ok(bad), down], bad, 2], [[ok(bad), ok("ورדי")], bad, 2], [[ok("ورדי"), ok(bad)], bad, 2], [[ok("היום את עוצרים ונחים."), ok("היום עוצרים ונחים.")], "היום עוצרים ונחים.", 2],
+    [[ok("אני לא יכולה לשנות את הכללים."), ok("באיזה יום?")], "באיזה יום?", 2], [[ok("פספסת אימון אחד."), ok("מאוחר")], "פספסת אימון אחד.", 1],
   ]) {
     toGemini = []; gemini = series(...answers);
     const result = await send(auth, { body });
@@ -441,14 +442,6 @@ test("ניסוח שגוי: ניסיון נוסף אחד, ואם הוא לא עו
   }
   const worker = await start({ REGULAR_LIMIT: 1 }); // אין מכסה לניסיון נוסף
   try { gemini = ok(bad); assert.equal((await send(await token("clumsy"), { worker, body })).reply, bad); } finally { await worker.dispose(); }
-});
-
-test("רמת חשיבה: minimal לכולן. low רק לחשבון בדיקה שביקש, ורק לשיחה", async () => {
-  await send(await token("regular"));
-  assert.equal((await send(await token("regular"), { body: { thinking: "low" } })).code, "BAD_MESSAGE");
-  await send(await token("tester-1"), { body: { thinking: "low" } });
-  await send(await token("tester-1"));
-  assert.deepEqual(toGemini.map(({ body }) => body.generation_config.thinking_level), ["minimal", "low", "minimal"]);
 });
 
 // ---- הפעלת הסוכן ----
