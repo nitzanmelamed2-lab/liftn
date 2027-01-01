@@ -1923,6 +1923,8 @@ describe("האפליקציה", { concurrency: 4 }, () => {
 
   // ---- צעדים ודקות הליכה (WRK-14) ----
   const addSteps = (uid, date, fields) => put(`users/${uid}/steps/${date}`, { date: word(date), ...fields }), stepsCard = (page) => page.locator("section.walk");
+  const PAIN = (where, goal = " גם בלי להגיע ליעד,") => `דווח כאב ${where}. אם ההליכה מכאיבה, כדאי לעצור,${goal} ולפנות לאיש או אשת מקצוע.`;
+  const hurtIn = (uid, ...areas) => put(`users/${uid}/workouts/p`, { date: word(DAY(1)), sessionId: word("full-a"), name: word("כל הגוף"), status: word("done"), exercises: { arrayValue: {} }, pain: { arrayValue: { values: areas.map((area) => ({ mapValue: { fields: { area: word(area), level: int(5) } } })) } } });
   const type = async (page, n) => { await page.fill("#amount", String(n)); await press(page, "שמירה"); }, onCard = (page, text) => stepsCard(page).getByText(text, { exact: true }).first().waitFor();
   const eventually = async (check) => { for (let i = 0; ; i++) { try { return await check(); } catch (error) { if (i > 40) throw error; await new Promise((r) => { setTimeout(r, 200); }); } } };
   const stepsOf = async (email, date) => { const day = (await documentsOf(email))[`steps/${date}`]; return day && Object.fromEntries(Object.entries(day).map(([name, x]) => [name, x?.integerValue !== undefined ? Number(x.integerValue) : x?.stringValue ?? x])); };
@@ -1951,11 +1953,10 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await eventually(async () => { const d = await stepsOf(email, DAY(0)); assert.deepEqual([d.minutes, d.unit, d.minutesGoal, d.steps], [30, "minutes", 60, undefined]); });
   });
 
-  test("צעדים בכאב וב״ללא יעדים״: אפשר לרשום, בלי יעד, טבעת או קישור ליעד (WRK-14, SAF-02, SAF-05)", async () => {
+  test("צעדים ב״ללא יעדים״, גם עם כאב: אפשר לרשום, בלי יעד, טבעת או קישור ליעד (WRK-14, SAF-02, SAF-05)", async () => {
     const calm = async (page, name) => { await openPage(page, "today"); const card = stepsCard(page); await card.locator(".big").waitFor(); assert.ok(!/מתוך|יעד|7,000/.test(await card.innerText()), name); assert.equal(await card.locator(".arc, .track").count(), 0); await openPage(page, `steps/${DAY(0)}`); await page.locator("#amount").waitFor(); assert.ok(!/יעד|7,000|המקורות/.test(await page.locator("main").innerText()), name); assert.equal(await page.locator("#goal").count(), 0); await openPage(page, "steps/goal"); await page.locator("#amount").waitFor(); assert.equal(await page.locator("#goal").count(), 0); await checkPage(page, name); };
-    const hurt = await planned(), uid = await uidOf(hurt.email); await put(`users/${uid}/workouts/p`, { date: word(DAY(1)), sessionId: word("full-a"), name: word("כל הגוף"), status: word("done"), exercises: { arrayValue: {} }, pain: { arrayValue: { values: [{ mapValue: { fields: { area: word("knee"), level: int(5) } } }] } } });
-    await addSteps(uid, DAY(0), { steps: int(2000), stepsGoal: int(8000) }); await openPage(hurt.page, "today"); await hurt.page.reload(); await calm(hurt.page, "כאב"); await openPage(hurt.page, `steps/${DAY(0)}`); await type(hurt.page, 2500); await eventually(async () => { const d = await stepsOf(hurt.email, DAY(0)); assert.deepEqual([d.steps, d.stepsGoal], [2500, 8000]); });
-    const { page, email } = await signedUp(); await finish(page, { safety: "yes" }); await onCard(page, "כמה צעדים היום?"); await openPage(page, `steps/${DAY(0)}`); await page.locator("label.choice", { hasText: "דקות הליכה ביום" }).click(); await page.getByText("סך דקות ההליכה ביום", { exact: true }).waitFor(); await type(page, 20); await at(page, "today"); await calm(page, "ללא יעדים");
+    const { page, email } = await signedUp(); await finish(page, { safety: "yes" }); await onCard(page, "כמה צעדים היום?"); await openPage(page, `steps/${DAY(0)}`); await page.locator("label.choice", { hasText: "דקות הליכה ביום" }).click(); await page.getByText("סך דקות ההליכה ביום", { exact: true }).waitFor(); await type(page, 20); await at(page, "today"); await calm(page, "ללא יעדים"); assert.equal(await page.getByText("דווח כאב", { exact: false }).count(), 0);
+    await hurtIn(await uidOf(email), "knee"); await page.reload(); await calm(page, "ללא יעדים, עם כאב"); await page.getByText(PAIN("בברך", ""), { exact: true }).waitFor(); await openPage(page, "today"); await onCard(page, PAIN("בברך", ""));
     await eventually(async () => { const d = await stepsOf(email, DAY(0)); assert.deepEqual([d.minutes, d.stepsGoal, d.minutesGoal], [20, undefined, undefined]); });
   });
 
@@ -2023,11 +2024,21 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await openPage(page, `steps/${DAY(0)}`); await page.fill("#goal", "40"); await press(page, "שמירת היעד"); await toast(page, "היעד נשמר."); await type(page, 40); await toast(page, REACHED); await page.waitForFunction(() => window.parties === 1); await page.locator(".confetti").waitFor({ state: "detached" }); assert.ok(!/כל הכבוד|עוד|המשיכי|המשך/.test(await stepsCard(page).innerText())); // נעלם לבד
   });
 
-  test("קונפטי: עם ״הפחתת תנועה״ רק המשפט. בכאב וב״ללא יעדים״ כלום (WRK-14, SAF-02, SAF-05)", async () => {
+  test("קונפטי: עם ״הפחתת תנועה״ רק המשפט. ב״ללא יעדים״ כלום (WRK-14, SAF-02)", async () => {
     const calm = await planned(); await counting(calm.page); await calm.page.reload(); await record(calm.page, 7000); await toast(calm.page, REACHED); await onCard(calm.page, "7,000"); await calm.page.waitForTimeout(300); assert.equal(await parties(calm.page), 0); await checkPage(calm.page, "הגעה ליעד");
     const quiet = async (page, name) => { await counting(page); await page.reload(); await record(page, 60000); await toast(page, "הצעדים נשמרו."); await onCard(page, "60,000"); await page.waitForTimeout(300); assert.equal(await parties(page), 0, name); assert.equal(await page.locator(".walk :is(.arc, .track, [data-from])").count(), 0, name); await openPage(page, `steps/${DAY(0)}`); await page.locator("#amount").waitFor(); assert.equal(await page.locator(".picks, #goal").count(), 0, name); };
-    const hurt = await planned({ motion: true }); await put(`users/${await uidOf(hurt.email)}/workouts/p`, { date: word(DAY(1)), sessionId: word("full-a"), name: word("כל הגוף"), status: word("done"), exercises: { arrayValue: {} }, pain: { arrayValue: { values: [{ mapValue: { fields: { area: word("knee"), level: int(5) } } }] } } }); await openPage(hurt.page, "today"); await hurt.page.reload(); await stepsCard(hurt.page).waitFor(); await quiet(hurt.page, "כאב");
     const { page } = await signedUp({ motion: true }); await finish(page, { safety: "yes" }); await stepsCard(page).waitFor(); await quiet(page, "ללא יעדים");
+  });
+
+  test("כאב לא מסתיר את יעד הצעדים: יעד, הצעות, טבעת וקונפטי, ומשפט אחד רק כשהכאב קשור להליכה (WRK-14, SAF-05)", async () => {
+    const { page, email } = await planned({ width: 360, height: 740, motion: true }), uid = await uidOf(email), line = page.getByText("דווח כאב", { exact: false }); await counting(page);
+    await hurtIn(uid, "shoulder"); await addSteps(uid, DAY(0), { steps: int(2000) }); await openPage(page, "today"); await page.reload(); await onCard(page, "מתוך 7,000 צעדים"); assert.equal(await line.count(), 0); await openPage(page, `steps/${DAY(0)}`); await page.locator(".picks").waitFor(); assert.equal(await line.count(), 0);
+    await hurtIn(uid, "knee", "back"); await openPage(page, "today"); await page.reload(); await onCard(page, PAIN("בברך ובגב")); await onCard(page, "מתוך 7,000 צעדים"); assert.ok(await stepsCard(page).locator(".arc").count()); assert.equal(await line.count(), 1); await checkPage(page, "כרטיס עם כאב");
+    await openPage(page, `steps/${DAY(1)}`); await page.locator("#amount").waitFor(); assert.equal(await line.count(), 0); // יום קודם
+    await openPage(page, `steps/${DAY(0)}`); await page.getByText(PAIN("בברך ובגב"), { exact: true }).waitFor(); assert.equal(await line.count(), 1); assert.equal(await page.locator(".picks, #goal").count(), 2); assert.equal(await page.getByRole("button", { name: /להציג|להסתיר/ }).count(), 0); await checkPage(page, "הקלדה עם כאב");
+    await page.addStyleTag({ content: "html{font-size:200%}" }); await checkPage(page, "הקלדה עם כאב 200%"); await page.reload();
+    await type(page, 7200); await toast(page, REACHED); await page.waitForFunction(() => window.parties === 1);
+    await openPage(page, `steps/${DAY(0)}`); await page.fill("#goal", ""); await press(page, "שמירת היעד"); await toast(page, "נשמר בלי יעד."); await page.getByText(PAIN("בברך ובגב", ""), { exact: true }).waitFor(); // בחרה בלי יעד
   });
 
   test("״אימונים״: סרטונים והוספת פעילות זה לצד זה, מעל ״השבוע שלי״, ובלי פנייה ל-YouTube (WRK-06, WRK-13)", async () => {

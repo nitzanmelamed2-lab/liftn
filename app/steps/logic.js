@@ -3,6 +3,7 @@ import { addDays } from "../activities/types.js";
 import { bmi } from "../avatar/body.js";
 import { LOW_BMI } from "../nutrition/target.js";
 import { withGoals } from "../onboarding/flow.js";
+import { PAIN_AREAS, painNow } from "../workouts/log.js";
 
 // most, goal: [הצעה]. usual: Ding ואחרים, Lancet Public Health 2025. בדקות אין ברירת מחדל: המחקר סופר את כל הצעדים ביום
 export const UNITS = {
@@ -54,3 +55,13 @@ export function goalProblem(unit, n) {
 export const CHART_DAYS = 30;
 export const recentDays = (days, today) => Object.keys(days).filter((d) => d <= today && d > addDays(today, -CHART_DAYS)).sort();
 export const pointsOf = (days, today, unit) => recentDays(days, today).filter((d) => known(days[d][unit])).map((date) => ({ date, at: Date.parse(date), value: days[date][unit], text: amountOf(unit, days[date][unit]) }));
+
+// כאב שלא קשור להליכה. כל אזור אחר, גם לא מוכר, מציג את המשפט. היעד לא מוסתר (WRK-14)
+const AWAY = ["shoulder", "elbow", "wrist", "neck"];
+// goal: יש יעד על המסך, או שיכול להיות
+export function walkPain(workouts, today, goal) {
+  const names = [...new Set(painNow(workouts, today).areas.filter((area) => !AWAY.includes(area)).map((area) => `ב${Object.hasOwn(PAIN_AREAS, area) ? PAIN_AREAS[area][0] : "אזור אחר"}`))];
+  if (!names.length) return null;
+  const list = [names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" ו");
+  return `דווח כאב ${list}. אם ההליכה מכאיבה, כדאי לעצור, ${goal ? "גם בלי להגיע ליעד, " : ""}ולפנות לאיש או אשת מקצוע.`;
+}

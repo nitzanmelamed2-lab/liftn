@@ -556,5 +556,6 @@ test("בסיס הידע: ימים קודמים, צעדים וסרטונים, ל�
   assert.match(KNOWLEDGE, new RegExp(`עד ${DAYS_BACK} ימים אחורה ועד ${DAYS_AHEAD} ימים קדימה`));
   assert.match(KNOWLEDGE, /החצים שליד ימי השבוע עוברים בין שבועות, ולחיצה על יום.*לוחצים על התאריך/);
   assert.match(KNOWLEDGE, /מקלידים את המספר ביד.*לא קוראת את מד הצעדים של הטלפון.*המאמנות לא רואות את המספרים האלה/);
+  assert.match(KNOWLEDGE, /היעד לא מופיע בחשבון בלי יעדים\. דיווח כאב לא מסתיר את היעד\..*אם ההליכה מכאיבה, כדאי לעצור/); assert.doesNotMatch(KNOWLEDGE, /בלי יעדים או כשיש דיווח כאב/);
   assert.match(KNOWLEDGE, /סרטונים: ריבוע "סרטונים" למעלה בלשונית "אימונים"/); assert.doesNotMatch(KNOWLEDGE, /בשורה "סרטונים"/);
 });

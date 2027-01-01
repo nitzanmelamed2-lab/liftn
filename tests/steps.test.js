@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { LOSS_STEPS, UNITS, amountOf, amountProblem, estimate, goalOn, goalProblem, lossAllowed, pointsOf, reached, recentDays, recordedOn, startGoal, unitOn } from "../app/steps/logic.js";
+import { LOSS_STEPS, UNITS, amountOf, amountProblem, estimate, goalOn, goalProblem, lossAllowed, pointsOf, reached, recentDays, recordedOn, startGoal, unitOn, walkPain } from "../app/steps/logic.js";
 import { createStepStore } from "../app/steps/store.js";
 import { axisRange } from "../app/ui/chart.js";
 
@@ -48,6 +48,14 @@ test("יעד שנבחר ידנית נשאר כשהמטרה משתנה, וגם ״
 
 test("הגעה ליעד: רק כשהשמירה חוצה אותו", () => {
   for (const [before, now, goal, yes] of [[undefined, 7000, 7000, true], [null, 9000, 7000, true], [6999, 7000, 7000, true], [6000, 6999, 7000], [7000, 8000, 7000], [9000, 7500, 7000], [0, 50, 0], [0, 50, undefined], [0, 0, 7000]]) assert.equal(reached(before, now, goal), Boolean(yes), `${before} ${now} ${goal}`);
+});
+
+test("המשפט על כאב: רק באזור שקשור להליכה או לא מוכר, 14 יום, ובלי יעד בלי המילים על היעד", () => {
+  const on = (date, ...areas) => ({ id: date + areas, date, pain: areas.map((area) => ({ area })) }), line = (list, goal = true) => walkPain(list, T, goal);
+  for (const area of ["shoulder", "elbow", "wrist", "neck"]) assert.equal(line([on(T, area)]), null, area);
+  assert.equal(line([]), null); assert.equal(line([{ id: "x", date: T }]), null); assert.equal(line([on(T, "knee")]), "דווח כאב בברך. אם ההליכה מכאיבה, כדאי לעצור, גם בלי להגיע ליעד, ולפנות לאיש או אשת מקצוע."); assert.equal(line([on(T, "knee")], false), "דווח כאב בברך. אם ההליכה מכאיבה, כדאי לעצור, ולפנות לאיש או אשת מקצוע.");
+  for (const [areas, text] of [[["hip"], "בירך"], [["ankle"], "בקרסול"], [["back"], "בגב"], [["foot"], "באזור אחר"], [["constructor", "foot"], "באזור אחר"], [["shoulder", "knee"], "בברך"], [["knee", "back"], "בברך ובגב"], [["knee", "hip", "back"], "בברך, בירך ובגב"]]) assert.ok(line([on(T, ...areas)]).startsWith(`דווח כאב ${text}. `), text);
+  assert.ok(line([on("2026-12-16", "knee")])); assert.equal(line([on("2026-12-15", "knee")]), null);
 });
 
 // ---- הטלפון והשרת ----
