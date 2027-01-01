@@ -1280,7 +1280,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     };
     const { page } = await signedUp(); await finish(page);
     const today = async () => { await page.goto(`${app.url}#/today`); await at(page, "today"); await page.locator(".water").waitFor(); };
-    await today(); await look(page, "היום בלי יעד", 2); await nutrition(page); await page.getByText("שינוי מספר הכוסות").click(); await look(page, "תזונה בלי יעד", 2);
+    await today(); await look(page, "היום בלי יעד", 3); await nutrition(page); await page.getByText("שינוי מספר הכוסות").click(); await look(page, "תזונה בלי יעד", 2);
     const less = page.locator("[data-key=water-less]"); // כבוי, ועדיין נראה
     assert.equal(await less.getAttribute("aria-disabled"), "true"); assert.equal(await less.evaluate((x) => getComputedStyle(x).opacity), "1");
     await setTarget(page); await addFood(page);
@@ -1290,8 +1290,8 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const stops = await page.locator(".duo :is(a, button, summary)").count(); await page.locator(".duo :is(a, button, summary)").first().focus(); await page.keyboard.press("Shift+Tab");
     let seen = 0; for (let i = 0; i < stops + 2; i++) { await page.keyboard.press("Tab"); const mark = await page.evaluate(() => { const x = document.activeElement, s = getComputedStyle(x); return x.closest(".duo") && [s.outlineStyle, s.outlineWidth, x.closest(".drink") ? s.outlineColor : ""].join(" "); }); if (mark) { seen += 1; assert.match(mark, /^solid 3px (rgb\(18, 50, 74\))?$/); } }
     assert.equal(seen, await page.locator(".duo :is(a, button, summary)").evaluateAll((all) => all.filter((x) => x.getBoundingClientRect().width).length));
-    await today(); await look(page, "היום עם יעד", 2);
-    const quiet = await signedUp(); await finish(quiet.page, { safety: "yes" }); await quiet.page.locator(".water").waitFor(); await look(quiet.page, "היום, ללא יעדים", 1); await nutrition(quiet.page); await quiet.page.getByText("שינוי מספר הכוסות").click(); await look(quiet.page, "תזונה, ללא יעדים", 1);
+    await page.goto(`${app.url}#/steps/${todayInIsrael()}`); await page.fill("#amount", "98765"); await press(page, "שמירה"); await at(page, "today"); await today(); await page.locator(".walk .big").waitFor(); await look(page, "היום עם יעד", 3); // גם כרטיס הצעדים, WRK-14
+    const quiet = await signedUp(); await finish(quiet.page, { safety: "yes" }); await quiet.page.locator(".water").waitFor(); await look(quiet.page, "היום, ללא יעדים", 2); await nutrition(quiet.page); await quiet.page.getByText("שינוי מספר הכוסות").click(); await look(quiet.page, "תזונה, ללא יעדים", 1);
     // ניגודיות גבוהה של המערכת: הטקסט בצבעי המערכת, והמים מוסתרים
     for (const contrast of ["light", "dark"]) {
       const { page: forced } = await signedUp({ contrast }); await finish(forced); await forced.locator(".water").waitFor();
@@ -1919,6 +1919,65 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.clock.setFixedTime(new Date("2026-12-31T22:30:00Z")); await back(); await page.locator('.week .now a[href="#/day/2027-01-01"]').waitFor(); assert.ok(await page.evaluate(() => window.sameLoad));
     await openPage(page, "day/2026-12-31"); assert.equal(await heading(page), "אתמול"); await page.getByRole("link", { name: /^היום הבא/ }).click(); await page.getByRole("heading", { name: "היום", exact: true }).waitFor(); await at(page, "day/2027-01-01");
     await openPage(page, "nutrition"); await page.getByRole("button", { name: /בחירת יום אחר/ }).click(); await page.clock.setFixedTime(new Date("2027-01-02T22:30:00Z")); await back(); await page.locator("dialog.dates").waitFor({ state: "detached" }); await page.getByRole("button", { name: /^היום, יום ראשון, 3.1/ }).waitFor(); await at(page, "nutrition");
+  });
+
+  // ---- צעדים ודקות הליכה (WRK-14) ----
+  const addSteps = (uid, date, fields) => put(`users/${uid}/steps/${date}`, { date: word(date), ...fields }), stepsCard = (page) => page.locator("section.walk");
+  const type = async (page, n) => { await page.fill("#amount", String(n)); await press(page, "שמירה"); }, onCard = (page, text) => stepsCard(page).getByText(text, { exact: true }).first().waitFor();
+  const eventually = async (check) => { for (let i = 0; ; i++) { try { return await check(); } catch (error) { if (i > 40) throw error; await new Promise((r) => { setTimeout(r, 200); }); } } };
+  const stepsOf = async (email, date) => { const day = (await documentsOf(email))[`steps/${date}`]; return day && Object.fromEntries(Object.entries(day).map(([name, x]) => [name, x?.integerValue !== undefined ? Number(x.integerValue) : x?.stringValue ?? x])); };
+
+  test("צעדים: הזמנה, הקלדה, טבעת, תיקון, ״ביטול״ ומחיקה. הליכה והקלוריות לא מושפעות (WRK-14)", async () => {
+    const { page, email } = await planned({ width: 360, height: 740 }), uid = await uidOf(email); await addWalk(uid, "w", DAY(0)); await openPage(page, "today"); await page.reload(); const card = stepsCard(page);
+    await onCard(page, "כמה צעדים היום?"); assert.ok(!/\d/.test(await card.innerText())); assert.equal(await card.locator(".dial").count(), 0); await checkPage(page, "צעדים לפני רישום");
+    const food = await page.locator(".duo").innerText(); await card.getByRole("link", { name: "להקלדת הצעדים" }).click(); await at(page, `steps/${DAY(0)}`); assert.equal(await page.inputValue("#amount"), ""); await page.getByText("המספר מוקלד ידנית, למשל ממד הצעדים בטלפון. הוא כולל גם הליכות שרשמת ב״הוספת פעילות״.", { exact: true }).waitFor(); await checkPage(page, "הקלדת צעדים");
+    for (const [n, text] of [["", "צריך להזין מספר."], ["100001", "צריך מספר שלם של צעדים, עד 100,000."], ["1.5", "צריך מספר שלם של צעדים, עד 100,000."]]) { await type(page, n); await page.getByText(text, { exact: true }).waitFor(); }
+    await type(page, 3500); await at(page, "today"); await onCard(page, "3,500"); await onCard(page, "מתוך 7,000 צעדים"); assert.equal(await card.locator(".dial").getAttribute("data-part"), "0.5"); assert.equal(await page.locator(".duo").innerText(), food); await checkPage(page, "כרטיס צעדים");
+    const color = () => card.locator(".arc").first().evaluate((x) => getComputedStyle(x).stroke), low = await color();
+    await card.getByRole("link", { name: "לתיקון" }).click(); await page.locator("#amount").waitFor(); assert.equal(await page.inputValue("#amount"), "3500"); await type(page, 9000); await at(page, "today"); await onCard(page, "9,000"); assert.equal(await color(), low); assert.ok(!/כל הכבוד|הגעת|עוד \d|חסר|נשאר/.test(await card.innerText()));
+    await press(page, "ביטול"); await onCard(page, "3,500"); await eventually(async () => assert.equal((await stepsOf(email, DAY(0))).steps, 3500)); assert.deepEqual(Object.keys(await stepsOf(email, DAY(0))).sort(), ["date", "steps", "updatedAt"]);
+    assert.equal((await documentsOf(email))["activityLog/w"].minutes.integerValue, "40"); await card.click({ position: { x: 8, y: 8 } }); await at(page, `steps/${DAY(0)}`); // כל הכרטיס לחיץ
+    await press(page, "מחיקת המספר"); await at(page, "today"); await onCard(page, "כמה צעדים היום?");
+    for (const bad of [DAY(-1), DAY(31), "x"]) { await page.goto(`${app.url}#/steps/${bad}`); await at(page, `steps/${DAY(0)}`); }
+  });
+
+  test("דקות הליכה: בלי יעד אין טבעת ויש ״לקבוע יעד״, הערכה מסומנת, ויעד (WRK-14)", async () => {
+    const { page, email } = await planned(); await openPage(page, `steps/${DAY(0)}`); await page.locator("label.choice", { hasText: "דקות הליכה ביום" }).click(); await page.getByText("סך דקות ההליכה ביום", { exact: true }).waitFor();
+    await page.waitForFunction(() => document.activeElement?.value === "minutes"); await page.getByText("המספר מוקלד ידנית: סך דקות ההליכה ביום, כולל הליכות שכבר נרשמו ב״הוספת פעילות״.", { exact: true }).waitFor(); assert.equal(await page.inputValue("#goal"), "");
+    await page.fill("#amount", "30"); await page.getByText("בערך 3,000 צעדים. זו הערכה, לפי 100 צעדים בדקה בקצב בינוני.", { exact: true }).waitFor(); await checkPage(page, "הקלדת דקות"); await press(page, "שמירה"); await at(page, "today");
+    const card = stepsCard(page); await onCard(page, "30"); assert.equal(await card.locator(".arc, .track").count(), 0); assert.ok(!/מתוך/.test(await card.innerText())); await checkPage(page, "דקות בלי יעד");
+    await card.getByRole("link", { name: "לקבוע יעד" }).click(); await page.waitForFunction(() => document.activeElement?.id === "goal"); await page.fill("#goal", "3"); await press(page, "שמירת היעד"); await page.getByText("צריך מספר שלם בין 5 ל-300, או להשאיר ריק.", { exact: true }).waitFor();
+    await page.fill("#goal", "60"); await press(page, "שמירת היעד"); await page.getByText("היעד נשמר.").waitFor(); await openPage(page, "today"); await onCard(page, "מתוך 60 דקות"); assert.equal(await card.locator(".dial").getAttribute("data-part"), "0.5"); assert.equal(await card.getByRole("link", { name: "לקבוע יעד" }).count(), 0);
+    await eventually(async () => { const d = await stepsOf(email, DAY(0)); assert.deepEqual([d.minutes, d.unit, d.minutesGoal, d.steps], [30, "minutes", 60, undefined]); });
+  });
+
+  test("צעדים בכאב וב״ללא יעדים״: אפשר לרשום, בלי יעד, טבעת או קישור ליעד (WRK-14, SAF-02, SAF-05)", async () => {
+    const calm = async (page, name) => { await openPage(page, "today"); const card = stepsCard(page); await card.locator(".big").waitFor(); assert.ok(!/מתוך|יעד|7,000/.test(await card.innerText()), name); assert.equal(await card.locator(".arc, .track").count(), 0); await openPage(page, `steps/${DAY(0)}`); await page.locator("#amount").waitFor(); assert.ok(!/יעד|7,000|המקורות/.test(await page.locator("main").innerText()), name); assert.equal(await page.locator("#goal").count(), 0); await openPage(page, "steps/goal"); await page.locator("#amount").waitFor(); assert.equal(await page.locator("#goal").count(), 0); await checkPage(page, name); };
+    const hurt = await planned(), uid = await uidOf(hurt.email); await put(`users/${uid}/workouts/p`, { date: word(DAY(1)), sessionId: word("full-a"), name: word("כל הגוף"), status: word("done"), exercises: { arrayValue: {} }, pain: { arrayValue: { values: [{ mapValue: { fields: { area: word("knee"), level: int(5) } } }] } } });
+    await addSteps(uid, DAY(0), { steps: int(2000), stepsGoal: int(8000) }); await openPage(hurt.page, "today"); await hurt.page.reload(); await calm(hurt.page, "כאב"); await openPage(hurt.page, `steps/${DAY(0)}`); await type(hurt.page, 2500); await eventually(async () => { const d = await stepsOf(hurt.email, DAY(0)); assert.deepEqual([d.steps, d.stepsGoal], [2500, 8000]); });
+    const { page, email } = await signedUp(); await finish(page, { safety: "yes" }); await onCard(page, "כמה צעדים היום?"); await openPage(page, `steps/${DAY(0)}`); await page.locator("label.choice", { hasText: "דקות הליכה ביום" }).click(); await page.getByText("סך דקות ההליכה ביום", { exact: true }).waitFor(); await type(page, 20); await at(page, "today"); await calm(page, "ללא יעדים");
+    await eventually(async () => { const d = await stepsOf(email, DAY(0)); assert.deepEqual([d.minutes, d.stepsGoal, d.minutesGoal], [20, undefined, undefined]); });
+  });
+
+  test("צעדים ביום קודם: שורה ותיקון, ויום שיש בו רק צעדים לא ריק. בלי חיבור נשמר ונשלח (WRK-14, UX-05, UX-15)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email), y = DAY(1); await addSteps(uid, y, { steps: int(4321) }); await openPage(page, `day/${y}`); await page.reload(); const row = page.getByRole("link", { name: /^צעדים/ });
+    await row.waitFor(); assert.match(await row.innerText(), /4,321/); assert.equal(await sure(page).count(), 0); assert.ok(!/יעד|מתוך/.test(await page.locator("main").innerText())); await checkPage(page, "צעדים ביום קודם");
+    await row.click(); await at(page, `steps/${y}`); assert.equal(await page.inputValue("#amount"), "4321"); assert.equal(await page.locator("#goal, [name=unit]").count(), 0); await type(page, 5000); await at(page, `day/${y}`); await row.getByText("5,000").waitFor(); await eventually(async () => assert.equal((await stepsOf(email, y)).steps, 5000));
+    await app.disconnect(page); await openPage(page, `day/${DAY(2)}`); await page.getByRole("link", { name: "להקלדת צעדים ליום הזה" }).click(); await at(page, `steps/${DAY(2)}`); await type(page, 700); await at(page, `day/${DAY(2)}`); await row.getByText("700").waitFor(); await page.getByText("מחכה לחיבור", { exact: false }).first().waitFor();
+    assert.equal(await stepsOf(email, DAY(2)), undefined); await app.disconnect(page, false); await page.evaluate(() => dispatchEvent(new Event("online"))); await eventually(async () => assert.equal((await stepsOf(email, DAY(2)))?.steps, 700));
+    await page.reload(); await row.getByText("700").waitFor(); await openPage(page, `day/${DAY(-1)}`); assert.equal(await page.getByText("צעדים").count(), 0);
+  });
+
+  test("צעדים: אחרי חצות הכרטיס של היום החדש, והיעד נשאר (WRK-14)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email); await page.clock.setFixedTime(new Date("2026-12-31T21:30:00Z")); await addSteps(uid, "2026-12-31", { steps: int(4000), stepsGoal: int(8000), unit: word("steps") }); await openPage(page, "today"); await page.reload(); await onCard(page, "מתוך 8,000 צעדים");
+    await page.clock.setFixedTime(new Date("2026-12-31T22:30:00Z")); await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await onCard(page, "כמה צעדים היום?"); await stepsCard(page).getByRole("link").click(); await at(page, "steps/2027-01-01"); await type(page, 100); await at(page, "today"); await onCard(page, "מתוך 8,000 צעדים"); await onCard(page, "100");
+  });
+
+  test("״התקדמות״: גרף צעדים לשבוע ולחודש, בלי יעד ובלי ימים שלא נרשמו (PRG-05, SAF-04)", async () => {
+    const { page, email } = await planned({ width: 360, height: 740 }), uid = await uidOf(email), box = page.locator("[aria-labelledby=walking]"); await openPage(page, "progress"); await box.getByText("לא נרשמו צעדים או דקות הליכה ב-30 הימים האחרונים.").waitFor();
+    for (const [n, steps] of [[0, 6000], [2, 0], [5, 12000], [12, 3000], [29, 800], [40, 99]]) await addSteps(uid, DAY(n), { steps: int(steps), stepsGoal: int(8000) }); await page.reload(); await box.locator("#steps-chart-week[aria-pressed=true]").waitFor();
+    assert.equal(await box.locator("input[type=range]").getAttribute("max"), "2"); assert.ok(!/יעד|8,000|ממוצע/.test(await box.innerText())); await checkPage(page, "גרף צעדים"); await box.getByRole("button", { name: "חודש אחרון" }).click(); assert.equal(await box.locator("input[type=range]").getAttribute("max"), "4"); assert.equal(await box.locator(".lines li").count(), 5);
+    assert.equal(await box.locator("figure").evaluate((x) => getComputedStyle(x).backgroundImage === getComputedStyle(document.createElement("i")).backgroundImage), false); await page.addStyleTag({ content: "html{font-size:200%}" }); await checkPage(page, "גרף צעדים 200%");
   });
 
   test("״אימונים״: סרטונים והוספת פעילות זה לצד זה, מעל ״השבוע שלי״, ובלי פנייה ל-YouTube (WRK-06, WRK-13)", async () => {

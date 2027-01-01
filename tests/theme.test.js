@@ -36,6 +36,7 @@ test("ניגודיות של טקסט: 4.5 לפחות", () => {
     ...["bg", "surface", "field", "pink-from", "pink-to"].map((under) => ["error", under]),
     ...WATER.map((under) => ["on-water", under]), ["on-water", "field"], ["on-off", "off"],
     ...["chart-from", "chart-to"].flatMap((under) => [["text", under], ["chart-muted", under]]), ["on-dark", "chart-line"],
+    ...["thumb-peach-1", "thumb-peach-2"].flatMap((under) => ["text", "text-muted", "error"].map((mark) => [mark, under])),
   ], 4.5);
 });
 
@@ -46,6 +47,7 @@ test("ניגודיות של מסגרות וסימנים: 3 לפחות", () => {
     ["ring-dark", "fill-from"], ["ring-dark", "fill-to"], ["ring-dark", "ring-dark-track"], ["on-dark", "action"], ["text", "bg"], ["text", "done"],
     ["drop-edge", "water-card-from"], ["drop-edge", "water-card-to"], ["drop-edge", "water-from"],
     ["chart-line", "chart-from"], ["chart-line", "chart-to"], ["chart-muted", "chart-to"],
+    ["action", "thumb-peach-1"], ["action", "thumb-peach-2"], ["chart-line", "thumb-peach-1"], ["chart-line", "thumb-peach-2"],
   ], 3);
 });
 

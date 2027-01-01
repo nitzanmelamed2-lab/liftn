@@ -4,10 +4,11 @@ import { el, svg } from "./dom.js";
 const DOTS = 30, LONG_DAYS = 300; // מעל זה הנקודות מכסות את הקו
 const SIDE = 12; // השוליים בצדי הגרף (px-3 ב-ui.css). המספר ליד הנקודה יכול לגלוש אליהם
 // טווח הציר, במספרים שלמים. min: טווח שלא יורדים ממנו, כדי שהבדל קטן לא ייראה כמו קפיצה
-export function axisRange(values, min) {
+// round: קפיצות של הציר, למספרים גדולים
+export function axisRange(values, min, round = 1) {
   const low = Math.min(...values), high = Math.max(...values), spare = Math.max(0, min - (high - low)) / 2;
-  const from = Math.max(0, Math.floor(low - spare)), to = Math.max(Math.ceil(high + spare), from + min);
-  return [from, (to - from) % 2 ? to + 1 : to];
+  const from = Math.max(0, Math.floor((low - spare) / round) * round), to = Math.max(Math.ceil((high + spare) / round) * round, from + min);
+  return [from, (to - from) / round % 2 ? to + round : to];
 }
 // x ו-y ב-0 עד 100. הישן משמאל, והמרחק לפי הזמן שעבר
 export function place(points, [from, to]) {
@@ -70,8 +71,8 @@ function touchable(area, image, choose, input) {
 }
 
 // הגרף עצמו. onpick נקרא בכל בחירה
-function plot({ id, title, unit, points, min, chosen, onpick }) {
-  const values = points.map((p) => p.value), range = axisRange(values, min), [from, to] = range, at = place(points, range), dates = rangeOf(points), line = curve(at);
+function plot({ id, title, unit, points, min, step, chosen, onpick }) {
+  const values = points.map((p) => p.value), range = axisRange(values, min, step), [from, to] = range, at = place(points, range), dates = rangeOf(points), line = curve(at);
   const stem = svg("path", { class: "stem" }), halo = svg("path", { class: "halo" }), dot = svg("path", { class: "dot" });
   const image = svg("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", role: "img", "aria-label": `${title}. ${points.length} נקודות, ${dates.text}. הנמוך: ${Math.min(...values)} ${unit}. הגבוה: ${Math.max(...values)} ${unit}. הרשימה המלאה מתחת.` },
     svg("linearGradient", { id: `${id}-fade`, x1: 0, y1: 0, x2: 0, y2: 1 }, svg("stop", { offset: 0, class: "near" }), svg("stop", { offset: 1, class: "far" })),
@@ -102,31 +103,31 @@ function plot({ id, title, unit, points, min, chosen, onpick }) {
   touchable(area, image, (x, y) => pick(nearest(at, x, y)), input);
   if (tags.length) new ResizeObserver(fit).observe(canvas);
   pick(chosen);
-  return [el("div", { class: "plot", dir: "ltr" }, el("div", { class: "scale", "aria-hidden": "true" }, [to, (from + to) / 2, from].map((n) => el("span", {}, String(n)))), area,
+  return [el("div", { class: "plot", dir: "ltr" }, el("div", { class: "scale", "aria-hidden": "true" }, [to, (from + to) / 2, from].map((n) => el("span", {}, n.toLocaleString("he-IL")))), area,
     el("div", { class: "span", "aria-hidden": "true" }, el("span", {}, dates.from), el("span", {}, dates.to))), el("p", { class: "hint" }, `${dates.text}. הישן משמאל, החדש מימין.`)];
 }
 
 // points: [{ date, at, value, text, tag }] מהישן לחדש, לפחות שתיים. text: מה כתוב למעלה. tag: מה כתוב ליד הנקודה.
-// unit: לתיאור בקורא מסך. what: של מה הנקודות, ברבים. since: היום הראשון ב"חודש אחרון". state: { month, chosen }, נשמר אצל מי שקורא
-export function chart({ id, title, unit, what, points, since, state, notes = [], min = 6 }) {
+// unit: לתיאור בקורא מסך. what: של מה הנקודות, ברבים. since: היום הראשון ב"חודש אחרון". ranges: [שם, כותרת, יום ראשון, "ב-30 הימים"], במקום שני הטווחים הרגילים. tone: גוון אחר. state: { range, chosen }, נשמר אצל מי שקורא
+export function chart({ id, title, unit, what, points, since, state, notes = [], min = 6, round: step, tone, ranges = [["month", "חודש אחרון", since, "ב-30 הימים האחרונים"], ["all", "הכול"]] }) {
   const number = el("strong", { class: "number" }), date = el("span", { class: "date" }), body = el("div", { class: "body" }), message = el("p", { role: "status" });
   const show = (p) => { number.textContent = p?.text ?? ""; date.textContent = p ? fullDate(p.date) : ""; };
-  const button = (month, text) => el("button", { id: `${id}-${month ? "month" : "all"}`, type: "button", onclick: () => { if (state.month !== month) { state.month = month; draw(); } } }, text);
-  const buttons = [button(true, "חודש אחרון"), button(false, "הכול")];
+  const now = () => ranges.find(([name]) => name === state.range) ?? ranges.at(-1);
+  const buttons = ranges.map(([name, text]) => el("button", { id: `${id}-${name}`, type: "button", onclick: () => { if (now()[0] !== name) { state.range = name; draw(); } } }, text));
   function draw() {
-    const shown = state.month ? points.filter((p) => p.date >= since) : points;
-    buttons.forEach((b, i) => b.setAttribute("aria-pressed", String((i === 0) === Boolean(state.month))));
+    const [name, , from, within] = now(), shown = from ? points.filter((p) => p.date >= from) : points;
+    buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(ranges[i][0] === name)));
     // הנקודה שנבחרה נשארת אם היא מוצגת. אחרת האחרונה
     let chosen = shown.indexOf(state.chosen);
     if (chosen < 0 && state.chosen) chosen = shown.findLastIndex((p) => p.at === state.chosen.at);
     if (chosen < 0) { state.chosen = undefined; chosen = shown.length - 1; }
     show(shown[chosen]);
-    message.textContent = shown.length > 1 ? "" : shown.length ? "ב-30 הימים האחרונים יש רק נקודה אחת. הגרף מופיע משתי נקודות." : `אין ${what} ב-30 הימים האחרונים.`;
+    message.textContent = shown.length > 1 ? "" : shown.length ? `${within} יש רק נקודה אחת. הגרף מופיע משתי נקודות.` : `אין ${what} ${within}.`;
     let ready = false; // הבחירה הראשונה היא ברירת מחדל, ולא של המשתמשת
-    body.replaceChildren(...(shown.length > 1 ? plot({ id, title, unit, points: shown, min, chosen, onpick: (p) => { show(p); if (ready) state.chosen = p; } }) : []));
+    body.replaceChildren(...(shown.length > 1 ? plot({ id, title, unit, points: shown, min, step, chosen, onpick: (p) => { show(p); if (ready) state.chosen = p; } }) : []));
     ready = true;
   }
   draw();
-  return el("figure", { class: "chart tint" }, el("figcaption", { class: "font-strong" }, title), el("p", { class: "readout" }, number, date),
+  return el("figure", { class: `chart tint${tone ? ` ${tone}` : ""}` }, el("figcaption", { class: "font-strong" }, title), el("p", { class: "readout" }, number, date),
     el("div", { class: "ranges", role: "group", "aria-label": `${title}: איזה טווח להציג` }, buttons), message, body, notes.filter(Boolean).map((text) => el("p", { class: "hint" }, text)));
 }
