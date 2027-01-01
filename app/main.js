@@ -8,6 +8,7 @@ import { enter as animateIn, placesIn } from "./ui/motion.js";
 import * as account from "./account/screens.js";
 import { deleteAccount, settings } from "./account/settings.js";
 import * as tabs from "./screens/tabs.js";
+import { dayScreen, forgetWeek } from "./screens/day.js";
 import { profileScreen } from "./screens/profile.js";
 import { weightScreen } from "./screens/weight.js";
 import { forgetVideos, startWith, videoList, videoPage } from "./screens/videos.js";
@@ -16,6 +17,7 @@ import { createFoodStore } from "./nutrition/store.js";
 import { createStore } from "./workouts/store.js";
 import { createActivityStore } from "./activities/store.js";
 import { activityScreen } from "./activities/screens.js";
+import { todayInIsrael } from "./workouts/log.js";
 import { clearRest } from "./workouts/rest.js";
 import * as training from "./workouts/screens.js";
 import { send } from "./chat/client.js";
@@ -30,6 +32,7 @@ import { allowedStep, forStorage, goalSteps, targetProblem, toDraft, toRecords, 
 
 const DRAFT = "liftn-draft", FROM = "liftn-from";
 const TAB_NAMES = ["today", "workouts", "nutrition", "progress", "coaches"];
+const WEEK_PATHS = /^(today$|day\/|nutrition\/(day|item)\/|workouts\/(log|session|activity)\/)/;
 const root = document.getElementById("app");
 
 let user = null, profile = null, store = null, food = null, activities = null, chat = null, agent = null, notice = "";
@@ -214,6 +217,9 @@ async function render({ quiet } = {}) {
     if (second && agent.access() === false) return redirect("agent");
     return show(make({ ...context, leave, redraw: (key) => { nextFocus = key; return render(); } }, rest[0]), "coaches", { quiet, focus });
   }
+  // השבוע שדפדפו אליו ב"היום" נשאר רק בדרך לדף של יום ולמה שנפתח ממנו, ובחזרה
+  if (!WEEK_PATHS.test(path())) forgetWeek();
+  if (first === "day") { const screen = !rest.length && second && dayScreen(context, second); return screen ? show(screen, "today", { quiet, focus }) : redirect("today"); }
   if (!TAB_NAMES.includes(first)) return redirect("today");
   if (first === "workouts" && second === "videos") {
     // בלי האימונים לא יודעים אם יש דיווח כאב
@@ -227,7 +233,7 @@ async function render({ quiet } = {}) {
   if (first === "workouts" && second === "activity") {
     // בלי האימונים לא יודעים אם יש דיווח כאב, ובלי הפעילויות לא יודעים מה כבר נרשם
     if (!profile.partial && !(store.loaded() && (activities.loaded() || activities.failed))) return show(waiting(), first);
-    const before = visited.at(-2), leave = () => (before && /^(today|workouts)/.test(before) ? history.back() : redirect("workouts"));
+    const before = visited.at(-2), leave = () => (before && /^(today|day\/|workouts)/.test(before) ? history.back() : redirect("workouts"));
     const screen = activityScreen({ ...context, leave }, rest);
     return !screen ? redirect("workouts") : screen.move ? redirect(screen.move) : show(screen, first, { focus });
   }
@@ -267,7 +273,7 @@ function agentChanged() {
   const proposal = /^agent\/proposal\/[^/]+$/.test(path()) && !agent.acting();
   if (!typing && (proposal || ["today", "profile", "agent"].includes(path()))) render({ quiet: true });
 }
-const FOOD_PATHS = /^(today|nutrition(\/(day|menu)\/.*|\/menu|\/meals|\/own)?)$/;
+const FOOD_PATHS = /^(today|day\/.*|nutrition(\/(day|menu)\/.*|\/menu|\/meals|\/own)?)$/;
 // היומן, המים והיעד. תקלה לא עוצרת את שאר המסך: נשאר מה שבטלפון
 async function refreshFood() {
   const mine = food, before = mine?.snapshot();
@@ -285,7 +291,7 @@ async function refreshActivities() {
 }
 function redrawActivities(changed) {
   if (path().startsWith("workouts/activity") && !root.querySelector("h1")) return render();
-  if (changed && ["today", "workouts"].includes(path())) render({ quiet: true });
+  if (changed && /^(today|day\/.*|workouts)$/.test(path())) render({ quiet: true });
 }
 // NUT-18: מהפרופיל משתנה רק מה שהיה חסר
 async function saveTarget({ missing, target }) {
@@ -305,7 +311,7 @@ async function refresh() {
   if (mine !== store || state !== "ready") return;
   if (failedNow && ["today", "workouts", "progress"].includes(path().split("/")[0])) return show(failed());
   const waitingFor = root.querySelector("h1") === null;
-  if (waitingFor || (["today", "workouts", "workouts/videos"].includes(path()) && snapshot(mine) !== before)) render({ quiet: !waitingFor });
+  if (waitingFor || (/^(today|day\/.*|workouts(\/videos)?)$/.test(path()) && snapshot(mine) !== before)) render({ quiet: !waitingFor });
 }
 // סיכום חדש שנוצר בזמן שהאפליקציה הייתה פתוחה ברקע
 async function renewSummary() {
@@ -381,13 +387,23 @@ async function enter(next) {
 
 window.addEventListener("hashchange", () => render());
 window.addEventListener("online", reconnect);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) reconnect(); });
+// חזרו לאפליקציה אחרי חצות: "היום" הוא היום החדש. מסך שכותבים בו לא נבנה מחדש
+let openedOn = todayInIsrael();
+function newDay() {
+  if (document.hidden || openedOn === todayInIsrael()) return;
+  openedOn = todayInIsrael();
+  forgetWeek();
+  document.querySelector("dialog.dates")?.close(); // הימים בחלון השתנו
+  if (state === "ready" && /^(today|day\/.*|workouts|nutrition(\/day\/.*)?)$/.test(path())) render({ quiet: true });
+}
+for (const name of ["focus", "pageshow"]) window.addEventListener(name, newDay);
+document.addEventListener("visibilitychange", () => { newDay(); if (!document.hidden) reconnect(); });
 onAuthStateChanged(auth, (next) => {
   if (next) return enter(next);
   if (user) { dropDraft(); visited.length = 0; history.replaceState(null, "", "#/welcome"); }
   store?.clear(); food?.clear(); activities?.clear(); clearRest(); // יציאה: שום דבר לא נשאר בטלפון
   if (chat) chat.close(); else forgetChat(sessionStorage);
-  training.hideToast(); training.forgetTyped(); forgetVideos(); forgetNutrition(); forgetAgent(); agent?.close(); keepFrom(null);
+  training.hideToast(); training.forgetTyped(); forgetVideos(); forgetNutrition(); forgetWeek(); forgetAgent(); agent?.close(); keepFrom(null);
   user = profile = store = food = activities = chat = agent = null;
   state = "guest";
   render();
