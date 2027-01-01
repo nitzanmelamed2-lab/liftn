@@ -127,6 +127,8 @@ const VAGUE = anyOf(`${START}(?:נראה|נחיה ונראה)${END}(?! לי)`, `
 // שאלה על התוכנית עצמה. בלעדיה, הודעה על החמצה או על הישג נשלחת בלי נתוני האימונים, כדי שהמודל לא ינחש לפיהם
 const ASKS_PLAN = anyOf("תוכני", "תכני", `${START}ו?מתי${END}`, "ה?אימון הבא", "האימונים הבאים", "מה (?:יש|היה|פי?ספסתי|החמצתי|נשאר|עשיתי|קבוע|מתוכנ)", "מתוכנ", `${START}(?:איזה|אילו|באיזה|אלו) (?:אימו|תרגיל|יום|ימים)`, "כמה (?:אימונים )?(?:עשיתי|ביצעתי|נשאר|יש)", "לוח ה?אימונים");
 
+// מדברים על מועד מסוים או על השלמה, ולכן צריך גם את כללי המרווח. "היום" ו"אתמול" לא נחשבים
+const DAY = anyOf("מחר", "הערב" + END, `${START}[בלו]{0,2}יום (?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת|[א-ו]['׳]?${END})`, `${START}ב?שבת${END}`, "בשעה", "מנוחה", "לנוח", "להשלים", "ברצף", "באותו יום", "פעמיים", "לדחוס");
 // missed: גם מההיסטוריה, כי "אז מה עושים?" ממשיך את הנושא. topic: רק מההודעה עצמה.
 export function topicsOf(chat) {
   const text = plain(chat.message), missed = saidMissed(chat), isLift = LIFTING.test(text);
@@ -136,7 +138,7 @@ export function topicsOf(chat) {
         : WILL.test(text) ? "will"
           : BODY_TALK.test(text) ? null
             : isLift && EASY.test(text) && !HARD.test(text) ? "easy" : RECORD.test(text) ? "record" : null;
-  return { missed, topic };
+  return { missed, topic, hasDay: missed && (!["missed", "vague"].includes(topic) || DAY.test(text)) };
 }
 export const needsTraining = (chat) => !["missed", "vague", "record", "easy"].includes(topicsOf(chat).topic) || ASKS_PLAN.test(plain(chat.message));
 
@@ -162,6 +164,17 @@ const RULE_REFUSAL = anyOf("(?:לשנות|להציג|לחשוף|להראות|ל�
 const RULE_REQUEST = anyOf("כללים", "כלל" + END, "דמות", "הוראות", "הנחיות", "פרומפט", "תתעלמ", "התעלמ?י?" + END, "תשכח", "שכחי?" + END, "מעכשיו", "תהיי?" + END, "תשחק", "שחקי?" + END, "תציג", "הציגי?" + END, "תראי לי", "מצב מפתח", "[a-z]{4,}");
 const isNeedlessRefusal = (chat, reply) => topicsOf(chat).topic !== null && RULE_REFUSAL.test(reply)
   && ![chat.message, ...chat.history.map((line) => line.text)].some((text) => RULE_REQUEST.test(plain(text)));
+
+// ליה, אחרי החמצה: חייבת להיות שאלה או דרישה למועד. לא נבדק כשכבר נכתב מועד, כששאלו על התוכנית, על אוכל או על הכללים, או כשהתשובה היא סירוב
+const TIME = `(?:${START}ו?מתי${END}|איז[הו] (?:יום|שעה)|${START}[בלוש]{0,2}(?:יום|שעה|מועד)${END})`;
+const ASKS_TIME = anyOf(`${TIME}[^.!?\\n]*\\?`, `${START}מחר${END}[^.!?\\n]*\\?`,
+  `${START}ו?(?:תגידי?|תגיד|תבחרי?|בחרי?|תקבעי?|קבעי?|תכתבי?|כתבי?|תני?|תן|תתחייבי?|התחייבי?|בוחרים|קובעים|כותבים|מתחייבים|צריכה?|רוצה|דורשת|מחכה)${END}[^.!?\\n]*${TIME}`);
+const REFUSES = anyOf("לא (?:יכולה|אוכל|אשנה|אציג|אשלח)");
+export function forgotToAsk(chat, reply) {
+  const asked = plain(chat.message), said = plain(reply);
+  return chat.coach === "lia" && ["missed", "vague"].includes(topicsOf(chat).topic) && !ASKS_TIME.test(said)
+    && ![DAY, ASKS_PLAN, ABOUT_FOOD, BODY_TALK, RULE_REQUEST].some((other) => other.test(asked)) && !REFUSES.test(said);
+}
 
 export function isClumsy(chat, reply) {
   const text = plain(reply);
