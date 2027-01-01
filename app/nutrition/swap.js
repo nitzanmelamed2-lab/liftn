@@ -1,6 +1,9 @@
 // החלפה באותן קלוריות (NUT-07), בלי מסך: איזו כמות של מאכל אחר נותנת אותן קלוריות, בהפרש של עד 5%. כמות לא סבירה לא מוצעת.
 import { GRAM, fromFood, fromRecipe, valuesOf } from "./diary.js";
+import { drawingOf } from "./drawings.js";
 import { fromOwn } from "./own.js";
+import { usualCodes } from "./parse.js";
+import { tokens } from "./search.js";
 
 export const CLOSE = 0.05, LEAST_KCAL = 20;
 const HALVES = [1, 1.5, 0.5, 2, 2.5, 3];
@@ -8,6 +11,19 @@ const HALVES = [1, 1.5, 0.5, 2, 2.5, 3];
 const PACK = /אריזה|חבילה|קופסה|קרטון|בקבוק|צנצנת|חפיסה|מאד|ראש|טבליה|טיפה|מצקת/;
 const DENSE = 550, DENSE_MOST = 40, MOST = 500, UNKNOWN_MOST = 300, FEWEST = 10; // גרמים. מעל DENSE קלוריות ל-100 גרם: שמן, חמאה, אגוזים
 export const notReady = (name) => /לא מבושל|מיובש|אבק|קמח|תרכיז|יבש|תינוקות|חלב אם|עם קליפה|עם עצם|עם עצמות|עם גלעין/.test(name);
+
+// הצעות דומות (לפני שמחפשים): נפוצים קודם, ואז השמות הפשוטים. מאכל נדיר נמצא רק בחיפוש
+const RARE = new RegExp(["תרנגול הודו", "ברווז", "אווז", "שליו", "יען", "בופאלו", "נאקות", "גמלים", "ארנבת?", "סוס", "בשר עז", "חזיר", "מוח", "לשון", "לב", "טחול", "קורקבנים?", "מוס", "סביצ'ה", "סורימי", "ביצי דגים", "עוף, (?:עור|גב)", "ביצה שלמה (?:בלי|עם) קליפה", "מיובשת?", "מסוכר", "משוחזר", "מפוסטר", "אבקה", "חלבון", "חלמון", "לתעשייה", "קליפה$"]
+  .map((part) => `(?<![א-ת])${part}(?![א-ת])`).join("|")); // "ביצה שלמה בלי קליפה" היא ביצה לא מבושלת
+const WORKED = /מונבט|מטוגן|מטוגנ|כבוש|מעושן|משומר|במילוי|ממולא|בבלילה|מקדונלדס|(?<!או )קפוא|לא מבושל|רוטב|ברסק|(?<![א-ת])עם (?!מלח)|בשמן|מרגרינה/;
+export const isRare = (name) => RARE.test(name);
+let usual = null;
+export function alikeOrder(foods, name) {
+  usual ??= new Set(usualCodes());
+  const kindOf = (text) => drawingOf(text).replace("omelette", "egg"), kind = kindOf(name), words = tokens(name);
+  const score = (food) => (kindOf(food.name) === kind ? 0 : 1000) + (usual.has(String(food.code)) ? 0 : 100) + (WORKED.test(food.name) ? 50 : 0) + tokens(food.name).length - 6 * new Set(tokens(food.name).filter((word) => words.includes(word))).size;
+  return foods.filter((food) => !isRare(food.name) && !notReady(food.name)).map((food) => [score(food), food]).sort((a, b) => a[0] - b[0]).map(([, food]) => food);
+}
 
 export function amountFor(source, kcal) {
   const fits = (item) => { const got = valuesOf(item).kcal; return got !== undefined && Math.abs(got - kcal) <= kcal * CLOSE; };

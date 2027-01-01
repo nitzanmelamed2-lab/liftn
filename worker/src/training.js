@@ -26,7 +26,8 @@ const FIRESTORE = "https://firestore.googleapis.com";
 // למסמך users/{uid} עצמו אין כלל, והוא נחסם. קוראים רק מסמכים שמתחתיו, כמו ב-app/data.js
 const userPath = ({ uid, projectId, origin }) => `${origin}/v1/projects/${projectId}/databases/(default)/documents/users/${encodeURIComponent(uid)}`;
 
-// מחזירה { ok: true, plan, weeks, workouts, activities }, או { ok: false } אם משהו נכשל. plan: null כשאין תוכנית.
+// light: "ללא יעדים" או כאב בשאלון, גם כשעוד אין תוכנית. נשאר כאן ולא נשלח הלאה.
+// מחזירה { ok: true, plan, weeks, workouts, activities, light }, או { ok: false } אם משהו נכשל. plan: null כשאין תוכנית.
 export async function readTraining({ uid, token, projectId, now = new Date(), origin = FIRESTORE }) {
   const user = userPath({ uid, projectId, origin });
   const options = { headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS) };
@@ -52,16 +53,19 @@ export async function readTraining({ uid, token, projectId, now = new Date(), or
   const run = (structuredQuery) => fetch(`${user}:runQuery`, { ...options, method: "POST", body: JSON.stringify({ structuredQuery }) });
   const rowsOf = async (response) => (await response.json()).filter((row) => row.document).map((row) => fieldsOf(row.document));
   try {
-    const [plan, workouts, activities, ...weeks] = await Promise.all([
+    const [plan, workouts, activities, profile, ...weeks] = await Promise.all([
       fetch(`${user}/trainingPlan/current?${mask}`, options),
       run(query),
       run(activityQuery),
+      fetch(`${user}/profile/main?mask.fieldPaths=noTargets&mask.fieldPaths=pauseLoadChanges`, options),
       ...[sunday, addDays(sunday, 7)].map((from) => fetch(`${user}/weekPlans/${from}?${weekMask}`, options)),
     ]);
-    if ([plan, ...weeks].some((r) => !r.ok && r.status !== 404) || !workouts.ok || !activities.ok) return { ok: false };
+    if ([plan, profile, ...weeks].some((r) => !r.ok && r.status !== 404) || !workouts.ok || !activities.ok) return { ok: false };
     const data = plan.ok ? fieldsOf(await plan.json()) : null;
+    const answers = profile.ok ? fieldsOf(await profile.json()) : {};
     return {
       ok: true,
+      light: answers.noTargets === true || answers.pauseLoadChanges === true,
       plan: Array.isArray(data?.sessions) ? data : null,
       weeks: await Promise.all(weeks.filter((r) => r.ok).map(async (r) => fieldsOf(await r.json()))),
       workouts: await rowsOf(workouts),
@@ -138,10 +142,10 @@ export function summarize({ ok, plan, weeks = [], workouts, activities = [] }, n
 }
 
 // מה שמחליף סגנון או מוסיף הודעה בקוד, ולא מגיע ל-Gemini
-export function cautionOf({ ok, plan, workouts }, now = new Date()) {
-  if (!ok) return { hasPain: false, isCareful: false };
+export function cautionOf({ ok, plan, workouts, light }, now = new Date()) {
+  if (!ok) return { hasPain: false, isCareful: true }; // לא ידוע אם יש כאב או "ללא יעדים", ולכן לא דוחפים
   const hasPain = painNow(workouts.filter((w) => typeof w.date === "string"), todayInIsrael(now)).areas.length > 0;
-  return { hasPain, isCareful: hasPain || plan?.basis?.light === true };
+  return { hasPain, isCareful: hasPain || light === true || plan?.basis?.light === true };
 }
 
 // ---- נתונים מומצאים לדף הבדיקה, במקום הקריאה. רק לחשבונות בדיקה (index.js) ----

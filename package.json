@@ -7,7 +7,7 @@
   },
   "scripts": {
     "build:ui": "node tools/ui/build.mjs",
-    "test:app": "node --test tests/bidi.test.js tests/body.test.js tests/onboarding.test.js tests/theme.test.js tests/workouts.test.js tests/store.test.js tests/agent.test.js tests/chat.test.js tests/videos.test.js tests/nutrition.test.js tests/diary.test.js tests/menu.test.js tests/write.test.js tests/photo.test.js tests/activities.test.js tests/progress.test.js",
+    "test:app": "node --test tests/bidi.test.js tests/body.test.js tests/onboarding.test.js tests/theme.test.js tests/workouts.test.js tests/store.test.js tests/agent.test.js tests/chat.test.js tests/videos.test.js tests/nutrition.test.js tests/diary.test.js tests/menu.test.js tests/drawings.test.js tests/write.test.js tests/photo.test.js tests/activities.test.js tests/steps.test.js tests/progress.test.js tests/day.test.js",
     "test:e2e": "firebase emulators:exec --only auth,firestore --project demo-liftn \"node --test tests/e2e/app.test.js\"",
     "test:rules": "firebase emulators:exec --only firestore --project demo-liftn \"node --test --test-concurrency=1 tests/firestore.rules.test.js tests/training.rules.test.js\"",
     "test:agent": "firebase emulators:exec --only firestore --project demo-liftn \"node --test agent/test/*.test.js\""

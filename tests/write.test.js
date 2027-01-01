@@ -7,7 +7,7 @@ import { toFood } from "../app/nutrition/foods.js";
 import { fromOwn, shownPer, toPer, warnings } from "../app/nutrition/own.js";
 import { MAX_ROWS, createReader, usualCodes } from "../app/nutrition/parse.js";
 import { RECIPES } from "../app/nutrition/recipes.js";
-import { prepare } from "../app/nutrition/search.js";
+import { prepare, search } from "../app/nutrition/search.js";
 import { amountFor, proteinChange, proteinText } from "../app/nutrition/swap.js";
 
 const foods = JSON.parse(readFileSync("app/nutrition/foods.json", "utf8")).foods.map(toFood), byCode = new Map(foods.map((food) => [food.code, food]));
@@ -120,4 +120,73 @@ test("NUT-07: החלפה בהפרש של עד 5%, ובלי כמות לא סבי�
   assert.equal(amountFor({ kind: "own", food: own[0] }, 600).amount, 2); assert.equal(amountFor({ kind: "own", food: own[1] }, 400).amount, 100); assert.equal(amountFor({ kind: "own", food: { ...own[0], per: {} } }, 300), null);
   const recipe = { ...fromRecipe(RECIPES[0]), amount: 1 }, egg = { ...fromFood(byCode.get("1564")), amount: 100 };
   assert.equal(proteinChange(recipe, recipe), 0); assert.equal(proteinChange(recipe, { ...egg, per: { kcal: 1 } }), null); assert.equal(proteinText(-3.2), "חלבון: 3.2 ג׳ פחות"); assert.equal(proteinText(4), "חלבון: 4 ג׳ יותר"); assert.match(proteinText(null), /אין נתון/);
+});
+
+test("NUT-06: טקסט שנקטע באמצע. מילת קישור בסוף לא נחשבת, והמאכל שלפניה מזוהה", () => {
+  const same = (cut, whole) => assert.deepEqual(read(cut).map(({ text, ...row }) => row), read(whole).map(({ text, ...row }) => row), cut);
+  for (const whole of ["עוף צלוי", "ביצה", "שתי ביצים", "אורז", "קפה עם סוכר", "2 פרוסות לחם", "ביצה וקפה"]) for (const word of ["עם", "בלי", "ללא", "ו", "ו-", "של", "או", "עם בלי"]) same(`${whole} ${word}`, whole);
+  check([["עוף צלוי עם", /עוף/], ["ביצה ו", /^1 יחידה \| ביצה קשה/], ["שתי ביצים ו", /^2 יחידה \| ביצה קשה/], ["אורז בלי", /\| אורז לבן, מבושל/], ["ביצה ו לחם", /ביצה קשה/, /לחם לבן/], ["אורז עם ועוף", /אורז לבן/, /עוף/], ["כוס של", "unknown"]]);
+  for (const text of ["עם", "בלי", "ללא", "ו", "ו-", "של", "עם בלי", " ", ","]) assert.deepEqual(read(text), [], text);
+  // המילים עדיין עובדות באמצע
+  check([["קפה עם חלב", /קפה/, /חלב 3%/], ["קפה בלי סוכר", /קפה/]]); assert.match(read("קפה בלי סוכר")[0].notes.join(), /לא הוספנו: סוכר/);
+});
+
+test("NUT-06: שום קיצוץ של משפט רגיל, אות אחרי אות, לא זורק שגיאה", () => {
+  const sentences = ["אכלתי שתי ביצים, חצי אבוקדו וקפה עם חלב", "עוף צלוי עם אורז ובלי רוטב", "לא אכלתי לחם, אלא רק סלט עם שמן זית", "2 פרוסות לחם עם גבינה צהובה וכוס של מיץ תפוזים", "קפה עם סוכר עם חלב ו-3 עוגיות", "לא גמרתי את הפיצה (1/2) + קולה", "200 גרם חזה עוף עם כף וחצי טחינה", "עלי גפן ממולאים באורז ללא שמן"];
+  let count = 0;
+  for (const sentence of sentences) for (let end = 0; end <= sentence.length; end++) for (const text of [sentence.slice(0, end), sentence.slice(end)]) {
+    let rows; assert.doesNotThrow(() => { rows = read(text); }, `״${text}״`); count++;
+    for (const row of rows) { assert.ok(["ok", "unknown", "skipped"].includes(row.state), text); assert.ok(typeof row.text === "string" && !/undefined|NaN/.test(JSON.stringify(row)), text); }
+  }
+  assert.ok(count > 500);
+});
+
+test("NUT-06: עוף הוא בשר עוף, ולא פאי, עור או איבר פנימי", () => {
+  const plain = /\| בשר עוף, נאכל ללא העור/;
+  check([["עוף", plain], ["עוף צלוי", plain], ["עוף מבושל", plain], ["עוף בתנור", plain], ["אורז עם עוף", /\| אורז לבן, מבושל/, plain], ["עוף עם אורז", plain, /\| אורז לבן, מבושל/], ["סלט ועוף", /סלט ירקות/, plain], ["150 גרם עוף", /^150 גרם \| בשר עוף, נאכל ללא/], ["חזה עוף", /חזה אפוי/], ["כנפיים", /כנף.*צלוי/], ["פרגית", /פרגיות/],
+    // מי שכתבה במפורש מקבלת את זה
+    ["פאי עוף", /\| פאי עוף/], ["עור עוף", /עור, צלוי/], ["כבד עוף", /\| כבד עוף/], ["אורז עם ירקות", /^1 מנה \| /]]);
+  for (const text of ["עוף", "עוף צלוי", "אורז עם עוף"]) assert.ok(read(text).every(({ notes }) => !notes.join().includes("לא מצאנו בדיוק")), text);
+});
+
+test("NUT-06: ללא גלוטן ודל לקטוז הם חלק מהשם. בלי גרסה כזאת השורה לא מזוהה, ולא מוחלפת ברגילה", () => {
+  for (const less of ["ללא גלוטן", "בלי גלוטן", "נטול גלוטן", "ללא-גלוטן"]) {
+    check([[`לחם ${less}`, /לחם לבן, ללא גלוטן$/], [`פסטה ${less}`, /פסטה, קמח תירס, ללא גלוטן, מבושל$/], [`קרקר ${less}`, /לחמית ללא גלוטן/], [`פירורי לחם ${less}`, /פירורי לחם ללא גלוטן/], ...["פיתה", "עוגיות", "לחמניה", "פנקייק", "כריך", "טוסט", "קוסקוס", "לחם מלא"].map((name) => [`${name} ${less}`, "unknown"]), [less, "unknown"]]);
+    assert.doesNotMatch(read(`לחם ${less}`)[0].notes.join(), /לא הוספנו/);
+  }
+  for (const less of ["ללא לקטוז", "בלי לקטוז", "דל לקטוז", "נטול לקטוז"]) check([[`חלב ${less}`, /\| חלב 2% שומן, כולל דל לקטוז/], [`יוגורט ${less}`, "unknown"], [`גבינה צהובה ${less}`, "unknown"], [`חלב 1% ${less}`, "unknown"], [`קפה עם חלב ${less}`, /קפה/, /דל לקטוז/]]);
+  // דל לקטוז במקום ללא לקטוז: מסומן לבדיקה
+  assert.match(read("חלב ללא לקטוז")[0].notes.join(), /לא מצאנו בדיוק/); assert.doesNotMatch(read("חלב דל לקטוז")[0].notes.join(), /לא מצאנו בדיוק/);
+  check([["לחם ללא גלוטן עם חמאה", /ללא גלוטן/, /חמאה/], ["פסטה עם רוטב ללא גלוטן", /ללא גלוטן/, "unknown"], ["קפה בלי סוכר", /קפה/]]); assert.match(read("קפה בלי סוכר")[0].notes.join(), /לא הוספנו: סוכר/);
+  // הבחירה הידנית מציעה רק גרסאות כאלה
+  for (const text of ["פיתה ללא גלוטן", "לחם בלי גלוטן"]) { const list = options(text); assert.ok(list.length > 3); assert.ok(list.every(({ food }) => /ללא\s+גלוטן/.test(food?.name ?? "")), text); } assert.match(options("לחם בלי גלוטן")[0].food.name, /^לחם/);
+  // מוצר אישי עם השם הזה
+  const mine = createReader({ index: prepare(foods), own: [{ id: "pita", name: "פיתה ללא גלוטן", unit: "יחידה", per: { kcal: 200 } }], recipes: [] }); for (const text of ["פיתה ללא גלוטן", "פיתה בלי גלוטן"]) assert.equal(mine.read(text)[0].pick.own, "pita");
+});
+
+test("NUT-06: מאכלים יומיומיים שזוהו כמאכל אחר", () => {
+  check([["הודו", /בשר הודו.*צלוי/], ["בשר", /בשר בקר, מבושל/], ["בשר טחון", /בשר בקר, טחון/], ["סטייק", /סטייק בשר בקר/], ["קבב", /מבשר בקר/], ["דג", /דג בקלה אפוי/], ["תפוח אדמה אפוי", /תפוחי אדמה, אפויים/], ["פירה", /פירה/], ["אגוזים", /אגוזי מלך/], ["מרק ירקות", /^1 מנה בינונית \| מרק ירקות, תפו"א/], ["קוסקוס עם ירקות", /קוסקוס/, /ירקות מבושלים/],
+    ["טוסט", /^2 פרוסה בינונית \| לחם לבן, קלוי/], ["2 כריכים", /^4 פרוסה בינונית \| לחם לבן/], ["כריך עם חביתה", /לחם לבן/, /חביתה/], ["כריך ביצה", /לחם לבן/, /ביצה קשה/], ["טוסט גבינה", /קלוי/, /גבינה צהובה/], ["כריך טונה וביצה", /^1 מנה \| /], ["סלט עם שמן זית", /סלט ירקות ישראלי/]]);
+});
+
+test("NUT-06: פירות ופשטידה הם כלליים מדי. לא מזוהים, ואפשר לבחור לבד", () => {
+  check([...["פרי", "פירות", "פרות", "פירות טריים", "פירות חתוכים", "2 פירות", "200 גרם פירות", "כוס פירות", "פשטידה", "פשטידות", "2 חתיכות פשטידה"].map((text) => [text, "unknown"]),
+    ["יוגורט עם פירות", /יוגורט/, "unknown"], ["יוגורט ופירות", /יוגורט/, "unknown"], ["פירות עם יוגורט", "unknown", /יוגורט/], ["פשטידה וסלט", "unknown", /סלט/],
+    // מה שנשאר כמו קודם
+    ["פירה", /תפוחי אדמה, פירה/], ["שניצל עם פירה", /שניצל/, /תפוחי אדמה, פירה/], ["סלט פירות", /\| סלט פירות/], ["פירות יבשים", /\| פירות יבשים/], ["יוגורט עם פירות יבשים", /יוגורט/, /\| פירות יבשים/], ["פירות יער", /\| פירות יער/], ["פשטידת תרד", /\| פשטידת תרד/], ["פשטידת ירקות", /\| פשטידת ירקות/]]);
+  const names = (text) => options(text).map((x) => x.food?.name).filter(Boolean);
+  for (const text of ["פרי", "פירות", "פירות חתוכים"]) { assert.ok(names(text).length > 3); assert.ok(names(text).every((name) => /פירות/.test(name)), text); }
+  for (const text of ["פשטידה", "פשטידות"]) { assert.ok(names(text).length > 3); assert.ok(names(text).every((name) => /^פשטידת/.test(name)), text); }
+});
+
+test("NUT-05, NUT-06, NUT-11: קיצור מילים לא הופך מאכל אחד לאחר", () => {
+  const { match } = createReader({ index: prepare(foods), recipes: RECIPES }), PAIRS = [["פירות", "פירה"], ["חלבה", "חלב"], ["לבנה", "לבן"], ["פרי", "פריכיות"], ["תה", "תות"], ["שמן", "שמנת"], ["שום", "שומשום"], ["מלח", "מלוח"], ["מלון", "מלפפון"], ["כרוב", "כרובית"], ["סלק", "סלרי"], ["צנון", "צנונית"], ["אפרסק", "אפרסמון"], ["במיה", "במבה"], ["דבש", "דג"]];
+  const code = (text) => JSON.stringify(read(text)[0].pick ?? null);
+  for (const [a, b] of PAIRS) { assert.notEqual(code(a), code(b), `${a}, ${b}`); if (match(a)) assert.notEqual(match(a).code, match(b)?.code, `${a}, ${b}`); }
+  check([["חלבה", /\| חלבה פשוטה/], ["חלבה בלי סוכר", /\| חלבה ללא סוכר/], ["לחם עם חלבה", /לחם/, /\| חלבה/], ["חלב", /\| חלב 3%/], ["קפה עם חלב", /קפה/, /\| חלב 3%/], ["לבנה", /\| לאבנה/], ["לחם עם לבנה", /לחם/, /\| לאבנה/], ["2 כפות לבנה", /\| לאבנה/], ["גבינה לבנה", /\| גבינה לבנה/], ["לחם עם גבינה לבנה", /לחם/, /\| גבינה לבנה/], ["לבן", /\| לבן/]]);
+  // רבים ויחיד עדיין אותו מאכל
+  for (const [a, b] of [["ביצה", "ביצים"], ["עגבניה", "עגבניות"], ["בננה", "בננות"], ["תפוח", "תפוחים"], ["עוגיה", "עוגיות"], ["בטטה", "בטטות"], ["קציצה", "קציצות"], ["תמר", "תמרים"]]) assert.equal(code(a), code(b), `${a}, ${b}`);
+  for (const text of ["פירות", "פרי", "פשטידה"]) assert.equal(match(text), null, text);
+  assert.match(match("חלבה").name, /^חלבה/); assert.match(match("לבנה").name, /^לאבנה/);
+  const found = search(prepare(foods), "חלבה").foods; assert.ok(found.length && found.every(({ name }) => /חלבה/.test(name)));
 });

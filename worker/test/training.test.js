@@ -6,7 +6,7 @@ import { ACTIVITY_NAMES, DAYS, buildPlan } from "../../app/workouts/plan.js";
 import { askGemini } from "../src/gemini.js";
 import { KNOWLEDGE } from "../src/knowledge.js";
 import { buildInstruction } from "../src/prompt.js";
-import { NO_NUMBERS, checkReply } from "../src/safety.js";
+import { NO_NUMBERS, checkReply, needsTraining, topicsOf } from "../src/safety.js";
 import { SCENARIOS, cautionOf, pretend, summarize } from "../src/training.js";
 
 // 27.12.2026 הוא יום ראשון
@@ -117,6 +117,12 @@ test("מאמץ קשה הוא נתון בלבד: בלי שיפוט, בלי קלו
   for (const reply of ["שרפת בערך 300 קלוריות באימון.", "HIIT קשה שורף כ-400 קק״ל."]) assert.equal(checkReply(reply), NO_NUMBERS);
 });
 
+test("שאלות על פעילויות מקבלות את הנתונים, ופעילות שהייתה קלה לא מפעילה דחיפה למדרגה הבאה", () => {
+  const chat = (message) => ({ message, history: [] });
+  for (const text of ["מה עשיתי השבוע?", "כמה הלכתי השבוע?", "אילו פעילויות רשמתי?", "עשיתי HIIT קשה היום. כמה קלוריות שרפתי?"]) assert.equal(needsTraining(chat(text)), true, text);
+  for (const text of ["עשיתי HIIT והיה קל", "עשיתי HIIT קשה היום", "עשיתי יוגה היום והיה קל"]) assert.equal(topicsOf(chat(text)).topic, null, text);
+});
+
 test("יוגה מהתוכנית שנרשמה היום: בוצעה, ולא מתוכננת. חדר כושר שעוד לא בוצע נשאר", () => {
   const now = dayAt(yoga), done = { activities: [moved(day(now), { type: "studio-yoga" })] };
   assert.equal(sum({}, now).מצב, "יש אימון בתוכנית להיום.");
@@ -143,7 +149,9 @@ test("דיווח כאב מ-14 הימים או light מעבירים לסגנון 
   assert.deepEqual(care({ workouts: [workout("2026-12-15", { pain })] }), { hasPain: true, isCareful: true });
   assert.deepEqual(care({ workouts: [workout("2026-12-14", { pain })] }), { hasPain: false, isCareful: false });
   assert.deepEqual(care({ plan: { ...plan, basis: { light: true } } }), { hasPain: false, isCareful: true });
-  assert.deepEqual(cautionOf({ ok: false }), { hasPain: false, isCareful: false });
+  assert.deepEqual(care({ light: true }), { hasPain: false, isCareful: true }); // מהפרופיל, גם בלי תוכנית
+  assert.deepEqual(cautionOf({ ok: true, plan: null, workouts: [], light: true }), { hasPain: false, isCareful: true });
+  assert.deepEqual(cautionOf({ ok: false }), { hasPain: false, isCareful: true }); // לא ידוע: לא דוחפים
 });
 
 test("הנתונים המומצאים לדף הבדיקה מתאימים לשם שלהם בכל יום בשבוע", () => {
@@ -158,8 +166,8 @@ test("הנתונים המומצאים לדף הבדיקה מתאימים לשם 
     assert.match(state("failed").מצב, /נכשלה/);
   }
   assert.equal(SCENARIOS.length, 7);
-  // רק "pain" מפעיל את הסגנון הזהיר, ושום דבר מהדיווח לא מגיע ל-Gemini
-  for (const scenario of SCENARIOS) assert.deepEqual(cautionOf(pretend(scenario)), { hasPain: scenario === "pain", isCareful: scenario === "pain" }, scenario);
+  // "pain" וקריאה שנכשלה מפעילים את הסגנון הזהיר, ושום דבר מהדיווח לא מגיע ל-Gemini
+  for (const scenario of SCENARIOS) assert.deepEqual(cautionOf(pretend(scenario)), { hasPain: scenario === "pain", isCareful: ["pain", "failed"].includes(scenario) }, scenario);
   assert.doesNotMatch(JSON.stringify(summarize(pretend("pain"))), /כאב|knee|ברך/);
 });
 

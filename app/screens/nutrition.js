@@ -11,18 +11,19 @@ import { GRAM, amountProblem, fromFood, fromRecipe, mealNow, mealOfRecipe } from
 import { MINE } from "../nutrition/own.js";
 import { pictureOf } from "../nutrition/pictures.js";
 import { recipeOf } from "../nutrition/recipes.js";
-import { addForm, careful, dayCard, dayNav, dayPath, itemScreen, mealList, openDay, otherDay, targetOffer, valuesText, waterCard } from "./diary.js";
+import { dayNav } from "./dates.js";
+import { addForm, careful, dayCard, dayPath, itemScreen, mealList, openDay, otherDay, targetOffer, valuesText, waterCard } from "./diary.js";
 import { MEALS_PATH, NEW, draftOf, mealEditor, mealScreen, mealsScreen, partForm } from "./meals.js";
 import { prepare, search } from "../nutrition/search.js";
 import { menuPath, menuScreen } from "./menu.js";
 import { NEW_OWN, OWN_PATH, favoriteButton, ownEditor, ownList, ownRow, ownScreen } from "./own.js";
+import { art, dishThumb, mealIcon, thumb } from "./pictures.js";
 import { swapScreen } from "./swap.js";
 import { PHOTO_PATH, forgetPhoto, photoScreen } from "./photo.js";
 import { WRITE_PATH, writeScreen } from "./write.js";
 import { targetScreen } from "./target.js";
 
 const HOME = "nutrition", RECIPES = "nutrition/recipes", FOODS = "nutrition/foods", PAGE = 30;
-const ICONS = { בוקר: "coffee", צהריים: "bowl-food", ערב: "cooking-pot", נשנוש: "carrot", קינוח: "cookie", תוספת: "leaf" };
 const NOT_CERTIFIED = "הכשרות לפי המרכיבים בלבד. זו לא תעודת כשרות.";
 
 // menu, draft, into: התפריט המוצע, והארוחה השמורה שעורכים (menu.js, meals.js).
@@ -35,23 +36,12 @@ export function forgetNutrition() { forgetPhoto(state); state = fresh(); }
 
 // ---- חלקים משותפים ----
 const top = (...content) => el("div", { class: "topbar" }, ...content, me());
-const thumb = (name, tone = 0) => el("span", { class: "thumb", "data-tone": tone % 3 }, icon(name, 30));
 const out = (href, ...content) => el("a", { href, target: "_blank", rel: "noopener" }, ...content, el("span", { class: "sr-only" }, " (נפתח בלשונית חדשה)"));
-// תמונה אם יש, ואייקון אם אין או אם היא לא נטענה. loading לפני src, אחרת חלק מהדפדפנים טוענים את כולן מיד
-function dishThumb(recipe, tone) {
-  const box = thumb(ICONS[recipe.meal], tone), src = pictureOf(recipe.id, "small");
-  if (src) {
-    const drawn = box.firstChild, image = el("img", { loading: "lazy", decoding: "async", src, alt: "", width: 62, height: 62 });
-    image.addEventListener("error", () => image.replaceWith(drawn));
-    drawn.replaceWith(image);
-  }
-  return box;
-}
 function dishPicture(recipe) {
   const src = pictureOf(recipe.id);
   if (!src) return null;
   const figure = el("figure", { class: "stack !gap-1.5" }, el("img", { class: "block w-full max-w-[501px] aspect-[4/3] object-cover rounded-card shadow-card", src, alt: "", width: 800, height: 600 }), el("figcaption", { class: "hint" }, "תמונת המחשה שנוצרה ב-AI"));
-  figure.firstChild.addEventListener("error", () => figure.replaceWith(thumb(ICONS[recipe.meal])));
+  figure.firstChild.addEventListener("error", () => figure.replaceWith(thumb(mealIcon(recipe))));
   return figure;
 }
 const minutes = (n) => `${n} דקות`;
@@ -154,7 +144,7 @@ function recipePage(context, id) {
   const adapted = recipe.source === "NHLBI" && !recipe.nutritionEstimated && recipe.translated.includes("הותאם"), warning = notKosher(recipe);
   return el("main", { class: "page with-nav" }, top(backButton("חזרה", () => back(state.from === RECIPES ? RECIPES : state.from, id))),
     !careful(profile) && !state.into && addingTo(context).note,
-    dishPicture(recipe) ?? thumb(ICONS[recipe.meal]),
+    dishPicture(recipe) ?? thumb(mealIcon(recipe)),
     el("h1", { tabindex: "-1" }, recipe.name),
     el("p", { class: "hint" }, [recipe.meal, ...recipe.styles].join(" · ")),
     !careful(profile) && favoriteButton(context, `recipe:${id}`),
@@ -180,14 +170,14 @@ function foodList({ profile, food: diary }) {
   const full = !careful(profile), own = full ? prepare(diary.ownFoods()) : [];
   const mine = state, status = el("p", { class: "font-strong", role: "status" }), place = el("div", { class: "stack" });
   const input = el("input", { class: "input", id: "food", type: "text", inputmode: "search", autocomplete: "off", enterkeyhint: "search", maxlength: 60, value: mine.query, "data-key": "food", "aria-describedby": "food-hint", oninput: () => { mine.query = input.value; mine.limit = PAGE; update(); } });
-  const row = (food, i) => el("li", {}, el("a", { class: "row plain", href: `#/${FOODS}/${food.code}`, "data-key": food.code }, words(food.name), go()));
+  const row = (food, i) => el("li", {}, el("a", { class: "row plain", href: `#/${FOODS}/${food.code}`, "data-key": food.code }, art("food", food.name), words(food.name), go()));
   let ready = false;
   // לפני שמקלידים: מועדפים ואחרונים (NUT-08)
   const PATHS = { food: FOODS, recipe: RECIPES, own: OWN_PATH }, KINDS = { food: "", recipe: "מתכון", own: MINE };
   function known(id, name) {
     const [kind, ref] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
     const text = kind === "food" ? foodOf(ref)?.name ?? name : kind === "recipe" ? recipeOf(ref)?.name : diary.ownFood(ref)?.name;
-    return text && PATHS[kind] && ((group) => el("li", {}, el("a", { class: "row plain", href: `#/${PATHS[kind]}/${ref}`, "data-key": group === "favorites" ? ref : `${group}-${ref}` }, words(text, KINDS[kind]), go())));
+    return text && PATHS[kind] && ((group) => el("li", {}, el("a", { class: "row plain", href: `#/${PATHS[kind]}/${ref}`, "data-key": group === "favorites" ? ref : `${group}-${ref}` }, art(kind, text, ref), words(text, KINDS[kind]), go())));
   }
   function before() {
     const stars = diary.favorites(), group = (key, title, list) => { const rows = list.map((make) => make && make(key)).filter(Boolean); return rows.length > 0 && el("section", { class: "part", "aria-labelledby": key }, el("h2", { id: key }, title), el("ul", { class: "stack !gap-2.5 wide-2" }, rows)); };

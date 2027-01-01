@@ -1,7 +1,7 @@
 // התפריט המוצע (REC-10, NUT-20, SAF-04): קוד קבוע, בלי מסך. מספרים סינתטיים.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MARGIN, NEAR_BEST, MOST, SHARES, buildMenu, goalOf, itemOf, openMeals, replaceRow, suits, sumOf } from "../app/nutrition/menu.js";
+import { MARGIN, NEAR_BEST, MOST, SHARES, USUAL_MOST, buildMenu, goalOf, itemOf, openMeals, replaceRow, suits, sumOf } from "../app/nutrition/menu.js";
 import { notKosher } from "../app/nutrition/recipe-filter.js";
 import { recipeOf } from "../app/nutrition/recipes.js";
 
@@ -65,4 +65,27 @@ test("אותו מספר נותן אותה הצעה, והערכים מהמתכו�
   const make = (seed) => JSON.stringify(buildMenu({ target: target(2100), meals: ALL, prefs: {}, seed }));
   assert.equal(make(5), make(5)); assert.ok(new Set([1, 2, 3, 4, 5].map(make)).size > 3);
   const item = itemOf({ id: "own-01", amount: 1.5 }); assert.deepEqual([item.kind, item.ref, item.amount, item.per.kcal], ["recipe", "own-01", 1.5, recipeOf("own-01").perServing.kcal]);
+});
+
+test("עד 2 מנות כשאפשר, בלי לפגוע בקלוריות ובחלבון (REC-10)", () => {
+  for (const prefs of PREFS) for (const [kcal, most] of [[1500, 0], [1800, 0], [2170, 0], [2500, .1], [3000, .45]]) {
+    let large = 0, all = 0;
+    for (const part of [.18, .22, .27]) for (let seed = 0; seed < 10; seed++) {
+      const t = target(kcal, part), { rows, fits } = buildMenu({ target: t, meals: ALL, prefs, seed }), sum = sumOf(rows);
+      assert.ok(fits && sum.kcal >= kcal && sum.kcal <= kcal * (1 + MARGIN)); assert.ok(Math.abs(sum.protein - t.protein) <= t.protein * NEAR_BEST, `${kcal} ${part}`);
+      large += rows.filter(({ amount }) => amount > USUAL_MOST).length; all += rows.length;
+    }
+    assert.ok(large / all <= most, `${kcal} ${JSON.stringify(prefs)}: ${large} מתוך ${all}`);
+  }
+});
+
+test("החלפה: קודם עד 2 מנות, וכשנגמרות האפשרויות בטווח גם יותר", () => {
+  const t = target(3000, .22), start = buildMenu({ target: t, meals: ALL, prefs: {}, seed: 2 }), seen = [], amounts = []; let rows = start.rows;
+  for (let i = 0; i < 20; i++) {
+    seen.push(rows.find(({ meal }) => meal === "dinner").id);
+    const next = replaceRow({ target: t, meals: ALL, prefs: {}, rows: start.rows, meal: "dinner", seen }); rows = start.rows.map((row) => (row.meal === "dinner" ? next : row));
+    const { kcal } = sumOf(rows); if (kcal >= t.kcal && kcal <= t.kcal * (1 + MARGIN)) amounts.push(next.amount);
+  }
+  const first = amounts.findIndex((x) => x > USUAL_MOST);
+  assert.ok(first > 0 && amounts.slice(first).every((x) => x > USUAL_MOST), amounts.join());
 });

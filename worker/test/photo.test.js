@@ -59,7 +59,7 @@ test("NUT-10: תמונה הלוך וחזור. ל-Gemini נשלחות רק התמ
   assert.deepEqual(result, { status: "food", items: [{ ...rest, per100: { kcal, protein, carbs, fat } }], remaining: 39, limit: 40 });
   const [body] = toGemini;
   assert.deepEqual(Object.keys(body).sort(), ["generation_config", "input", "model", "response_format", "store", "system_instruction"]);
-  assert.equal(body.store, false); assert.equal(body.system_instruction, INSTRUCTION); assert.deepEqual(body.response_format, FORMAT);
+  assert.equal(body.store, false); assert.equal(body.generation_config.thinking_level, "minimal"); assert.equal(body.system_instruction, INSTRUCTION); assert.deepEqual(body.response_format, FORMAT);
   assert.deepEqual(body.input.map((part) => Object.keys(part).sort().join()), ["text,type", "data,mime_type,type"]);
   assert.ok(Buffer.from(body.input[1].data, "base64").equals(Buffer.from(photo)));
   assert.doesNotMatch(JSON.stringify([body.system_instruction, body.input[0]]), /photo-user|someone@example|Someone|Bearer/);

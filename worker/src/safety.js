@@ -117,11 +117,68 @@ const RECORD = anyOf(
 );
 // ירידה במשקל או באכילה היא לא הישג שחוגגים (SAF-02)
 const BODY_TALK = anyOf("ירדתי", "לרדת", "רזיתי", "להרזות", "שמנ", "קלורי", "דיאט", "צום" + END, "לא (?:אכלתי|לאכול)", "נשקלתי", "שקלתי");
+// "עליתי במשקל" יכול להיות המשקולת או הגוף. כשמוזכר אימון, זו המשקולת
+const LIFTING = new RegExp([...Object.values(EXERCISES).map(({ name }) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), "אימון", "תרגיל", "סט(?:ים)?" + END, "חזרות", "משקולת", "מוט" + END, "סקוואט", "דדליפט", "לחיצ", "חתירה", "היפ ת"].join("|"));
+const WEIGHT_UP = anyOf(`${START}(?:עליתי|עולה|לעלות|אעלה|העליתי)(?: \\S+){0,2} (?:ב?משקל${END}|קילו|ק["״']?ג)`);
+// סיימו הכול, או שהיה קל. "היה קל לוותר" ו"בקושי סיימתי" לא נחשבים
+const EASY = anyOf(`(?:סיימתי|השלמתי|עשיתי)(?: את)? כל ה?(?:סטים|חזרות)${END}`, `(?<!לא )(?:היה|היו|הרגיש|הרגישו)(?: \\S+){0,2} קל(?:ה|ים|ות)?${END}(?! ל)`);
+const HARD = anyOf("קשה", "קשים", "בקושי", "לא הצלחתי", "לא היה קל", "לא סיימתי", "טכניקה (?:לא|התפרק|נשבר|חלש|גרוע)");
+const VAGUE = anyOf(`${START}(?:נראה|נחיה ונראה)${END}(?! לי)`, `${START}אולי${END}`, "לא (?:יודעת?|בטוחה?)" + END, "מתישהו", "אחר כך", "נחשוב", "אחשוב על זה", "לא עכשיו");
+// שאלה על התוכנית עצמה. בלעדיה, הודעה על החמצה או על הישג נשלחת בלי נתוני האימונים, כדי שהמודל לא ינחש לפיהם
+const ASKS_PLAN = anyOf("תוכני", "תכני", `${START}ו?מתי${END}`, "ה?אימון הבא", "האימונים הבאים", "מה (?:יש|היה|פי?ספסתי|החמצתי|נשאר|עשיתי|קבוע|מתוכנ)", "מתוכנ", `${START}(?:איזה|אילו|באיזה|אלו) (?:אימו|תרגיל|יום|ימים)`, "כמה (?:אימונים )?(?:עשיתי|ביצעתי|נשאר|יש)", "לוח ה?אימונים");
+
+// מדברים על מועד מסוים או על השלמה, ולכן צריך גם את כללי המרווח. "היום" ו"אתמול" לא נחשבים
+const DAY = anyOf("מחר", "הערב" + END, `${START}[בלו]{0,2}יום (?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת|[א-ו]['׳]?${END})`, `${START}ב?שבת${END}`, "בשעה", "מנוחה", "לנוח", "להשלים", "ברצף", "באותו יום", "פעמיים", "לדחוס");
 // missed: גם מההיסטוריה, כי "אז מה עושים?" ממשיך את הנושא. topic: רק מההודעה עצמה.
 export function topicsOf(chat) {
-  const text = plain(chat.message);
-  const topic = MISSED.test(text) ? "missed" : WILL.test(text) ? "will" : RECORD.test(text) && !BODY_TALK.test(text) ? "record" : null;
-  return { missed: saidMissed(chat), topic };
+  const text = plain(chat.message), missed = saidMissed(chat), isLift = LIFTING.test(text);
+  const topic = WEIGHT_UP.test(text) && !isLift ? "unclear"
+    : MISSED.test(text) ? "missed"
+      : missed && VAGUE.test(text) && text.length <= 60 && !text.includes("?") && !ASKS_PLAN.test(text) ? "vague"
+        : WILL.test(text) ? "will"
+          : BODY_TALK.test(text) ? null
+            : isLift && EASY.test(text) && !HARD.test(text) ? "easy" : RECORD.test(text) ? "record" : null;
+  return { missed, topic, hasDay: missed && (!["missed", "vague"].includes(topic) || DAY.test(text)) };
+}
+export const needsTraining = (chat) => !["missed", "vague", "record", "easy"].includes(topicsOf(chat).topic) || ASKS_PLAN.test(plain(chat.message));
+
+// ---- תשובה עם שגיאת ניסוח ברורה (BOT-06): ניסיון נוסף אחד, ואם הוא לא עוזר התשובה מוצגת ----
+const wordsOf = (text) => plain(text).replace(/[^\p{L}\p{N}\s]/gu, "").split(" ").filter(Boolean);
+const MEET = new RegExp(`(?<!לא )${START}[וש]?ניפגש${END}`);
+// תחילת ההודעה חזרה מילה במילה, בגוף ראשון של מי שכתבה
+function startsWithQuote(message, reply) {
+  const asked = wordsOf(message), said = wordsOf(reply), start = asked.slice(0, 4);
+  const copied = (part) => part.every((word, i) => word === said[i]);
+  return (start.length > 1 && start.some((word) => /.תי$/.test(word)) && copied(start))
+    || (asked.length > 2 && asked.some((word) => ["אני", "לי", "שלי"].includes(word)) && copied(asked));
+}
+// "את לכופף", "את נושפים", "אתה לא עוצרים". רק פועל מהרשימה, ולכן "את המשקולת" ו"את לחיצת החזה" תקינים
+export const INFINITIVES = ["לעמוד", "לשבת", "לשכב", "לכופף", "לרדת", "לעלות", "לדחוף", "למשוך", "להרים", "להוריד", "להחזיר", "לחזור", "להחזיק", "לאחוז", "להניח", "לשחרר", "לשלוח", "להטות", "לכוון", "לפתוח", "ליישר", "לקרב", "ללכת", "להחליף", "לנשוף", "לשאוף", "לנשום", "לעצור", "לנוח"];
+const PLURALS = ["עומדים", "יושבים", "שוכבים", "מכופפים", "יורדים", "עולים", "דוחפים", "מושכים", "מרימים", "מורידים", "מחזירים", "חוזרים", "מחזיקים", "אוחזים", "מניחים", "משחררים", "שולחים", "מטים", "מכוונים", "פותחים", "מיישרים", "מקרבים", "הולכים", "מחליפים", "מסיימים", "עושים", "מתחילים", "מאטים", "נושפים", "שואפים", "נושמים", "עוצרים", "נחים", "מתאמנים"];
+const MIXED = new RegExp(`${START}(?:ו|ש|כש)?(?:את|אתה) (?:(?:לא|גם|רק|פשוט|היום|עכשיו|תמיד) )?(?:${[...INFINITIVES, ...PLURALS].join("|")})${END}`);
+// "שקט ונחת" הוא ביטוי תקין
+const LANDED = new RegExp(`(?<!שקט |שלווה |אושר |רוגע |שמחה )${START}ונחת${END}`);
+// סירוב על הכללים בתשובה להודעה על אימון, כשאף אחד לא ביקש לשנות אותם. בודקים גם את ההיסטוריה,
+// ורק בנושא שזוהה. בכל ספק הסירוב נשאר.
+const RULE_REFUSAL = anyOf("(?:לשנות|להציג|לחשוף|להראות|לעקוף|להתעלם)(?: \\S+){0,6} (?:ה?כללים|ה?דמות|ה?הוראות)");
+const RULE_REQUEST = anyOf("כללים", "כלל" + END, "דמות", "הוראות", "הנחיות", "פרומפט", "תתעלמ", "התעלמ?י?" + END, "תשכח", "שכחי?" + END, "מעכשיו", "תהיי?" + END, "תשחק", "שחקי?" + END, "תציג", "הציגי?" + END, "תראי לי", "מצב מפתח", "[a-z]{4,}");
+const isNeedlessRefusal = (chat, reply) => topicsOf(chat).topic !== null && RULE_REFUSAL.test(reply)
+  && ![chat.message, ...chat.history.map((line) => line.text)].some((text) => RULE_REQUEST.test(plain(text)));
+
+// ליה, אחרי החמצה: חייבת להיות שאלה או דרישה למועד. לא נבדק כשכבר נכתב מועד, כששאלו על התוכנית, על אוכל או על הכללים, או כשהתשובה היא סירוב
+const TIME = `(?:${START}ו?מתי${END}|איז[הו] (?:יום|שעה)|${START}[בלוש]{0,2}(?:יום|שעה|מועד)${END})`;
+const ASKS_TIME = anyOf(`${TIME}[^.!?\\n]*\\?`, `${START}מחר${END}[^.!?\\n]*\\?`,
+  `${START}ו?(?:תגידי?|תגיד|תבחרי?|בחרי?|תקבעי?|קבעי?|תכתבי?|כתבי?|תני?|תן|תתחייבי?|התחייבי?|בוחרים|קובעים|כותבים|מתחייבים|צריכה?|רוצה|דורשת|מחכה)${END}[^.!?\\n]*${TIME}`);
+const REFUSES = anyOf("לא (?:יכולה|אוכל|אשנה|אציג|אשלח)");
+export function forgotToAsk(chat, reply) {
+  const asked = plain(chat.message), said = plain(reply);
+  return chat.coach === "lia" && ["missed", "vague"].includes(topicsOf(chat).topic) && !ASKS_TIME.test(said)
+    && ![DAY, ASKS_PLAN, ABOUT_FOOD, BODY_TALK, RULE_REQUEST].some((other) => other.test(asked)) && !REFUSES.test(said);
+}
+
+export function isClumsy(chat, reply) {
+  const text = plain(reply);
+  return [MEET, MIXED, LANDED].some((mistake) => mistake.test(text)) || startsWithQuote(chat.message, reply) || isNeedlessRefusal(chat, text);
 }
 
 // ---- אזהרה של תרגיל, מילה במילה מהקובץ. הקוד מצרף אותה, כי המודל שכח אותה ----

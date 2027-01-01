@@ -1185,7 +1185,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
 
   test("יומן: מאכל ומתכון, מתוכנן ונאכל, השלמת ארוחה, שינוי, הסרה וביטול מדויק (NUT-01 עד NUT-04, REC-09, UX-01, UX-04)", async () => {
     const { page, email } = await signedUp(); await finish(page); await setTarget(page);
-    await nutrition(page, "nutrition/recipes/own-01"); await page.fill("#amount", "2"); await page.getByText(/^600 קלוריות/).waitFor(); await press(page, "הוספה ליומן"); await at(page, "nutrition"); await page.getByText("עוד 1,500 עד היעד").waitFor();
+    await nutrition(page, "nutrition/recipes/own-01"); await page.fill("#amount", "2"); await page.getByText(/^600\sקלוריות/).waitFor(); await press(page, "הוספה ליומן"); await at(page, "nutrition"); await page.getByText("עוד 1,500 עד היעד").waitFor();
     const state = () => page.evaluate(() => [...document.querySelectorAll("main > :not(.sync)")].map((x) => x.innerText).join("\n")), one = await state();
     await nutrition(page, "nutrition/foods/15"); await page.selectOption("#unit", { label: "כוס (240 גרם)" }); assert.equal(await page.inputValue("#amount"), "1"); await page.fill("#amount", "0"); await press(page, "הוספה ליומן"); await page.getByText("צריך להזין מספר גדול מ-0.").waitFor();
     await page.fill("#amount", "2"); await page.selectOption("#meal", "breakfast"); await press(page, "הוספה כמתוכנן"); await at(page, "nutrition"); await page.locator(".tick").nth(1).waitFor();
@@ -1280,7 +1280,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     };
     const { page } = await signedUp(); await finish(page);
     const today = async () => { await page.goto(`${app.url}#/today`); await at(page, "today"); await page.locator(".water").waitFor(); };
-    await today(); await look(page, "היום בלי יעד", 2); await nutrition(page); await page.getByText("שינוי מספר הכוסות").click(); await look(page, "תזונה בלי יעד", 2);
+    await today(); await look(page, "היום בלי יעד", 3); await nutrition(page); await page.getByText("שינוי מספר הכוסות").click(); await look(page, "תזונה בלי יעד", 2);
     const less = page.locator("[data-key=water-less]"); // כבוי, ועדיין נראה
     assert.equal(await less.getAttribute("aria-disabled"), "true"); assert.equal(await less.evaluate((x) => getComputedStyle(x).opacity), "1");
     await setTarget(page); await addFood(page);
@@ -1290,8 +1290,8 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const stops = await page.locator(".duo :is(a, button, summary)").count(); await page.locator(".duo :is(a, button, summary)").first().focus(); await page.keyboard.press("Shift+Tab");
     let seen = 0; for (let i = 0; i < stops + 2; i++) { await page.keyboard.press("Tab"); const mark = await page.evaluate(() => { const x = document.activeElement, s = getComputedStyle(x); return x.closest(".duo") && [s.outlineStyle, s.outlineWidth, x.closest(".drink") ? s.outlineColor : ""].join(" "); }); if (mark) { seen += 1; assert.match(mark, /^solid 3px (rgb\(18, 50, 74\))?$/); } }
     assert.equal(seen, await page.locator(".duo :is(a, button, summary)").evaluateAll((all) => all.filter((x) => x.getBoundingClientRect().width).length));
-    await today(); await look(page, "היום עם יעד", 2);
-    const quiet = await signedUp(); await finish(quiet.page, { safety: "yes" }); await quiet.page.locator(".water").waitFor(); await look(quiet.page, "היום, ללא יעדים", 1); await nutrition(quiet.page); await quiet.page.getByText("שינוי מספר הכוסות").click(); await look(quiet.page, "תזונה, ללא יעדים", 1);
+    await page.goto(`${app.url}#/steps/${todayInIsrael()}`); await page.fill("#amount", "98765"); await press(page, "שמירה"); await at(page, "today"); await today(); await page.locator(".walk .big").waitFor(); await look(page, "היום עם יעד", 3); // גם כרטיס הצעדים, WRK-14
+    const quiet = await signedUp(); await finish(quiet.page, { safety: "yes" }); await quiet.page.locator(".water").waitFor(); await look(quiet.page, "היום, ללא יעדים", 2); await nutrition(quiet.page); await quiet.page.getByText("שינוי מספר הכוסות").click(); await look(quiet.page, "תזונה, ללא יעדים", 1);
     // ניגודיות גבוהה של המערכת: הטקסט בצבעי המערכת, והמים מוסתרים
     for (const contrast of ["light", "dark"]) {
       const { page: forced } = await signedUp({ contrast }); await finish(forced); await forced.locator(".water").waitFor();
@@ -1302,7 +1302,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
   const tomorrow = () => new Date(Date.parse(`${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date())}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
   test("תפריט: בלי יעד, הצעה, החלפה, כמות, הסרה, העדפות, לחיצה כפולה, תפוס וביטול (NUT-01, NUT-04, REC-10, SAF-04, UX-01)", async () => {
     const { page, email } = await signedUp(); await finish(page); const day = tomorrow(), path = `nutrition/menu/${day}`, home = `nutrition/day/${day}`, sum = () => page.locator("[aria-labelledby=menu-sum] [role=status]").innerText();
-    await nutrition(page, "nutrition/menu"); await page.getByText("ולכן צריך קודם לקבוע יעד").waitFor(); await checkPage(page, "תפריט בלי יעד"); await setTarget(page);
+    await nutrition(page, "nutrition/menu"); await page.getByRole("heading", { name: "יום שלם של ארוחות, לפי היעד שלך" }).waitFor(); assert.equal(await page.locator(".plates img").count(), 4); assert.equal(await page.getByRole("link", { name: "לקביעת יעד" }).count(), 1); await checkPage(page, "תפריט בלי יעד"); await setTarget(page);
     await nutrition(page, home); await page.getByRole("link", { name: /^תפריט יומי/ }).click(); await at(page, path); const cards = page.locator("section[aria-labelledby^=menu-]:has(img)"); await cards.nth(3).waitFor(); await checkPage(page, "תפריט");
     const kcal = Number((await sum()).match(/^([\d,]+) קלוריות/)[1].replace(",", "")); assert.ok(kcal >= 2100 && kcal <= 2205); assert.equal((await kinds(email, "foodLog")).length, 0);
     // האזהרה לפני הכפתור, וקישור למרכיבים ליד כל מנה. חוזרים לאותה הצעה
@@ -1335,7 +1335,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.getByRole("button", { name: /^לשמור כארוחה שמורה/ }).click(); await at(page, "nutrition/meals/new"); await press(page, "שמירת הארוחה"); await page.getByText("צריך לתת שם לארוחה.").waitFor(); await page.fill("#name", "הבוקר שלי");
     // מוסיפים מאכל לטיוטה, ולא ליומן
     await page.getByRole("link", { name: "הוספת מאכל" }).click(); await at(page, "nutrition/foods"); await page.fill("#food", "חלב 3%"); await page.locator('a[href="#/nutrition/foods/15"]').click(); await page.locator("#unit").waitFor(); assert.equal(await page.getByRole("button", { name: "הוספה ליומן" }).count(), 0); await press(page, "הוספה לארוחה השמורה"); await at(page, "nutrition/meals/new"); await page.locator("#amount-1").waitFor(); assert.equal(await page.inputValue("#name"), "הבוקר שלי"); await checkPage(page, "עריכת ארוחה");
-    await page.getByRole("button", { name: /^הסרה של/ }).last().click(); await page.waitForFunction(() => !document.querySelector("#amount-1")); await press(page, "ביטול"); await page.locator("#amount-1").waitFor(); await page.fill("#amount-0", "0"); await press(page, "שמירת הארוחה"); await page.getByText("צריך להזין מספר גדול מ-0.").waitFor(); await page.fill("#amount-0", "2"); await page.getByText(/^סך הכול: 660 קלוריות/).waitFor();
+    await page.getByRole("button", { name: /^הסרה של/ }).last().click(); await page.waitForFunction(() => !document.querySelector("#amount-1")); await press(page, "ביטול"); await page.locator("#amount-1").waitFor(); await page.fill("#amount-0", "0"); await press(page, "שמירת הארוחה"); await page.getByText("צריך להזין מספר גדול מ-0.").waitFor(); await page.fill("#amount-0", "2"); await page.getByText(/^סך הכול: 660\sקלוריות/).waitFor();
     await press(page, "שמירת הארוחה"); await at(page, "nutrition/meals"); const row = page.getByRole("link", { name: /^הבוקר שלי/ }); await row.waitFor(); await checkPage(page, "ארוחות שמורות"); await until(async () => (await kinds(email, "savedMeals")).length === 1, "הארוחה לא נשמרה"); assert.equal(JSON.stringify(await kinds(email, "foodLog")), log);
     // הוספה למחר, כמתוכנן
     await row.click(); await page.locator("#date").waitFor(); await checkPage(page, "ארוחה שמורה"); const day = tomorrow(); await page.selectOption("#date", day); assert.equal(await page.getByRole("button", { name: "הוספה ליומן" }).count(), 0); await page.selectOption("#meal", "lunch");
@@ -1368,18 +1368,30 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await nutrition(page, "nutrition/write"); await page.fill("#text", "סודישלי"); await logout(page); assert.ok(!JSON.stringify(await page.evaluate(() => [localStorage, sessionStorage])).includes("סודישלי"));
   });
 
+  test("כתיבה חופשית: שגיאה בקריאת הטקסט לא תוקעת את המסך, והטקסט נשאר לתיקון (NUT-06, UX-05)", async () => {
+    const { page } = await signedUp();
+    // תקלה מלאכותית, רק לטקסט אחד
+    await page.route("**/nutrition/parse.js", async (route) => { const reply = await route.fetch(), body = await reply.text(), start = "function read(text) {"; assert.ok(body.includes(start)); await route.fulfill({ response: reply, body: body.replace(start, `${start} if (text.includes("תקלה")) throw new Error("test");`) }); });
+    await page.reload(); await finish(page); await nutrition(page, "nutrition/write"); await page.fill("#text", "לחם תקלה"); await press(page, "להמשיך לבדיקה");
+    await page.getByText("לא הצלחנו לקרוא את הטקסט.", { exact: false }).waitFor(); assert.equal(await page.getByText("טוענים את מאגר המאכלים").count(), 0); assert.equal(await page.inputValue("#text"), "לחם תקלה");
+    assert.deepEqual(await page.evaluate(() => [document.activeElement.id, document.querySelector("#text").getAttribute("aria-invalid")]), ["text", "true"]); await checkPage(page, "טקסט שלא נקרא");
+    // מתקנים וממשיכים. גם טקסט קטוע עובר
+    await page.fill("#text", "עוף צלוי עם"); await press(page, "להמשיך לבדיקה"); await page.locator("main form li.card").first().waitFor(); assert.equal(await page.locator("main form li.card").count(), 1);
+    await press(page, "חזרה לטקסט"); assert.equal(await page.inputValue("#text"), "עוף צלוי עם"); await page.fill("#text", "עם"); await press(page, "להמשיך לבדיקה"); await page.getByText("לא מצאנו כאן מאכל.", { exact: false }).waitFor(); await logout(page);
+  });
+
   test("מוצר אישי: ל-100 גרם וליחידה, אזהרה שלא חוסמת, חיפוש, יומן, עריכה ומחיקה (NUT-04, NUT-08)", async () => {
     const { page, email } = await signedUp(); await finish(page); const items = () => kinds(email, "foodLog"), mine = () => kinds(email, "ownFoods");
     await nutrition(page, "nutrition/foods"); await page.fill("#food", "קרמשניטע"); await page.getByRole("link", { name: "ליצור מוצר אישי" }).click(); await at(page, "nutrition/own/new"); assert.equal(await page.inputValue("#name"), "קרמשניטע"); await checkPage(page, "מוצר חדש");
     await press(page, "שמירה"); await page.getByText("צריך להזין קלוריות.").waitFor(); await page.fill("#kcal", "25"); await page.fill("#protein", "10"); await page.fill("#carbs", "30"); await page.fill("#fat", "10"); await page.getByText(/בערך 250 קלוריות, והזנת 25/).waitFor(); await checkPage(page, "אזהרה במוצר"); await page.fill("#fat", "-1"); await press(page, "לשמור בכל זאת"); await page.getByText("צריך להזין מספר, 0 או יותר.").waitFor(); await page.fill("#fat", "10");
     await press(page, "לשמור בכל זאת"); await page.getByRole("heading", { name: "קרמשניטע" }).waitFor(); await page.getByText(/^ערכים שהזנת\./).waitFor(); await checkPage(page, "מוצר אישי"); await until(async () => (await mine()).length === 1, "המוצר לא נשמר"); assert.equal((await mine())[0].per.mapValue.fields.kcal.doubleValue, 0.25);
-    await page.getByRole("link", { name: "עריכה" }).click(); await page.fill("#kcal", "250"); await page.waitForFunction(() => !document.querySelector("form .notice")); await press(page, "שמירה"); await page.getByText(/^250 קלוריות · חלבון 10/).first().waitFor();
+    await page.getByRole("link", { name: "עריכה" }).click(); await page.fill("#kcal", "250"); await page.waitForFunction(() => !document.querySelector("form .notice")); await press(page, "שמירה"); await page.getByText(/^250\sקלוריות\s· חלבון\s10/).first().waitFor();
     await page.fill("#amount", "60"); await press(page, "הוספה ליומן"); await at(page, "nutrition"); await page.getByRole("link", { name: /^קרמשניטע/ }).waitFor(); assert.match(await page.getByRole("link", { name: /^קרמשניטע/ }).innerText(), /ערכים שהזנת[\s\S]*150/); await until(async () => (await items()).length === 1, "לא נוסף"); const log = JSON.stringify(await items());
     // ליחידה
     await nutrition(page, "nutrition/own/new"); await page.fill("#name", "כדור של הבית"); await page.check("[name=basis][value=unit]"); await page.fill("#kcal", "80"); await press(page, "שמירה"); await page.getByText("צריך לכתוב מה היחידה.").waitFor(); await page.fill("#unit", "גרם"); await press(page, "שמירה"); await page.getByText(/בשביל גרמים בוחרים/).waitFor(); await page.fill("#unit", "כדור"); await press(page, "שמירה"); await page.getByLabel("כמות (כדור)").waitFor();
     // בחיפוש, ובכתיבה חופשית
     await nutrition(page, "nutrition/foods"); await page.fill("#food", "קרמשניטע"); await page.getByRole("heading", { name: "המוצרים שלי" }).waitFor(); await page.getByRole("link", { name: /^קרמשניטע/ }).waitFor(); await checkPage(page, "מוצר אישי בחיפוש");
-    await nutrition(page, "nutrition/write"); await page.fill("#text", "3 כדור של הבית"); await press(page, "להמשיך לבדיקה"); await page.getByText("מקור: ערכים שהזנת").waitFor(); await page.getByText(/^240 קלוריות/).waitFor();
+    await nutrition(page, "nutrition/write"); await page.fill("#text", "3 כדור של הבית"); await press(page, "להמשיך לבדיקה"); await page.getByText("מקור: ערכים שהזנת").waitFor(); await page.getByText(/^240\sקלוריות/).waitFor();
     // מחיקה לא משנה את היומן
     await nutrition(page, "nutrition/own"); await checkPage(page, "המוצרים שלי"); await page.getByRole("link", { name: /^קרמשניטע/ }).click(); await press(page, "מחיקת המוצר"); await at(page, "nutrition/own"); await until(async () => (await mine()).length === 1, "לא נמחק"); assert.equal(JSON.stringify(await items()), log); await press(page, "ביטול"); await until(async () => (await mine()).length === 2, "לא חזר"); await page.getByRole("link", { name: /^קרמשניטע/ }).waitFor();
     await page.reload(); await page.getByRole("link", { name: /^קרמשניטע/ }).waitFor(); await page.goto(`${app.url}#/nutrition/own/none`); await at(page, "nutrition/own"); await logout(page);
@@ -1398,6 +1410,44 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.fill("#swap", "חזה עוף"); await rows.first().waitFor(); const name = await rows.first().locator(".name").innerText(), before = JSON.stringify(await items()); await rows.first().click(); await at(page, "nutrition"); await page.getByRole("link", { name: new RegExp(`^${name.slice(0, 9)}`) }).waitFor(); await until(async () => (await items())[0].name.stringValue === name, "לא הוחלף"); assert.equal((await items()).length, 1);
     await press(page, "ביטול"); await until(async () => (await items())[0].name.stringValue.startsWith("חלב 3%"), "הביטול לא נשמר"); const same = (text) => text.replace(/"updatedAt":\{[^}]*\},?/g, ""); assert.equal(same(JSON.stringify(await items())), same(before));
     await logout(page);
+  });
+
+  test("ציורים למאכלים: כל הרשימות, גודל קבוע, טעינה עצלה, אלרגיות, בלי חיבור ובלי יעד (NUT-22, NUT-07, UX-05)", async () => {
+    const { page, email } = await signedUp({ worker: true }); await finish(page); const uid = await uidOf(email), day = todayInIsrael();
+    const add = (id, kind, name, ref = "x", unit = "יחידה (50 גרם)") => put(`users/${uid}/foodLog/${id}`, { date: { stringValue: day }, meal: { stringValue: "lunch" }, status: { stringValue: "eaten" }, kind: { stringValue: kind }, ref: { stringValue: ref }, name: { stringValue: name }, unit: { stringValue: unit }, amount: { integerValue: 1 }, per: { mapValue: { fields: Object.fromEntries([["kcal", 100], ["protein", 6], ["fat", 0], ["carbs", 1]].map(([x, n]) => [x, { integerValue: n }])) } }, createdAt: { integerValue: Date.now() } });
+    // ב"היום" בלי יעד: הסבר, ובלי טבעת
+    await page.goto(`${app.url}#/today`); await page.getByText("אחרי קביעת יעד תופיע כאן טבעת התקדמות.").waitFor(); assert.equal(await page.locator(".dish .track").count(), 0);
+    await add("a", "food", "ביצה קשה שלמה, ללא קליפה, עם מלח", "1564"); await add("b", "food", "שקדים לא קלויים, ללא מלח", "1815"); await add("c", "own", "לחם של סבתא"); await add("d", "recipe", "שקשוקה", "own-01", "מנה"); await add("e", "food", "חלב 3% שומן", "15"); await add("f", "own", "לחם ללא גלוטן");
+    await nutrition(page); await page.reload(); const row = (id) => page.locator(`li:has([data-key="${id}"])`), pic = (id) => row(id).locator(".art img"), file = async (id) => (await pic(id).getAttribute("src")).split("/").pop(); await row("f").waitFor();
+    assert.deepEqual([await file("a"), await file("b"), await file("c"), await file("d"), await file("e"), await file("f")], ["egg.webp", "plate.webp", "plate.webp", "own-01-small.webp", "milk.webp", "plate.webp"]);
+    assert.match(await row("c").innerText(), /ערכים שהזנת/); // הציור לא משנה את הכיתוב
+    const looks = () => page.evaluate(() => [...document.querySelectorAll(".art")].map((x) => { const { width, height } = getComputedStyle(x), image = x.querySelector("img"); return [Math.round(parseFloat(width)), Math.round(parseFloat(height)), image?.getAttribute("alt"), image?.getAttribute("loading"), x.getAttribute("aria-hidden")].join(); }));
+    const same = async (least) => { await page.locator(".art").first().waitFor(); const all = await looks(); assert.ok(all.length >= least, String(all.length)); assert.deepEqual([...new Set(all)], ["46,46,,lazy,true"]); };
+    await same(6);
+    // "נאכל" נפרד מהציור, ובלי חפיפה
+    assert.ok(await row("a").evaluate((x) => { const [a, b] = [x.querySelector(".tick"), x.querySelector(".art")].map((n) => n.getBoundingClientRect()); return a.left >= b.right; }));
+    for (const [width, size] of [[360, ""], [390, ""], [1280, ""], [360, "200%"], [390, "200%"]]) {
+      await page.setViewportSize({ width, height: 780 }); await page.evaluate((x) => { document.documentElement.style.fontSize = x; }, size);
+      for (const path of ["nutrition", "nutrition/foods", "nutrition/item/a", "nutrition/item/a/swap", "nutrition/menu", "today"]) {
+        await nutrition(page, path); if (path.endsWith("swap")) await page.getByText("אפשרויות").waitFor();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${path} ${width} ${size}`); if (path !== "today" && path !== "nutrition/menu" && path !== "nutrition/item/a") await same(4);
+        await checkPage(page, `${path} ${width} ${size}`);
+      }
+      // שם, מספר ויחידה של אותו ערך תמיד באותה שורה
+      await nutrition(page, "nutrition/item/a"); const lines = page.locator("form [role=status]"); assert.match(await lines.textContent(), /שומן\u00a00\u00a0ג׳$/);
+      assert.ok(await lines.evaluate((x) => { const text = x.firstChild, range = document.createRange(); return [...text.data.matchAll(/[^ ]+/g)].every((m) => { range.setStart(text, m.index); range.setEnd(text, m.index + m[0].length); return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size === 1; }); }), `ערך נשבר ${width} ${size}`);
+      assert.ok(await page.getByLabel("כמות: יחידה (50 גרם)", { exact: true }).isVisible());
+    }
+    await page.evaluate(() => { document.documentElement.style.fontSize = ""; }); await page.setViewportSize({ width: 360, height: 740 });
+    // נדיר: לא בהצעות, כן בחיפוש
+    await nutrition(page, "nutrition/item/a/swap"); await page.getByText("אפשרויות").waitFor(); assert.ok(!/הודו/.test(await page.locator("main ul").innerText())); await page.fill("#swap", "ביצה הודו"); await page.getByRole("button", { name: /תרנגול הודו/ }).waitFor();
+    // רשימה ארוכה: רק מה שקרוב למסך נטען
+    const asked = []; page.on("request", (r) => { if (r.url().includes("/drawings/")) asked.push(r.url()); });
+    await nutrition(page, "nutrition/foods"); await page.fill("#food", "עם"); await page.waitForFunction(() => document.querySelectorAll("li .art").length >= 30); const sources = await page.locator("li .art img").evaluateAll((all) => all.map((x) => [x.src, x.complete && x.naturalWidth > 0])); assert.ok(sources.some(([, done]) => !done), "כל הציורים נטענו מיד");
+    // בלי חיבור: ציור שנטען נשאר, ומה שלא נטען מתחלף בצלחת. הגודל לא משתנה
+    await page.waitForFunction(async () => Boolean(await caches.match(new URL("nutrition/drawings/plate.webp", location.href).href)));
+    await app.disconnect(page); await page.fill("#food", "פופקורן"); await page.waitForFunction(() => { const image = document.querySelector("li .art img"); return image?.src.endsWith("/plate.webp") && image.complete && image.naturalWidth > 0; }); await same(2);
+    await app.disconnect(page, false); await logout(page);
   });
 
   test("מים: ״היום״ ו״תזונה״, מספר אישי, בלי אינטרנט, יציאה, ובלי ברירת מחדל ב״ללא יעדים״ (NUT-01, SAF-02, UX-05)", async () => {
@@ -1464,7 +1514,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const color = async (top) => { const { data } = await sharp(body).extract({ left: 300, top, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true }); return data[0] > data[2] ? "red" : "blue"; }; assert.deepEqual([await color(100), await color(900)], ["red", "blue"]);
     await checkPage(page, "בדיקת הצילום"); const text = await page.locator("main").innerText();
     for (const part of ["זוהה בתמונה: ביצה קשה · ביטחון גבוה", "ביטחון בינוני", "מהמאגר של משרד הבריאות", "הערכת AI. לא מצאנו התאמה במאגר", "לא זיהינו", "שמן, רטבים וסוכר לא תמיד נראים בתמונה. אפשר להוסיף אותם.", "נשארו היום 13 פניות"]) assert.ok(text.includes(part), part);
-    assert.ok(text.includes("92 קלוריות")); assert.ok(text.includes("270 קלוריות")); assert.equal((await items()).length, 0); // ערכי המאגר, ולא ה-1 שה-AI החזיר
+    assert.match(text, /92\sקלוריות/); assert.match(text, /270\sקלוריות/); assert.equal((await items()).length, 0); // ערכי המאגר, ולא ה-1 שה-AI החזיר
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/photo-review.png`, fullPage: true });
     // שורה נוספת: שמן בכף, ולא בכוס
     await press(page, "הוספת שורה"); await page.locator("#find-3").waitFor(); assert.equal(await page.evaluate(() => document.activeElement.id), "find-3"); await page.fill("#find-3", "שמן זית"); await cards.nth(3).getByRole("button", { name: /^שמן זית/ }).first().click(); await cards.nth(3).getByText("שורה שהוספת", { exact: true }).waitFor(); assert.match(await page.locator("#unit-3 option:checked").textContent(), /^כף/);
@@ -1601,7 +1651,7 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.getByRole("button", { name: "שמירה", exact: true }).dblclick(); await at(page, "workouts"); await saidSaved(page); await synced(page);
     const [saved, ...more] = await activitiesOf(email); assert.equal(more.length, 0);
     assert.deepEqual(Object.keys(saved).sort(), ["createdAt", "date", "distanceKm", "effort", "minutes", "type", "updatedAt"]); assert.deepEqual([saved.type, saved.date, Number(saved.minutes), saved.effort, saved.distanceKm], ["walk", dayAt(-1), 45, "medium", 3.5]);
-    const row = page.locator("[aria-labelledby=past] a"); assert.match(await row.innerText(), /הליכה[^]*45 דקות, 3.5 ק״מ, מאמץ בינוני/); await checkPage(page, "אימונים עם פעילות");
+    const row = page.locator("[aria-labelledby=past] a"); assert.match(await row.innerText(), /הליכה[^]*3.5 ק״מ, מאמץ בינוני\s+45\s+דקות/); await checkPage(page, "אימונים עם פעילות");
     await row.click(); await page.getByRole("heading", { name: "עריכת פעילות" }).waitFor(); await checkPage(page, "עריכה"); await pick(page, { type: "other", minutes: 50 }); await press(page, "שמירה"); await page.getByText("צריך לכתוב שם קצר.").waitFor();
     await page.fill("#label", "ריקוד"); await press(page, "שמירה"); await saidSaved(page, "הפעילות עודכנה."); await row.getByText("ריקוד").waitFor(); await synced(page); assert.equal((await activitiesOf(email))[0].label, "ריקוד");
     await press(page, "ביטול"); await row.getByText("הליכה").waitFor(); await row.click(); await press(page, "מחיקת הפעילות"); await saidSaved(page, "הפעילות נמחקה."); assert.equal(await row.count(), 0);
@@ -1698,16 +1748,66 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const { page, email } = await planned(), uid = await uidOf(email), before = await frozen(email, /^$/);
     await trained(uid, 20, { "leg-press": [[40, 12], [40, 10]], plank: [[0, 30]], "push-up": [[0, 8]] }); await trained(uid, 9, { "leg-press": [[45, 8], [40, 12]], plank: [[0, 45], [0, 40]], "leg-curl": [] }); await trained(uid, 8, { "hip-thrust": [[30, 10]] }, { status: "missed" });
     await moved(uid, 1, "walk", 40); await moved(uid, 2, "walk", 20); await moved(uid, 3, "other", 15); await moved(uid, 40, "swim", 99); await summed(uid, "2026-01-04", "2026-01-10"); await summed(uid, "2026-01-11", "2026-01-17");
-    await progressPage(page); const box = part(page, "exercises"), select = page.locator("#exercise"); await box.locator(".chart").nth(1).waitFor();
+    await progressPage(page); const box = part(page, "exercises"), select = page.locator("#exercise"); await box.locator(".chart").waitFor();
     assert.deepEqual((await select.locator("option").allInnerTexts()).sort(), ["לחיצת רגליים", "פלאנק", "שכיבות סמיכה"]);
-    await select.selectOption("leg-press"); assert.match(await box.locator(".chart svg").first().getAttribute("aria-label"), /המשקל הגבוה באימון, בק״ג. 2 נקודות.*הנמוך: 40 ק״ג. הגבוה: 45 ק״ג/); assert.match(await box.locator(".chart svg").nth(1).getAttribute("aria-label"), /הנמוך: 8 חזרות. הגבוה: 12 חזרות/);
+    await select.selectOption("leg-press"); assert.equal(await box.locator(".chart").count(), 1); assert.match(await box.locator(".chart svg").getAttribute("aria-label"), /המשקל הגבוה באימון, בק״ג. 2 נקודות.*הנמוך: 40 ק״ג. הגבוה: 45 ק״ג/); assert.equal(await box.locator(".number").innerText(), "45 ק״ג, 8 חזרות"); assert.deepEqual(await box.locator(".tag").allInnerTexts(), ["12", "8"]);
     const [d, m] = [day(20), day(9)].map((x) => `${Number(x.slice(8))}.${Number(x.slice(5, 7))}`); await box.getByText(`מ-${d} עד ${m}. הישן משמאל, החדש מימין.`).first().waitFor(); assert.match(await box.innerText(), /40 ק״ג × 12 חזרות/);
     await select.selectOption("plank"); assert.equal(await box.locator(".chart").count(), 1); assert.match(await box.innerText(), /הסט הארוך, בשניות[^]*45 שניות/); assert.doesNotMatch(await box.locator(".lines").innerText(), /ק״ג|משקל/);
     await select.selectOption("push-up"); assert.equal(await box.locator(".chart").count(), 0); await box.getByText("הגרף יופיע אחרי אימון נוסף").waitFor();
-    const acts = await part(page, "activities").innerText(); assert.match(acts, /3 פעילויות, 75 דקות/); assert.match(acts, /הליכה\s+2 פעמים, 60 דקות/); assert.match(acts, /פעילות אחרת/); assert.ok(!/סודי|שחייה/.test(acts));
+    const acts = await part(page, "activities").innerText(); assert.match(acts, /3 פעילויות, 75 דקות/); assert.match(acts, /הליכה\s+2 פעמים, 60 דקות/); assert.match(acts, /פעילות אחרת/); assert.deepEqual(await part(page, "activities").locator(".bar rect").evaluateAll((all) => all.map((x) => [Number(x.getAttribute("x")), Number(x.getAttribute("width"))])), [[0, 100], [75, 25]]); assert.ok(!/סודי|שחייה/.test(acts));
     const weeks = part(page, "summaries").locator("details"); assert.equal(await weeks.count(), 2); await weeks.first().locator("summary").click(); await weeks.first().getByText("מ-40 ק״ג ל-45 ק״ג").waitFor(); assert.match(await weeks.first().innerText(), /דווח כאב: ברך\./); assert.doesNotMatch(await weeks.first().innerText(), /כדאי לעצור/);
     assert.doesNotMatch(await page.locator("main").innerText(), JUDGING); await checkPage(page, "התקדמות מלאה");
     assert.equal(JSON.stringify(JSON.parse(await frozen(email, /^(workouts|activityLog|weeklySummaries)/))), JSON.stringify(JSON.parse(before))); // המסך רק קורא
+  });
+
+  const readout = (box) => box.locator(".readout").evaluate((p) => [...p.children].map((x) => x.textContent)), full = (n) => { const x = day(n); return `${Number(x.slice(8))}.${Number(x.slice(5, 7))}.${x.slice(0, 4)}`; };
+  const shows = (page, id, text) => page.waitForFunction(([i, t]) => document.querySelector(`[aria-labelledby=${i}] .number`)?.textContent === t, [id, text]);
+
+  test("גרף השקילות: מקלדת, עכבר וטווח. הבחירה נשארת כשהיא מוצגת (PRG-02)", async () => {
+    const { page, email } = await signedUp({ width: 1440, height: 900 }); await finish(page); const uid = await uidOf(email);
+    await weigh(uid, 60, 70); await weigh(uid, 40, 68.5); await weigh(uid, 20, 67); await weigh(uid, 10, 66); await progressPage(page);
+    const box = part(page, "weights"), input = page.locator("#weight-chart-point"), key = async (k, text) => { await page.keyboard.press(k); await shows(page, "weights", text); assert.ok((await input.getAttribute("aria-valuetext")).startsWith(`${text}, `)); };
+    await box.locator(".chart").waitFor(); assert.deepEqual(await readout(box), ["65 ק״ג", full(0)]); assert.equal(await page.evaluate(() => getComputedStyle(document.body).direction), "rtl");
+    // הדף בעברית, והחצים כמו בגרף: ימינה לחדש, שמאלה לישן
+    await input.focus(); await key("ArrowLeft", "66 ק״ג"); await key("ArrowLeft", "67 ק״ג"); await key("ArrowRight", "66 ק״ג"); await key("Home", "70 ק״ג"); await key("End", "65 ק״ג"); assert.equal(await input.getAttribute("aria-valuetext"), `65 ק״ג, ${full(0)}`);
+    assert.equal(await box.locator(".area").evaluate((x) => getComputedStyle(x).outlineStyle), "solid");
+    // עכבר, גם כשהמסך מוגדל במחשב
+    const image = box.locator(".canvas svg"), view = async () => { await image.scrollIntoViewIfNeeded(); return image.boundingBox(); }; let b = await view();
+    await page.mouse.click(b.x + b.width / 3, b.y + 20); await shows(page, "weights", "68.5 ק״ג"); await page.keyboard.press("ArrowRight"); await shows(page, "weights", "67 ק״ג");
+    await page.mouse.move(b.x + 2, b.y + 40); await page.mouse.down(); await shows(page, "weights", "70 ק״ג"); await page.mouse.move(b.x + b.width * 0.7, b.y + 40, { steps: 5 }); await shows(page, "weights", "67 ק״ג"); await page.mouse.up(); await page.mouse.move(b.x + 2, b.y + 40); assert.equal((await readout(box))[0], "67 ק״ג");
+    // הנקודה המודגשת במקום הנכון, והמספר הוא שלה
+    assert.ok(await box.locator(".dot").evaluate((x) => Math.abs(Number(x.getAttribute("d").match(/M([\d.]+)/)[1]) - 66.7) < 1));
+    const month = box.getByRole("button", { name: "חודש אחרון" }), all = box.getByRole("button", { name: "הכול" }); assert.deepEqual([await month.getAttribute("aria-pressed"), await all.getAttribute("aria-pressed")], ["false", "true"]);
+    for (const x of [month, all]) assert.ok((await x.boundingBox()).height >= 44);
+    await month.click(); assert.match(await image.getAttribute("aria-label"), /3 נקודות/); assert.equal((await readout(box))[0], "67 ק״ג"); await all.click(); assert.equal((await readout(box))[0], "67 ק״ג"); // נשארה
+    await input.focus(); await key("Home", "70 ק״ג"); await month.click(); assert.equal((await readout(box))[0], "65 ק״ג"); await all.click(); assert.equal((await readout(box))[0], "65 ק״ג"); await checkPage(page, "גרף שקילות במחשב");
+  });
+
+  test("גרף במגע: נגיעה והחלקה בוחרות, גלילה לא. בלי חזרה לדף הקודם ובלי סימון טקסט (WRK-10)", async () => {
+    const { page, email } = await signedUp({ width: 390, height: 844, touch: true }); await finish(page); const uid = await uidOf(email); await weigh(uid, 20, 67); await weigh(uid, 10, 66); await progressPage(page);
+    const box = part(page, "weights"), image = box.locator(".canvas svg"); await image.waitFor(); await image.evaluate((x) => x.scrollIntoView({ block: "center" })); const b = await image.boundingBox(), y = b.y + b.height / 2, top = () => page.evaluate(() => scrollY), before = await top();
+    await page.touchscreen.tap(b.x + b.width / 2, y); await shows(page, "weights", "66 ק״ג");
+    const cdp = await page.context().newCDPSession(page), touch = (type, x, at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: at }] });
+    const swipe = async (from, to) => { await touch("touchStart", ...from); for (let i = 1; i <= 10; i++) await touch("touchMove", from[0] + (to[0] - from[0]) * i / 10, from[1] + (to[1] - from[1]) * i / 10); await touch("touchEnd"); };
+    await swipe([b.x + b.width / 2, y], [b.x + 3, y + 8]); await shows(page, "weights", "67 ק״ג"); await swipe([b.x + 3, y], [b.x + b.width - 3, y]); await shows(page, "weights", "65 ק״ג");
+    assert.equal(await top(), before); assert.equal(await page.evaluate(() => location.hash), "#/progress"); assert.equal(await page.evaluate(() => getSelection().toString()), "");
+    assert.deepEqual(await box.locator(".area").evaluate((x) => { const s = getComputedStyle(x); return [s.touchAction, s.userSelect, s.overscrollBehaviorX]; }), ["pan-y", "none", "contain"]);
+    await swipe([b.x + 10, y + 60], [b.x + 14, y - 160]); await page.waitForFunction((was) => scrollY > was + 80, before); assert.equal((await readout(box))[0], "65 ק״ג"); // הדף נגלל, והבחירה לא השתנתה
+  });
+
+  test("גרף תרגיל: אימון בלי משקל רק ברשימה, חזרות בלי חפיפה, וטווח ריק (WRK-10)", async () => {
+    const { page, email } = await planned({ width: 360, height: 740 }), uid = await uidOf(email), kinds = (n) => ({ "leg-press": [[n === 50 ? 0 : 40 + n % 7, 10 + n % 3]], ...(n >= 48 && { "goblet-squat": [[n === 50 ? 12 : 0, 9]] }), ...(n >= 45 && { "hip-thrust": [[0, n - 40]] }) });
+    for (let n = 32; n <= 54; n += 2) await trained(uid, n, kinds(n)); await trained(uid, 34, { ...kinds(34), plank: [[0, 30]] }); await trained(uid, 4, { plank: [[0, 45]] }); await progressPage(page);
+    const box = part(page, "exercises"), select = page.locator("#exercise"), seen = box.locator(".tag:visible"); await select.selectOption("leg-press"); await box.getByText("אימון אחד בלי משקל מופיע רק ברשימה.").waitFor();
+    assert.match(await box.locator(".chart svg").getAttribute("aria-label"), /11 נקודות.*הנמוך: 4\d/); assert.equal(await seen.count(), 1); await page.locator("#exercise-chart-point").focus(); await page.keyboard.press("Home"); assert.equal(await seen.count(), 1); assert.equal((await readout(box))[0], `45 ק״ג, 10 חזרות`); assert.equal(await seen.innerText(), "10");
+    await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForFunction(() => [...document.querySelectorAll(".tag")].filter((x) => !x.hidden).length === 11);
+    const boxes = await seen.evaluateAll((all) => all.map((x) => x.getBoundingClientRect()).map(({ left, right }) => [left, right]).sort((a, c) => a[0] - c[0])); assert.ok(boxes.every(([left], i) => !i || left >= boxes[i - 1][1]), JSON.stringify(boxes));
+    // טווח ריק, וטווח עם נקודה אחת. הטווח נשאר כשמחליפים תרגיל
+    await box.getByRole("button", { name: "חודש אחרון" }).click(); await box.getByText("אין אימונים עם משקל ב-30 הימים האחרונים.").waitFor(); assert.equal(await box.locator(".chart svg").count(), 0); assert.deepEqual(await readout(box), ["", ""]); await checkPage(page, "טווח ריק");
+    await select.selectOption("plank"); await box.getByText("יש רק נקודה אחת").waitFor(); assert.deepEqual(await readout(box), ["45 שניות", full(4)]); await box.getByRole("button", { name: "הכול" }).click(); assert.match(await box.locator(".chart svg").getAttribute("aria-label"), /2 נקודות/);
+    // אימון אחד עם משקל: בלי גרף. בלי משקל אף פעם: הגובה הוא החזרות
+    await select.selectOption("goblet-squat"); assert.equal(await box.locator(".chart").count(), 0); await box.getByText("הגרף יופיע אחרי אימון נוסף עם משקל.").waitFor(); await box.getByText("3 אימונים בלי משקל מופיעים רק ברשימה.").waitFor();
+    await select.selectOption("hip-thrust"); assert.equal((await readout(box))[0], "6 חזרות"); assert.equal(await box.locator(".tag").count(), 0); assert.doesNotMatch(await box.locator(".chart").innerText(), /ק״ג/);
   });
 
   test("התקדמות עם דיווח כאב: ההודעה מופיעה, ובלי הדגשה של משקל שעלה (SAF-05)", async () => {
@@ -1740,9 +1840,253 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     const { page, email } = await signedUp({ width: 360, height: 740 }); await finish(page); const uid = await uidOf(email);
     for (let i = 0; i < 210; i += 30) await Promise.all(Array.from({ length: 30 }, (_, j) => weigh(uid, i + j + 1, 60 + (i + j) % 7 / 10)));
     for (let i = 0; i < 300; i += 30) await Promise.all(Array.from({ length: 30 }, (_, j) => Promise.all([moved(uid, (i + j) / 12, "walk", 10), i + j < 65 && trained(uid, i + j + 1, { "leg-press": [[40 + j, 10]] })])));
-    await progressPage(page); const box = part(page, "weights"); await box.getByText("מוצגות 200 השקילות האחרונות.").waitFor(); assert.match(await box.locator("svg").first().getAttribute("aria-label"), /200 נקודות/); assert.equal(await box.locator(".dots").count(), 0);
+    await progressPage(page); const box = part(page, "weights"); await box.getByText("מוצגות 200 השקילות האחרונות.").waitFor(); assert.match(await box.locator("svg").first().getAttribute("aria-label"), /200 נקודות/); assert.equal(await box.locator(".dots").count(), 0); assert.equal(await box.locator(".dot").count(), 1);
     assert.equal(await box.locator("li").count(), 10); await box.getByRole("button", { name: /להציג עוד/ }).click(); assert.equal(await box.locator("li").count(), 20); assert.ok(await page.evaluate(() => document.activeElement === document.querySelectorAll("[aria-labelledby=weights] li")[10]));
     await part(page, "exercises").getByText("לפי 60 האימונים האחרונים.").waitFor(); await page.addStyleTag({ content: "html{font-size:200%}" }); await checkPage(page, "התקדמות בגופן 200%");
+  });
+
+
+  // ---- ימים קודמים (UX-15) ----
+  const word = (stringValue) => ({ stringValue }), int = (n) => ({ integerValue: String(n) }), DAY = (n) => todayInIsrael(new Date(Date.now() - n * 864e5));
+  const addItem = (uid, id, date, meal, name, kcal, status = "eaten") => put(`users/${uid}/foodLog/${id}`, { date: word(date), meal: word(meal), status: word(status), kind: word("food"), ref: word("15"), name: word(name), unit: word("גרם"), amount: int(1), per: { mapValue: { fields: Object.fromEntries(["kcal", "protein", "fat", "carbs"].map((x) => [x, int(kcal)])) } }, createdAt: int(Date.now()) });
+  const addGym = (uid, id, date, name = "כל הגוף", status = "done") => put(`users/${uid}/workouts/${id}`, { date: word(date), sessionId: word("full-a"), name: word(name), status: word(status), exercises: { arrayValue: {} }, pain: { arrayValue: {} } });
+  const addCups = (uid, date, cups) => put(`users/${uid}/nutritionDays/${date}`, { date: word(date), cups: int(cups) });
+  const addWalk = (uid, id, date) => put(`users/${uid}/activityLog/${id}`, { type: word("walk"), date: word(date), minutes: int(40), effort: word("easy"), createdAt: { timestampValue: new Date().toISOString() } });
+  const openPage = async (page, path) => { await page.goto(`${app.url}#/${path}`); await at(page, path); }, sure = (page) => page.getByText("לא נרשם כלום ביום הזה.");
+
+  test("שורת השבוע: כל יום קישור, חצים עד הגבולות, והשבוע נשמר בחזרה (UX-15)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email); await addGym(uid, "x9", DAY(9)); await openPage(page, "today"); await page.reload();
+    const strip = page.locator(".week"), before = page.getByRole("button", { name: "השבוע הקודם" }), after = page.getByRole("button", { name: "השבוע הבא" });
+    await strip.waitFor(); assert.equal(await strip.locator("li").count(), 7); assert.equal(await strip.locator("a[aria-current=date]").getAttribute("href"), `#/day/${DAY(0)}`); assert.equal(await page.getByRole("button", { name: "חזרה להיום" }).count(), 0);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(".week a, .week-box .btn-square")].map((x) => x.getBoundingClientRect()).filter((x) => x.width < 44 || x.height < 44)), []);
+    await before.focus(); await page.keyboard.press("Enter"); await strip.locator(".now").waitFor({ state: "detached" }); assert.ok(await before.evaluate((x) => x === document.activeElement)); await checkPage(page, "שבוע קודם");
+    while (!(await strip.locator(`[href="#/day/${DAY(9)}"]`).count())) await before.click();
+    const day = strip.locator(`[href="#/day/${DAY(9)}"]`); assert.match(await day.innerText(), /בוצע אימון/); assert.ok(await strip.locator(".done .dot").first().evaluate((x) => getComputedStyle(x).backgroundColor !== "rgba(0, 0, 0, 0)"));
+    await day.click(); await at(page, `day/${DAY(9)}`); await page.getByRole("link", { name: /^כל הגוף/ }).waitFor(); await page.goBack(); await at(page, "today"); await strip.locator(`[href="#/day/${DAY(9)}"]`).waitFor(); // אותו שבוע
+    const links = new Set(), collect = async () => { for (const a of await strip.locator("a").all()) links.add(await a.getAttribute("href")); };
+    for (const arrow of [before, after]) { await collect(); while ((await arrow.getAttribute("aria-disabled")) !== "true") { await arrow.click(); await collect(); } }
+    assert.deepEqual([...links].sort(), Array.from({ length: 38 }, (_, i) => `#/day/${DAY(30 - i)}`)); // 30 אחורה, 7 קדימה
+    await press(page, "חזרה להיום"); await strip.locator(".now").waitFor(); assert.ok(await strip.locator(".now a").evaluate((x) => x === document.activeElement));
+    for (const bad of [DAY(31), DAY(-8), "2026-02-30", "x"]) { await page.goto(`${app.url}#/day/${bad}`); await at(page, "today"); }
+  });
+
+  test("דף יום: אוכל, מים ואימונים, קישורים לתיקון, יום ריק ויום עתידי (UX-15)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email), y = DAY(1);
+    await Promise.all([addItem(uid, "a", y, "breakfast", "לחם", 200), addItem(uid, "b", y, "dinner", "מרק", 300), addItem(uid, "c", y, "dinner", "תפוח", 50, "planned"), addItem(uid, "d", DAY(-7), "lunch", "סלט", 90, "planned"), addCups(uid, y, 5), addGym(uid, "g", y), addGym(uid, "m", y, "רגליים", "missed"), addWalk(uid, "w", y)]);
+    await openPage(page, `day/${y}`); await page.reload(); const main = page.locator("main"); await main.getByText("500 קלוריות", { exact: true }).waitFor(); await main.getByRole("link", { name: /^הליכה/ }).waitFor();
+    assert.equal(await heading(page), "אתמול"); assert.equal(await main.locator(".art").count(), 3); assert.equal(await main.locator(".thumb").count(), 4); await main.getByText("1 גרם · מתוכנן").waitFor();
+    assert.ok(!/יעד|מתוך|עוד \d|רצף|ציון/.test(await main.innerText())); assert.equal(await main.locator(".tick, .ring, .dial, input").count(), 0); await checkPage(page, "דף יום");
+    for (const [name, path] of [["ליומן של היום הזה", `nutrition/day/${y}`], [/^מים/, `nutrition/day/${y}`], [/^כל הגוף/, "workouts/log/g"], [/^רגליים, לא בוצע|^רגליים/, "workouts/log/m"], [/^הליכה/, "workouts/activity/w"]]) { await main.getByRole("link", { name }).click(); await at(page, path); await page.goBack(); await at(page, `day/${y}`); }
+    await page.addStyleTag({ content: "html{font-size:200%}" }); await checkPage(page, "דף יום 200%"); await page.reload();
+    await openPage(page, `day/${DAY(3)}`); await sure(page).waitFor(); await checkPage(page, "יום ריק");
+    await openPage(page, `day/${DAY(-7)}`); await main.getByText("סלט").waitFor(); assert.equal(await sure(page).count(), 0); assert.equal(await main.getByText("קלוריות").count(), 0); assert.equal(await main.getByRole("link", { name: /^מים/ }).count(), 0); assert.ok(!/נאכל|בוצע|נרשם/.test(await main.innerText())); await checkPage(page, "יום עתידי");
+    await main.getByRole("link", { name: "להיום", exact: true }).click(); await at(page, "today");
+  });
+
+  test("דף יום בלי חיבור, ומה שלא בטוח לא כתוב כריק (UX-15, UX-05)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email), old = DAY(20); await addCups(uid, DAY(1), 4); await openPage(page, `day/${DAY(1)}`); await page.reload(); await page.getByRole("link", { name: /^מים/ }).waitFor(); await openPage(page, `day/${old}`); await sure(page).waitFor();
+    await app.disconnect(page); await page.getByRole("link", { name: /^היום הבא/ }).click(); await at(page, `day/${DAY(19)}`); await sure(page).waitFor(); await openPage(page, `day/${DAY(1)}`); await page.getByRole("link", { name: /^מים/ }).waitFor(); await app.disconnect(page, false);
+    await Promise.all(Array.from({ length: 60 }, (_, i) => addGym(uid, `n${i}`, DAY(1 + (i % 10))))); await openPage(page, `day/${old}`); await page.reload();
+    await page.getByText("בטלפון נשמרים רק האימונים האחרונים", { exact: false }).waitFor(); assert.equal(await sure(page).count(), 0);
+    await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith("liftn-activity:")) localStorage.removeItem(key); }); await page.route(/127\.0\.0\.1:8080/, (route) => route.abort()); await page.reload();
+    await page.getByText("לא כל הנתונים נטענו מהחשבון", { exact: false }).waitFor({ timeout: 15000 }); assert.equal(await sure(page).count(), 0);
+  });
+
+  test("חלון התאריכים: גבולות, Escape, ״חזרה״ סוגרת רק אותו, ובחירה ביומן ובדף היום (UX-15)", async () => {
+    const { page } = await signedUp(); await finish(page); await openPage(page, "nutrition"); const open = page.getByRole("button", { name: /בחירת יום אחר/ }), box = page.locator("dialog.dates");
+    const shut = async (path) => { await box.waitFor({ state: "detached" }); await at(page, path); };
+    await open.click(); await box.waitFor(); assert.equal(await box.locator("a").count(), 38); assert.ok(await box.locator("[aria-current=date]").evaluate((x) => x === document.activeElement)); await checkPage(page, "חלון תאריכים");
+    await page.keyboard.press("Escape"); await shut("nutrition"); assert.ok(await open.evaluate((x) => x === document.activeElement));
+    await page.keyboard.press("Enter"); await box.waitFor(); await page.goBack(); await shut("nutrition"); await open.waitFor(); // "חזרה" של הטלפון
+    await open.click(); await press(page, "ביטול"); await shut("nutrition"); await open.click(); await box.waitFor(); await page.mouse.click(5, 5); await shut("nutrition");
+    await open.click(); await box.locator(`[href="#/nutrition/day/${DAY(30)}"]`).click(); await shut(`nutrition/day/${DAY(30)}`); assert.equal(await page.getByRole("link", { name: /^היום הקודם/ }).count(), 0); await page.goBack(); await at(page, "nutrition"); // צעד אחד בלבד
+    await openPage(page, `day/${DAY(2)}`); await open.click(); await box.locator(`[href="#/day/${DAY(-7)}"]`).focus(); await page.keyboard.press("Enter"); await shut(`day/${DAY(-7)}`); assert.equal(await page.getByRole("link", { name: /^היום הבא/ }).count(), 0);
+    await page.addStyleTag({ content: "html{font-size:200%}" }); await open.click(); await box.waitFor(); await checkPage(page, "חלון תאריכים 200%");
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("dialog.dates a, .pick, .day-nav .btn-square")].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent)), []);
+  });
+
+  test("״ללא יעדים״: דף יום בלי אוכל וקלוריות, והמים בלי קישור (UX-15, SAF-05)", async () => {
+    const { page, email } = await signedUp(); await finish(page, { safety: "yes" }); const uid = await uidOf(email), y = DAY(1); await Promise.all([addItem(uid, "a", y, "lunch", "לחם", 200), addCups(uid, y, 3), addWalk(uid, "w", y)]);
+    await openPage(page, `day/${y}`); await page.reload(); const main = page.locator("main"); await main.getByRole("link", { name: /^הליכה/ }).waitFor(); await main.getByText("מים", { exact: true }).waitFor();
+    assert.ok(!/קל׳|קלוריות|חלבון|לחם|יומן|יעד/.test(await main.innerText())); assert.equal(await main.getByRole("link", { name: /^מים/ }).count(), 0); await checkPage(page, "יום ללא יעדים");
+    await openPage(page, `day/${DAY(2)}`); await sure(page).waitFor();
+  });
+
+  test("חצות, ומעבר שנה: ״היום״ מתעדכן כשחוזרים לאפליקציה (UX-15)", async () => {
+    const { page } = await planned(); await page.clock.setFixedTime(new Date("2026-12-31T21:30:00Z")); await openPage(page, "today"); await page.reload(); const now = page.locator(".week .now a");
+    await now.waitFor(); assert.equal(await now.getAttribute("href"), "#/day/2026-12-31"); await page.getByText("27.12 עד 2.1", { exact: true }).waitFor(); await page.evaluate(() => { window.sameLoad = true; });
+    const back = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.clock.setFixedTime(new Date("2026-12-31T22:30:00Z")); await back(); await page.locator('.week .now a[href="#/day/2027-01-01"]').waitFor(); assert.ok(await page.evaluate(() => window.sameLoad));
+    await openPage(page, "day/2026-12-31"); assert.equal(await heading(page), "אתמול"); await page.getByRole("link", { name: /^היום הבא/ }).click(); await page.getByRole("heading", { name: "היום", exact: true }).waitFor(); await at(page, "day/2027-01-01");
+    await openPage(page, "nutrition"); await page.getByRole("button", { name: /בחירת יום אחר/ }).click(); await page.clock.setFixedTime(new Date("2027-01-02T22:30:00Z")); await back(); await page.locator("dialog.dates").waitFor({ state: "detached" }); await page.getByRole("button", { name: /^היום, יום ראשון, 3.1/ }).waitFor(); await at(page, "nutrition");
+  });
+
+  // ---- צעדים ודקות הליכה (WRK-14) ----
+  const addSteps = (uid, date, fields) => put(`users/${uid}/steps/${date}`, { date: word(date), ...fields }), stepsCard = (page) => page.locator("section.walk");
+  const PAIN = (where, goal = " גם בלי להגיע ליעד,") => `דווח כאב ${where}. אם ההליכה מכאיבה, כדאי לעצור,${goal} ולפנות לאיש או אשת מקצוע.`;
+  const hurtIn = (uid, ...areas) => put(`users/${uid}/workouts/p`, { date: word(DAY(1)), sessionId: word("full-a"), name: word("כל הגוף"), status: word("done"), exercises: { arrayValue: {} }, pain: { arrayValue: { values: areas.map((area) => ({ mapValue: { fields: { area: word(area), level: int(5) } } })) } } });
+  const type = async (page, n) => { await page.fill("#amount", String(n)); await press(page, "שמירה"); }, onCard = (page, text) => stepsCard(page).getByText(text, { exact: true }).first().waitFor();
+  const eventually = async (check) => { for (let i = 0; ; i++) { try { return await check(); } catch (error) { if (i > 40) throw error; await new Promise((r) => { setTimeout(r, 200); }); } } };
+  const stepsOf = async (email, date) => { const day = (await documentsOf(email))[`steps/${date}`]; return day && Object.fromEntries(Object.entries(day).map(([name, x]) => [name, x?.integerValue !== undefined ? Number(x.integerValue) : x?.stringValue ?? x])); };
+
+  test("צעדים: הזמנה, הקלדה, טבעת, תיקון, ״ביטול״ ומחיקה. הליכה והקלוריות לא מושפעות (WRK-14)", async () => {
+    const { page, email } = await planned({ width: 360, height: 740 }), uid = await uidOf(email); await addWalk(uid, "w", DAY(0)); await openPage(page, "today"); await page.reload(); const card = stepsCard(page);
+    await onCard(page, "כמה צעדים היום?"); assert.ok(!/\d/.test(await card.innerText())); assert.equal(await card.locator(".dial").count(), 0); await checkPage(page, "צעדים לפני רישום");
+    const food = await page.locator(".duo").innerText(); await card.getByRole("link", { name: "להקלדת הצעדים" }).click(); await at(page, `steps/${DAY(0)}`); assert.equal(await page.inputValue("#amount"), ""); await page.getByText("המספר מוקלד ידנית, למשל ממד הצעדים בטלפון. הוא כולל גם הליכות שרשמת ב״הוספת פעילות״.", { exact: true }).waitFor(); await checkPage(page, "הקלדת צעדים");
+    for (const [n, text] of [["", "צריך להזין מספר."], ["100001", "צריך מספר שלם של צעדים, עד 100,000."], ["1.5", "צריך מספר שלם של צעדים, עד 100,000."]]) { await type(page, n); await page.getByText(text, { exact: true }).waitFor(); }
+    await type(page, 3500); await at(page, "today"); await onCard(page, "3,500"); await onCard(page, "מתוך 7,000 צעדים"); assert.equal(await card.locator(".dial").getAttribute("data-part"), "0.5"); assert.equal(await page.locator(".duo").innerText(), food); await checkPage(page, "כרטיס צעדים");
+    const color = () => card.locator(".arc").first().evaluate((x) => getComputedStyle(x).stroke), low = await color();
+    await card.getByRole("link", { name: "לתיקון" }).click(); await page.locator("#amount").waitFor(); assert.equal(await page.inputValue("#amount"), "3500"); await type(page, 9000); await at(page, "today"); await onCard(page, "9,000"); assert.equal(await color(), low); assert.ok(!/כל הכבוד|הגעת|עוד \d|חסר|נשאר/.test(await card.innerText()));
+    await press(page, "ביטול"); await onCard(page, "3,500"); await eventually(async () => assert.equal((await stepsOf(email, DAY(0))).steps, 3500)); assert.deepEqual(Object.keys(await stepsOf(email, DAY(0))).sort(), ["date", "steps", "updatedAt"]);
+    assert.equal((await documentsOf(email))["activityLog/w"].minutes.integerValue, "40"); await card.click({ position: { x: 8, y: 8 } }); await at(page, `steps/${DAY(0)}`); // כל הכרטיס לחיץ
+    await press(page, "מחיקת המספר"); await at(page, "today"); await onCard(page, "כמה צעדים היום?");
+    for (const bad of [DAY(-1), DAY(31), "x"]) { await page.goto(`${app.url}#/steps/${bad}`); await at(page, `steps/${DAY(0)}`); }
+  });
+
+  test("דקות הליכה: בלי יעד אין טבעת ויש ״לקבוע יעד״, הערכה מסומנת, ויעד (WRK-14)", async () => {
+    const { page, email } = await planned(); await openPage(page, `steps/${DAY(0)}`); await page.locator("label.choice", { hasText: "דקות הליכה ביום" }).click(); await page.getByText("סך דקות ההליכה ביום", { exact: true }).waitFor();
+    await page.waitForFunction(() => document.activeElement?.value === "minutes"); await page.getByText("המספר מוקלד ידנית: סך דקות ההליכה ביום, כולל הליכות שכבר נרשמו ב״הוספת פעילות״.", { exact: true }).waitFor(); assert.equal(await page.inputValue("#goal"), "");
+    await page.fill("#amount", "30"); await page.getByText("בערך 3,000 צעדים. זו הערכה, לפי 100 צעדים בדקה בקצב בינוני.", { exact: true }).waitFor(); await checkPage(page, "הקלדת דקות"); await press(page, "שמירה"); await at(page, "today");
+    const card = stepsCard(page); await onCard(page, "30"); assert.equal(await card.locator(".arc, .track").count(), 0); assert.ok(!/מתוך/.test(await card.innerText())); await checkPage(page, "דקות בלי יעד");
+    await card.getByRole("link", { name: "לקבוע יעד" }).click(); await page.waitForFunction(() => document.activeElement?.id === "goal"); await page.fill("#goal", "3"); await press(page, "שמירת היעד"); await page.getByText("צריך מספר שלם בין 5 ל-300, או להשאיר ריק.", { exact: true }).waitFor();
+    await page.fill("#goal", "60"); await press(page, "שמירת היעד"); await page.getByText("היעד נשמר.").waitFor(); await openPage(page, "today"); await onCard(page, "מתוך 60 דקות"); assert.equal(await card.locator(".dial").getAttribute("data-part"), "0.5"); assert.equal(await card.getByRole("link", { name: "לקבוע יעד" }).count(), 0);
+    await eventually(async () => { const d = await stepsOf(email, DAY(0)); assert.deepEqual([d.minutes, d.unit, d.minutesGoal, d.steps], [30, "minutes", 60, undefined]); });
+  });
+
+  test("צעדים ב״ללא יעדים״, גם עם כאב: אפשר לרשום, בלי יעד, טבעת או קישור ליעד (WRK-14, SAF-02, SAF-05)", async () => {
+    const calm = async (page, name) => { await openPage(page, "today"); const card = stepsCard(page); await card.locator(".big").waitFor(); assert.ok(!/מתוך|יעד|7,000/.test(await card.innerText()), name); assert.equal(await card.locator(".arc, .track").count(), 0); await openPage(page, `steps/${DAY(0)}`); await page.locator("#amount").waitFor(); assert.ok(!/יעד|7,000|המקורות/.test(await page.locator("main").innerText()), name); assert.equal(await page.locator("#goal").count(), 0); await openPage(page, "steps/goal"); await page.locator("#amount").waitFor(); assert.equal(await page.locator("#goal").count(), 0); await checkPage(page, name); };
+    const { page, email } = await signedUp(); await finish(page, { safety: "yes" }); await onCard(page, "כמה צעדים היום?"); await openPage(page, `steps/${DAY(0)}`); await page.locator("label.choice", { hasText: "דקות הליכה ביום" }).click(); await page.getByText("סך דקות ההליכה ביום", { exact: true }).waitFor(); await type(page, 20); await at(page, "today"); await calm(page, "ללא יעדים"); assert.equal(await page.getByText("דווח כאב", { exact: false }).count(), 0);
+    await hurtIn(await uidOf(email), "knee"); await page.reload(); await calm(page, "ללא יעדים, עם כאב"); await page.getByText(PAIN("בברך", ""), { exact: true }).waitFor(); await openPage(page, "today"); await onCard(page, PAIN("בברך", ""));
+    await eventually(async () => { const d = await stepsOf(email, DAY(0)); assert.deepEqual([d.minutes, d.stepsGoal, d.minutesGoal], [20, undefined, undefined]); });
+  });
+
+  test("צעדים ביום קודם: שורה ותיקון, ויום שיש בו רק צעדים לא ריק. בלי חיבור נשמר ונשלח (WRK-14, UX-05, UX-15)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email), y = DAY(1); await addSteps(uid, y, { steps: int(4321) }); await openPage(page, `day/${y}`); await page.reload(); const row = page.getByRole("link", { name: /^צעדים/ });
+    await row.waitFor(); assert.match(await row.innerText(), /4,321/); assert.equal(await sure(page).count(), 0); assert.ok(!/יעד|מתוך/.test(await page.locator("main").innerText())); await checkPage(page, "צעדים ביום קודם");
+    await row.click(); await at(page, `steps/${y}`); assert.equal(await page.inputValue("#amount"), "4321"); assert.equal(await page.locator("#goal, [name=unit]").count(), 0); await type(page, 5000); await at(page, `day/${y}`); await row.getByText("5,000").waitFor(); await eventually(async () => assert.equal((await stepsOf(email, y)).steps, 5000));
+    await app.disconnect(page); await openPage(page, `day/${DAY(2)}`); await page.getByRole("link", { name: "להקלדת צעדים ליום הזה" }).click(); await at(page, `steps/${DAY(2)}`); await type(page, 700); await at(page, `day/${DAY(2)}`); await row.getByText("700").waitFor(); await page.getByText("מחכה לחיבור", { exact: false }).first().waitFor();
+    assert.equal(await stepsOf(email, DAY(2)), undefined); await app.disconnect(page, false); await page.evaluate(() => dispatchEvent(new Event("online"))); await eventually(async () => assert.equal((await stepsOf(email, DAY(2)))?.steps, 700));
+    await page.reload(); await row.getByText("700").waitFor(); await openPage(page, `day/${DAY(-1)}`); assert.equal(await page.getByText("צעדים").count(), 0);
+  });
+
+  test("צעדים: אחרי חצות הכרטיס של היום החדש, והיעד נשאר (WRK-14)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email); await page.clock.setFixedTime(new Date("2026-12-31T21:30:00Z")); await addSteps(uid, "2026-12-31", { steps: int(4000), stepsGoal: int(8000), unit: word("steps") }); await openPage(page, "today"); await page.reload(); await onCard(page, "מתוך 8,000 צעדים");
+    await page.clock.setFixedTime(new Date("2026-12-31T22:30:00Z")); await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await onCard(page, "כמה צעדים היום?"); await stepsCard(page).getByRole("link").click(); await at(page, "steps/2027-01-01"); await type(page, 100); await at(page, "today"); await onCard(page, "מתוך 8,000 צעדים"); await onCard(page, "100");
+  });
+
+  test("״התקדמות״: גרף צעדים לשבוע ולחודש, בלי יעד ובלי ימים שלא נרשמו (PRG-05, SAF-04)", async () => {
+    const { page, email } = await planned({ width: 360, height: 740 }), uid = await uidOf(email), box = page.locator("[aria-labelledby=walking]"); await openPage(page, "progress"); await box.getByText("לא נרשמו צעדים או דקות הליכה ב-30 הימים האחרונים.").waitFor();
+    for (const [n, steps] of [[0, 6000], [2, 0], [5, 12000], [12, 3000], [29, 800], [40, 99]]) await addSteps(uid, DAY(n), { steps: int(steps), stepsGoal: int(8000) }); await page.reload(); await box.locator("#steps-chart-week[aria-pressed=true]").waitFor();
+    assert.equal(await box.locator("input[type=range]").getAttribute("max"), "2"); assert.ok(!/יעד|8,000|ממוצע/.test(await box.innerText())); await checkPage(page, "גרף צעדים"); await box.getByRole("button", { name: "חודש אחרון" }).click(); assert.equal(await box.locator("input[type=range]").getAttribute("max"), "4"); assert.equal(await box.locator(".lines li").count(), 5);
+    assert.equal(await box.locator("figure").evaluate((x) => getComputedStyle(x).backgroundImage === getComputedStyle(document.createElement("i")).backgroundImage), false); await page.addStyleTag({ content: "html{font-size:200%}" }); await checkPage(page, "גרף צעדים 200%");
+  });
+
+  // ---- יעד לפי המטרה, מד שעולה וקונפטי (WRK-14) ----
+  const REACHED = "הגעת ליעד של היום!", toast = (page, text) => page.locator(".toast[role=status]").getByText(text, { exact: true }).waitFor();
+  const addGoals = async (uid, goals, more = {}) => { const path = `users/${uid}/profile/main`, now = (await allDocuments())[path]; await put(path, { ...now, goals: { arrayValue: { values: goals.map(word) } }, ...more }); };
+  // סופר כמה פעמים הופיע קונפטי
+  const counting = (page) => page.addInitScript(() => { window.parties = 0; new MutationObserver((all) => { for (const { addedNodes } of all) for (const node of addedNodes) if (node.className === "confetti") window.parties += 1; }).observe(document, { childList: true, subtree: true }); });
+  const parties = (page) => page.evaluate(() => window.parties), record = async (page, n, date = DAY(0)) => { await openPage(page, `steps/${date}`); await page.locator("#amount").waitFor(); await type(page, n); };
+
+  test("היעד ההתחלתי לפי המטרה, שתי הצעות, ובחירה ידנית שנשארת (WRK-14, SAF-01)", async () => {
+    const { page, email } = await planned({ width: 360, height: 740 }), uid = await uidOf(email), small = page.getByRole("button", { name: "לשמור על המשקל: 7,000", exact: true }), big = page.getByRole("button", { name: "לרדת במשקל: 8,500", exact: true });
+    await addGoals(uid, ["loss"]); await addSteps(uid, DAY(0), { steps: int(4250) }); await openPage(page, "today"); await page.reload(); await onCard(page, "מתוך 8,500 צעדים"); assert.equal((await stepsOf(email, DAY(0))).stepsGoal, undefined);
+    await openPage(page, `steps/${DAY(0)}`); await big.waitFor(); assert.equal(await big.getAttribute("aria-pressed"), "true"); assert.equal(await page.inputValue("#goal"), "8500"); await page.getByText("8,500: נקודת התחלה, ולא הבטחה לירידה במשקל.", { exact: false }).waitFor(); await checkPage(page, "הצעות ליעד");
+    await page.addStyleTag({ content: "html{font-size:200%}" }); await checkPage(page, "הצעות ליעד 200%"); assert.ok(await big.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
+    await addGoals(uid, ["keep"]); await page.reload(); await page.waitForFunction(() => document.querySelector("#goal")?.value === "7000"); // המטרה השתנתה, והיעד לא נבחר ידנית
+    await addGoals(uid, ["loss"]); await page.reload(); await big.waitFor(); await small.focus(); await page.keyboard.press("Enter"); await toast(page, "היעד נשמר."); assert.equal(await small.getAttribute("aria-pressed"), "true"); assert.ok(await small.evaluate((x) => x === document.activeElement)); await eventually(async () => assert.equal((await stepsOf(email, DAY(0))).stepsGoal, 7000));
+    await openPage(page, "today"); await page.reload(); await onCard(page, "מתוך 7,000 צעדים"); // המטרה היא ירידה, והבחירה נשארת
+    await openPage(page, `steps/${DAY(0)}`); await page.fill("#goal", "9100"); await press(page, "שמירת היעד"); await toast(page, "היעד נשמר."); assert.deepEqual([await small.getAttribute("aria-pressed"), await big.getAttribute("aria-pressed")], ["false", "false"]); await press(page, "ביטול"); await page.waitForFunction(() => document.querySelector("#goal")?.value === "7000");
+    await page.locator("label.choice", { hasText: "דקות הליכה ביום" }).click(); await page.getByText("סך דקות ההליכה ביום", { exact: true }).waitFor(); assert.equal(await small.count() + await big.count(), 0); assert.equal(await page.inputValue("#goal"), "");
+  });
+
+  test("BMI מתחת ל-18.5: בלי הצעה לירידה, והיעד ההתחלתי 7,000 (WRK-14, SAF-01)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email); await addGoals(uid, ["loss"], { heightCm: int(190) }); await addSteps(uid, DAY(0), { steps: int(100) }); await openPage(page, "today"); await page.reload(); await onCard(page, "מתוך 7,000 צעדים");
+    await openPage(page, `steps/${DAY(0)}`); await page.getByRole("button", { name: /^לשמור על המשקל/ }).waitFor(); assert.ok(!/8,500|לרדת/.test(await page.locator("main").innerText()));
+  });
+
+  test("מד שעולה מהערך הקודם, וקונפטי פעם אחת כשהשמירה חוצה את היעד (WRK-14)", async () => {
+    const { page, email } = await planned({ width: 390, height: 844, motion: true }), uid = await uidOf(email); await counting(page); await addSteps(uid, DAY(0), { steps: int(3000) }); await openPage(page, "today"); await page.reload(); await onCard(page, "3,000"); assert.equal(await parties(page), 0);
+    await page.evaluate(() => { window.seen = []; const look = () => { const big = document.querySelector(".walk .big"); if (big) window.seen.push(Number(big.textContent.replace(/\D/g, ""))); requestAnimationFrame(look); }; look(); });
+    await record(page, 5000); await at(page, "today"); await page.waitForFunction(() => window.seen.at(-1) === 5000); const seen = await page.evaluate(() => window.seen.slice(window.seen.lastIndexOf(3000))); assert.ok(seen.some((x) => x > 3000 && x < 5000), seen.join()); assert.ok(seen.every((x) => x >= 3000 && x <= 5000)); await toast(page, "הצעדים נשמרו."); assert.equal(await parties(page), 0);
+    assert.ok(await stepsCard(page).evaluate((x) => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })); // רואים את הטבעת עולה
+    await record(page, 7000); await at(page, "today"); await page.locator(".confetti").waitFor({ state: "attached" }); await toast(page, REACHED);
+    assert.deepEqual(await page.locator(".confetti").evaluate((x) => [getComputedStyle(x).pointerEvents, x.getAttribute("aria-hidden"), x.clientWidth === innerWidth && x.clientHeight === innerHeight]), ["none", "true", true]);
+    assert.ok(await page.locator(".confetti").evaluate(async (x) => { await new Promise((r) => { setTimeout(r, 300); }); return new Set(x.getContext("2d").getImageData(0, 0, x.width, x.height).data.filter((_, i) => i % 4 === 3)).size > 1; }));
+    await press(page, "ביטול"); await page.locator(".confetti").waitFor({ state: "detached" }); await onCard(page, "5,000"); // לחיצה עובדת בזמן הקונפטי, ועוצרת אותו
+    await record(page, 7500); await at(page, "today"); await toast(page, "הצעדים נשמרו."); await page.reload(); await onCard(page, "7,500"); await record(page, 3); await at(page, "today"); await record(page, 8000); await at(page, "today"); await toast(page, "הצעדים נשמרו."); await page.waitForTimeout(300); assert.equal(await parties(page), 0); // אחרי רענון המונה מתאפס, ואין חגיגה שנייה
+  });
+
+  test("קונפטי בדקות, ולא ביום קודם, אחרי הנמכת יעד או מעבר ליעד (WRK-14)", async () => {
+    const { page, email } = await planned({ motion: true }), uid = await uidOf(email); await counting(page); await addSteps(uid, DAY(0), { minutes: int(20), unit: word("minutes"), minutesGoal: int(30) }); await addSteps(uid, DAY(1), { steps: int(10) }); await openPage(page, "today"); await page.reload(); await onCard(page, "מתוך 30 דקות");
+    await record(page, 9000, DAY(1)); await toast(page, "הצעדים נשמרו."); assert.equal(await parties(page), 0);
+    await openPage(page, `steps/${DAY(0)}`); await page.fill("#goal", "15"); await press(page, "שמירת היעד"); await toast(page, "היעד נשמר."); await type(page, 25); await toast(page, "הדקות נשמרו."); assert.equal(await parties(page), 0);
+    await openPage(page, `steps/${DAY(0)}`); await page.fill("#goal", "40"); await press(page, "שמירת היעד"); await toast(page, "היעד נשמר."); await type(page, 40); await toast(page, REACHED); await page.waitForFunction(() => window.parties === 1); await page.locator(".confetti").waitFor({ state: "detached" }); assert.ok(!/כל הכבוד|עוד|המשיכי|המשך/.test(await stepsCard(page).innerText())); // נעלם לבד
+  });
+
+  test("קונפטי: עם ״הפחתת תנועה״ רק המשפט. ב״ללא יעדים״ כלום (WRK-14, SAF-02)", async () => {
+    const calm = await planned(); await counting(calm.page); await calm.page.reload(); await record(calm.page, 7000); await toast(calm.page, REACHED); await onCard(calm.page, "7,000"); await calm.page.waitForTimeout(300); assert.equal(await parties(calm.page), 0); await checkPage(calm.page, "הגעה ליעד");
+    const quiet = async (page, name) => { await counting(page); await page.reload(); await record(page, 60000); await toast(page, "הצעדים נשמרו."); await onCard(page, "60,000"); await page.waitForTimeout(300); assert.equal(await parties(page), 0, name); assert.equal(await page.locator(".walk :is(.arc, .track, [data-from])").count(), 0, name); await openPage(page, `steps/${DAY(0)}`); await page.locator("#amount").waitFor(); assert.equal(await page.locator(".picks, #goal").count(), 0, name); };
+    const { page } = await signedUp({ motion: true }); await finish(page, { safety: "yes" }); await stepsCard(page).waitFor(); await quiet(page, "ללא יעדים");
+  });
+
+  test("כאב לא מסתיר את יעד הצעדים: יעד, הצעות, טבעת וקונפטי, ומשפט אחד רק כשהכאב קשור להליכה (WRK-14, SAF-05)", async () => {
+    const { page, email } = await planned({ width: 360, height: 740, motion: true }), uid = await uidOf(email), line = page.getByText("דווח כאב", { exact: false }); await counting(page);
+    await hurtIn(uid, "shoulder"); await addSteps(uid, DAY(0), { steps: int(2000) }); await openPage(page, "today"); await page.reload(); await onCard(page, "מתוך 7,000 צעדים"); assert.equal(await line.count(), 0); await openPage(page, `steps/${DAY(0)}`); await page.locator(".picks").waitFor(); assert.equal(await line.count(), 0);
+    await hurtIn(uid, "knee", "back"); await openPage(page, "today"); await page.reload(); await onCard(page, PAIN("בברך ובגב")); await onCard(page, "מתוך 7,000 צעדים"); assert.ok(await stepsCard(page).locator(".arc").count()); assert.equal(await line.count(), 1); await checkPage(page, "כרטיס עם כאב");
+    await openPage(page, `steps/${DAY(1)}`); await page.locator("#amount").waitFor(); assert.equal(await line.count(), 0); // יום קודם
+    await openPage(page, `steps/${DAY(0)}`); await page.getByText(PAIN("בברך ובגב"), { exact: true }).waitFor(); assert.equal(await line.count(), 1); assert.equal(await page.locator(".picks, #goal").count(), 2); assert.equal(await page.getByRole("button", { name: /להציג|להסתיר/ }).count(), 0); await checkPage(page, "הקלדה עם כאב");
+    await page.addStyleTag({ content: "html{font-size:200%}" }); await checkPage(page, "הקלדה עם כאב 200%"); await page.reload();
+    await type(page, 7200); await toast(page, REACHED); await page.waitForFunction(() => window.parties === 1);
+    await openPage(page, `steps/${DAY(0)}`); await page.fill("#goal", ""); await press(page, "שמירת היעד"); await toast(page, "נשמר בלי יעד."); await page.getByText(PAIN("בברך ובגב", ""), { exact: true }).waitFor(); // בחרה בלי יעד
+  });
+
+  test("״אימונים״: סרטונים והוספת פעילות זה לצד זה, מעל ״השבוע שלי״, ובלי פנייה ל-YouTube (WRK-06, WRK-13)", async () => {
+    const { page, email } = await signedUp({ width: 360, height: 640 }); await finish(page); const asked = []; page.on("request", (r) => { if (!r.url().startsWith(app.url) && /youtube|ytimg|googlevideo/.test(r.url())) asked.push(r.url()); });
+    const videos = page.locator("main a[href='#/workouts/videos']"), add = page.locator("main a[href='#/workouts/activity/new']"), top = (x) => x.evaluate((e) => e.getBoundingClientRect().top + scrollY);
+    const pair = async (name) => { await videos.waitFor(); assert.equal(await videos.count(), 1, name); assert.equal(await add.count(), 1, name); const [a, b] = [await videos.boundingBox(), await add.boundingBox()]; return { a, b }; };
+    const side = ({ a, b }) => { assert.equal(Math.round(a.y), Math.round(b.y)); assert.ok(Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1); };
+    await page.goto(`${app.url}#/workouts`); side(await pair("בלי תוכנית")); await checkPage(page, "אימונים בלי תוכנית");
+    await page.getByRole("link", { name: /סרטונים/ }).click(); await at(page, "workouts/videos"); await page.goBack(); await add.click(); await at(page, "workouts/activity/new"); await page.goBack(); await at(page, "workouts");
+    await page.check("[name=experience][value=some]"); await page.locator("main form [type=submit]").click(); await page.getByRole("heading", { name: "השבוע שלי" }).waitFor();
+    await put(`users/${await uidOf(email)}/workouts/o1`, { date: { stringValue: todayInIsrael() }, sessionId: { stringValue: "full-a" }, name: { stringValue: "כל הגוף" }, status: { stringValue: "in_progress" }, exercises: { arrayValue: {} }, pain: { arrayValue: { values: [{ mapValue: { fields: { area: { stringValue: "knee" }, level: { integerValue: "5" } } } }] } } });
+    await page.reload(); const resume = page.getByRole("link", { name: /^להמשיך את האימון/ }); await resume.waitFor(); const both = await pair("עם תוכנית"); side(both); assert.ok(await top(resume) < await top(videos)); assert.ok(await top(page.locator(".notice").first()) < await top(videos)); assert.ok(await top(videos) < await top(page.locator("#week")));
+    assert.equal(await page.locator("main > *").last().locator("a[href='#/workouts/videos']").count(), 0); await checkPage(page, "אימונים");
+    await page.addStyleTag({ content: "html{font-size:200%}" }); const { a, b } = await pair("200%"); assert.ok(b.y >= a.y + a.height); await checkPage(page, "אימונים 200%"); assert.deepEqual(asked, []);
+  });
+
+  test("אימונים אחרונים: תמונה או אייקון, מספר, כותרות זמן, ״לא בוצע״ ו״להציג עוד״ (WRK-13)", async () => {
+    const { page, email } = await planned({ width: 360, height: 740 }), uid = await uidOf(email), past = page.locator("[aria-labelledby=past]"), rows = past.locator("a.row"), sunday = new Date(day(0)).getUTCDay();
+    const workout = (n, sessionId, name, sets, status = "done") => put(`users/${uid}/workouts/r${n}`, { date: str(day(n)), sessionId: str(sessionId), name: str(name), status: str(status), startedAt: whole(daysAgo(n).getTime()), pain: some([]), exercises: some(sets ? [obj({ exerciseId: str("leg-press"), name: str("x"), sets: some(Array.from({ length: sets }, () => obj({ weightKg: { doubleValue: 40 }, reps: whole(10) }))) })] : []) });
+    const did = (n, type, minutes, more = {}) => put(`users/${uid}/activityLog/r${n}`, { type: str(type), date: str(day(n)), minutes: whole(minutes), effort: str("hard"), createdAt: whole(daysAgo(n).getTime()), ...more });
+    await did(0, "walk", 1, { distanceKm: { doubleValue: 299.9 } }); // השבוע. שאר השורות לפי תחילת השבוע
+    const last = sunday + 1, old = sunday + 8;
+    await workout(last, "lower-a", "פלג גוף תחתון", 0, "missed"); await workout(last + 1, "gone", "אימון ישן", 0, "missed"); await workout(last + 2, "upper-a", "פלג גוף עליון", 1); await did(last + 3, "home-yoga", 600);
+    await did(old, "other", 40, { label: str("ריקוד עם שם ארוך במיוחד של ארבעים תווים") }); for (let n = 1; n <= 9; n++) await did(old + n, "bike", 30 + n);
+    await page.reload(); await past.getByText("להציג עוד").waitFor();
+    assert.deepEqual(await past.locator("h3").allInnerTexts(), ["השבוע", "בשבוע שעבר", "קודם"]); assert.equal(await rows.count(), 10);
+    const text = async (i) => (await rows.nth(i).innerText()).replace(/\s+/g, " "), image = (i) => rows.nth(i).locator("img").getAttribute("src"), tone = (i) => rows.nth(i).locator(".thumb").getAttribute("data-tone");
+    assert.match(await text(0), /^הליכה .*299\.9 ק״מ, מאמץ קשה 1 דקה$/); assert.match(await text(1), /^פלג גוף תחתון .*, לא בוצע$/); assert.match(await image(1), /thumb-lia-legs/); assert.match(await text(2), /^אימון ישן .*, לא בוצע$/); assert.equal(await rows.nth(2).locator("img").count(), 0); assert.equal(await rows.nth(2).locator(".thumb svg").count(), 1);
+    assert.match(await text(3), /1 סט$/); assert.match(await image(3), /thumb-lia-upper/); assert.match(await text(4), /600 דקות$/); assert.deepEqual([await tone(0), await tone(1), await tone(2), await tone(4)], ["2", "0", "0", "1"]);
+    // קורא מסך שומע הכול בשם הקישור
+    await page.getByRole("link", { name: /^הליכה .*299\.9 ק״מ, מאמץ קשה 1 דקה$/ }).waitFor(); await page.getByRole("link", { name: /^פלג גוף תחתון .*לא בוצע$/ }).waitFor();
+    // אותו מצב לחיצה ומיקוד כמו שורה בתוכנית
+    const looks = (a) => a.evaluate((x) => { const s = getComputedStyle(x); return [s.cursor, s.outlineStyle, s.outlineWidth, s.boxShadow]; }), plan = page.locator('a.row[href^="#/workouts/session/"]').first();
+    await plan.focus(); await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab"); const usual = await looks(plan); await rows.first().focus(); assert.deepEqual(await looks(rows.first()), usual); assert.equal(usual[1], "solid"); assert.equal(usual[0], "pointer");
+    // המיקוד עובר לשורה החדשה הראשונה, גם תחת כותרת קיימת
+    await past.getByRole("button", { name: "להציג עוד" }).focus(); await page.keyboard.press("Enter"); assert.equal(await rows.count(), 15); assert.ok(await rows.nth(10).evaluate((x) => x === document.activeElement)); assert.equal(await past.locator("h3").count(), 3); assert.ok(!(await past.getByRole("button", { name: "להציג עוד" }).isVisible()));
+    assert.doesNotMatch(await past.innerText(), JUDGING);
+    // שום דבר לא נחתך או נכנס מתחת למספר, גם בטקסט של 200%
+    const clash = () => rows.evaluateAll((all) => all.filter((row) => { const out = row.getBoundingClientRect(), parts = [...row.children].map((x) => x.getBoundingClientRect()); return parts.some((a, i) => a.left < out.left || a.right > out.right || a.bottom > out.bottom || parts.slice(i + 1).some((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)) || [...row.querySelectorAll("span")].some((x) => x.scrollWidth > x.clientWidth + 1 && x.clientWidth > 0 && getComputedStyle(x).display !== "inline"); }).map((x) => x.innerText));
+    assert.deepEqual(await clash(), []); await checkPage(page, "אימונים אחרונים"); await page.addStyleTag({ content: "html{font-size:200%}" }); assert.deepEqual(await clash(), []); await checkPage(page, "אימונים אחרונים 200%");
+    await rows.first().press("Enter"); await page.getByRole("heading", { name: "עריכת פעילות" }).waitFor();
+  });
+
+  test("אימונים אחרונים: המאמנת שנבחרה בפרופיל (WRK-13)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email); await trained(uid, 1, { "leg-press": [[40, 10]] }); await page.goto(`${app.url}#/coaches`); await page.reload();
+    await put(`users/${uid}/workouts/n`, { date: str(day(2)), sessionId: str("upper-a"), name: str("פלג גוף עליון"), status: str("missed"), startedAt: whole(1), pain: some([]), exercises: some([]) });
+    const images = () => page.locator("[aria-labelledby=past] img").evaluateAll((all) => all.map((x) => x.src.split("/").at(-1))); const show = async () => { await page.goto(`${app.url}#/workouts`); await page.reload(); await page.waitForFunction(() => document.querySelectorAll("[aria-labelledby=past] img").length === 2); return images(); };
+    assert.deepEqual(await show(), ["thumb-lia-legs.webp", "thumb-lia-upper.webp"]); await page.goto(`${app.url}#/start/coach`); await at(page, "start/coach"); await page.check("[value=nitzan]"); await press(page, "סיום"); await at(page, "today"); assert.deepEqual(await show(), ["thumb-nitzan-legs.webp", "thumb-nitzan-upper.webp"]);
   });
 
   // כל המסמכים של החשבון, בלי הזמן של הפרופיל
