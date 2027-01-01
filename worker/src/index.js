@@ -6,7 +6,7 @@ import { MAX_BYTES, parseInput } from "./input.js";
 import { FORMAT, INSTRUCTION, MAX_PHOTO, MAX_TOKENS, isCleanPhoto, parsePhotoReply, photoInput } from "./photo.js";
 import { buildInput, buildInstruction } from "./prompt.js";
 import { createTable, peek, take } from "./quota.js";
-import { PAIN_NOTE, cautions, checkReply, emergencyReply, fixBreath, hasForeignLetters, isClumsy, needsGentle, needsPainNote, needsTraining, topicsOf } from "./safety.js";
+import { PAIN_NOTE, cautions, checkReply, emergencyReply, fixBreath, forgotToAsk, hasForeignLetters, isClumsy, needsGentle, needsPainNote, needsTraining, topicsOf } from "./safety.js";
 import { verifiedUid } from "./token.js";
 import { cautionOf, hasTargets, pretend, readTraining, summarize } from "./training.js";
 
@@ -45,20 +45,22 @@ export class Gate extends DurableObject {
   peek(uid) { return peek(this.ctx.storage.sql, this.usage(uid)); }
 
   // check: מה לא תקין בתשובה שהגיעה, או undefined.
-  // CLUMSY הוא ניסוח לא טוב, ולא תקלה: אם גם הניסיון הנוסף לא טוב ממנו, מוצגת התשובה הראשונה.
+  // CLUMSY (ניסוח שגוי) ו-NO_TIME (ליה לא שאלה מתי) הם לא תקלה: אם גם הניסיון הנוסף לא טוב ממנו, מוצגת התשובה הראשונה.
+  // תשובה תקינה בלי שאלה עדיפה על ניסוח שגוי.
   // ניסיון נוסף אחד לכל היותר: תשובה לא תקינה, או תקלה רגעית של Google (5xx). אחרי פסק זמן אין עוד ניסיון.
   async ask(uid, request, deadline, check) {
     const started = Date.now();
-    let clumsy = null;
+    let kept = null;
     for (let attempt = 1; ; attempt++) {
       let answer = await askGemini({ ...request, timeoutMs: Math.min(TIMEOUT_MS, deadline - Date.now()) });
       const bad = answer.ok && check(answer);
-      if (bad === "CLUMSY") clumsy ??= answer;
+      if (bad === "NO_TIME" && kept?.bad !== "NO_TIME") kept = { bad, answer };
+      if (bad === "CLUMSY") kept ??= { bad, answer };
       if (bad) answer = { ok: false, code: bad, debug: answer.debug };
       answer.debug = { ...answer.debug, attempts: attempt, ms: Date.now() - started };
-      const result = answer.ok || !clumsy ? answer : { ...clumsy, debug: answer.debug };
+      const result = answer.ok || !kept ? answer : { ...kept.answer, debug: answer.debug };
       const wait = answer.code === "GEMINI_DOWN" ? 1000 + Math.random() * 500 : 0;
-      if (attempt === 2 || !["GARBLED", "CLUMSY", "BAD_REPLY", "GEMINI_DOWN"].includes(answer.code)) return result;
+      if (attempt === 2 || !["GARBLED", "CLUMSY", "NO_TIME", "BAD_REPLY", "GEMINI_DOWN"].includes(answer.code)) return result;
       if (deadline - Date.now() - wait < MIN_RETRY_MS) return result;
       if (!this.take(uid, true).ok) return result;
       await pause(wait);
@@ -76,7 +78,7 @@ export class Gate extends DurableObject {
     const { debug, ...answer } = await this.ask(uid, {
       instruction: buildInstruction({ ...chat, isGentle, isCareful, ...topicsOf(chat) }),
       input: buildInput(chat, needsTraining(chat) ? summarize(training) : null), model: env.GEMINI_MODEL, apiKey: env.GEMINI_API_KEY,
-    }, deadline, ({ reply }) => (hasForeignLetters(reply) ? "GARBLED" : isClumsy(chat, reply) && "CLUMSY"));
+    }, deadline, ({ reply }) => (hasForeignLetters(reply) ? "GARBLED" : isClumsy(chat, reply) ? "CLUMSY" : !isGentle && !isCareful && forgotToAsk(chat, reply) && "NO_TIME"));
     if (answer.ok) {
       answer.reply = checkReply(isGentle ? fixBreath(answer.reply) : answer.reply);
       answer.notes = [...cautions(chat.message, answer.reply), ...(hasPain && needsPainNote(chat.message, answer.reply) ? [PAIN_NOTE] : [])];
