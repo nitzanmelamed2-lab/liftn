@@ -29,14 +29,14 @@ export function errorText({ code, resetsAt }) {
   return resetsAt ? `${text} היא תתחדש בשעה ${time(resetsAt)}, ורישום ידני ושאר האפליקציה ממשיכים לעבוד.` : text;
 }
 
-// chat: { message, coach, address, history }. השרת בודק הכול שוב. scenario, thinking: רק מדף הבדיקה, ורק לחשבון בדיקה.
-export async function send(user, { message, coach, address, history, scenario, thinking }) {
+// chat: { message, coach, address, history }. השרת בודק הכול שוב. scenario: רק מדף הבדיקה, ורק לחשבון בדיקה.
+export async function send(user, { message, coach, address, history, scenario }) {
   let response;
   try {
     response = await fetch(`${WORKER_URL}/message`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${await user.getIdToken()}` },
-      body: JSON.stringify({ message, coach, address, history, scenario, thinking }),
+      body: JSON.stringify({ message, coach, address, history, scenario }),
       signal: AbortSignal.timeout(40_000),
     });
     return { ...await response.json(), ok: response.ok };

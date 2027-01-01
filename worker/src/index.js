@@ -75,8 +75,8 @@ export class Gate extends DurableObject {
     // גם פנייה שנכשלת אחרי הנקודה הזאת נספרת, כי ייתכן ש-Google ספרה אותה.
     const { debug, ...answer } = await this.ask(uid, {
       instruction: buildInstruction({ ...chat, isGentle, isCareful, ...topicsOf(chat) }),
-      input: buildInput(chat, needsTraining(chat) ? summarize(training) : null), thinking: chat.thinking, model: env.GEMINI_MODEL, apiKey: env.GEMINI_API_KEY,
-    }, deadline, ({ reply }) => (hasForeignLetters(reply) ? "GARBLED" : isClumsy(chat.message, reply) && "CLUMSY"));
+      input: buildInput(chat, needsTraining(chat) ? summarize(training) : null), model: env.GEMINI_MODEL, apiKey: env.GEMINI_API_KEY,
+    }, deadline, ({ reply }) => (hasForeignLetters(reply) ? "GARBLED" : isClumsy(chat, reply) && "CLUMSY"));
     if (answer.ok) {
       answer.reply = checkReply(isGentle ? fixBreath(answer.reply) : answer.reply);
       answer.notes = [...cautions(chat.message, answer.reply), ...(hasPain && needsPainNote(chat.message, answer.reply) ? [PAIN_NOTE] : [])];
@@ -124,8 +124,8 @@ async function handle(request, env) {
   const uid = await verifiedUid(authorization, env.FIREBASE_PROJECT_ID);
   if (!uid) return [401, { code: "SIGN_IN" }];
   const chat = await readInput(request);
-  // נתונים מומצאים ורמת חשיבה לדף הבדיקה: רק לחשבונות בדיקה
-  if (!chat || ((chat.scenario || chat.thinking) && !isTestUser(uid, env))) return [400, { code: "BAD_MESSAGE" }];
+  // נתונים מומצאים לדף הבדיקה: רק לחשבונות בדיקה
+  if (!chat || (chat.scenario && !isTestUser(uid, env))) return [400, { code: "BAD_MESSAGE" }];
   // תשובת חירום קבועה: לא מחכה ל-Gemini, ולא נעצרת כשהמכסה נגמרה.
   const reply = emergencyReply(chat.message);
   if (reply) return [200, { reply, fixed: true }];

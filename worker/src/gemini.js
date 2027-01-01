@@ -21,10 +21,9 @@ function errorCode(status, { code, message = "" } = {}) {
   return "GEMINI_FAILED";
 }
 
-// thinking: ברירת המחדל של המודל היא minimal, ונתמכים גם low, medium ו-high: https://ai.google.dev/gemini-api/docs/thinking
 // format: מבנה קבוע לתשובה, רק בצילום ארוחה (photo.js).
 // debug: מספרים בלבד, בלי טקסט. index.js מחזיר אותם רק לחשבונות בדיקה.
-export async function askGemini({ instruction, input, model, apiKey, format, thinking = "minimal", maxTokens = MAX_OUTPUT_TOKENS, timeoutMs = TIMEOUT_MS }) {
+export async function askGemini({ instruction, input, model, apiKey, format, maxTokens = MAX_OUTPUT_TOKENS, timeoutMs = TIMEOUT_MS }) {
   let response;
   let body;
   try {
@@ -37,7 +36,7 @@ export async function askGemini({ instruction, input, model, apiKey, format, thi
         input,
         store: false,
         ...(format && { response_format: format }),
-        generation_config: { max_output_tokens: maxTokens, thinking_level: thinking },
+        generation_config: { max_output_tokens: maxTokens, thinking_level: "minimal" },
       }),
       signal: AbortSignal.timeout(timeoutMs),
     });
