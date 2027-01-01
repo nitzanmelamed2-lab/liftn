@@ -39,7 +39,7 @@ test("סופרת רק את השבוע: ביצוע, אימון פתוח וסטי�
 
 test("שבוע ריק, וחשבון בלי תוכנית", () => {
   assert.deepEqual(of([], { plan: undefined }), { weekFrom: WEEK.from, weekTo: WEEK.to, planned: null, planChanged: false, otherActivities: false,
-    done: 0, open: 0, sets: 0, increases: [], painAreas: [] });
+    done: 0, open: 0, sets: 0, increases: [], painAreas: [], activities: { count: 0, minutes: 0 } });
 });
 
 test("עלייה במשקל: מול הפעם האחרונה, ובלעדיה מול הפעם הראשונה בשבוע", () => {
@@ -72,7 +72,7 @@ test("בלי weekPlans הכרטיס זהה למה שנוצר לפני השינו
   const card = async () => { await saveSummary({ db, uid: "weekUser", week: WEEK, trigger: "schedule" }); return (({ updatedAt, ...rest }) => rest)((await ref.get()).data()); };
   // הכרטיס המלא, כמו שהקוד הקודם שמר אותו על אותם נתונים
   const usual = { weekFrom: WEEK.from, weekTo: WEEK.to, planned: 3, planChanged: false, otherActivities: false, done: 1, open: 0, sets: 2,
-    increases: [], painAreas: [], trigger: "schedule" };
+    increases: [], painAreas: [], activities: { count: 0, minutes: 0 }, trigger: "schedule" };
   assert.deepEqual(await card(), usual);
   const weeks = root.collection("weekPlans"), approved = { weekFrom: WEEK.from, weekTo: WEEK.to, planSince: PLAN.basis.since, sessions: [{ sessionId: "a" }, { sessionId: "b" }] };
   await weeks.doc("2027-01-03").set({ ...approved, weekFrom: "2027-01-03" }); // שבוע אחר
@@ -81,6 +81,22 @@ test("בלי weekPlans הכרטיס זהה למה שנוצר לפני השינו
   assert.deepEqual(await card(), usual);
   await weeks.doc(WEEK.from).set(approved);
   assert.deepEqual(await card(), { ...usual, planned: 2 });
+});
+
+test("פעילויות: רק מראשון עד שבת, מספר ודקות בלבד, ושאר הכרטיס לא משתנה (WRK-13, AUT-01)", async () => {
+  const root = db.doc("users/moverUser"), log = root.collection("activityLog"), ref = root.collection("weeklySummaries").doc(WEEK.from);
+  await root.collection("trainingPlan").doc("current").set(PLAN);
+  await root.collection("workouts").doc("1").set(workout("2026-12-29", { squat: [40] }));
+  const card = async () => { await saveSummary({ db, uid: "moverUser", week: WEEK, trigger: "schedule" }); return (({ updatedAt, ...rest }) => rest)((await ref.get()).data()); };
+  const { activities: none, ...rest } = await card();
+  assert.deepEqual(none, { count: 0, minutes: 0 });
+  const move = (id, date, minutes, more) => log.doc(id).set({ type: "walk", date, minutes, effort: "hard", distanceKm: 3.5, createdAt: 1, ...more });
+  await move("before", "2026-12-26", 500); await move("after", "2027-01-03", 500);
+  await move("sunday", WEEK.from, 30); await move("saturday", WEEK.to, 45, { type: "other", label: "שם פרטי" });
+  const full = await card();
+  assert.deepEqual(full, { ...rest, activities: { count: 2, minutes: 75 } });
+  assert.deepEqual(await card(), full); // אותם נתונים, אותו כרטיס
+  assert.equal((await root.collection("weeklySummaries").get()).size, 1);
 });
 
 test("אוטומטי רק בתזמון, ובניסיון הראשון (AUT-04)", () => {

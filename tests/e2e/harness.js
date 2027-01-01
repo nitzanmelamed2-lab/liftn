@@ -60,8 +60,8 @@ export async function clear() {
   await fetch(`${AUTH}/emulator/v1/projects/${PROJECT}/accounts`, { method: "DELETE" });
   await fetch(`${STORE}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: "DELETE" });
 }
-// כל המסמכים בבסיס הנתונים, כטקסט: { נתיב: שדות }
-export async function allDocuments() {
+// כל המסמכים בבסיס הנתונים, כטקסט: { נתיב: שדות }. under: רק מתחת לנתיב הזה, כי קריאה של כל החשבונות לוקחת כמה שניות
+export async function allDocuments(under = "") {
   const found = {}, base = `projects/${PROJECT}/databases/(default)/documents`;
   async function walk(parent) {
     const { collectionIds = [] } = await (await fetch(`${STORE}/v1/${parent}:listCollectionIds`, { method: "POST", ...admin, body: "{}" })).json();
@@ -70,7 +70,7 @@ export async function allDocuments() {
       for (const d of documents) { if (d.fields) found[d.name.split("/documents/")[1]] = d.fields; await walk(d.name); }
     }
   }
-  await walk(base);
+  await walk(base + under);
   return found;
 }
 export const put = (path, fields) => fetch(`${STORE}/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, { method: "PATCH", ...admin, body: JSON.stringify({ fields }) });

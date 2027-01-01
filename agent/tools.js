@@ -9,6 +9,7 @@ import {
 } from "../app/agent/limits.js";
 import { EXERCISES } from "../app/workouts/exercises.js";
 import { MEDICAL } from "../app/agent/medical.js";
+import { EFFORTS, typeName } from "../app/activities/types.js";
 
 const date = z.string().refine(isDate, "תאריך בצורה YYYY-MM-DD");
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "שעה בצורה HH:MM");
@@ -30,6 +31,10 @@ async function loadPlan(ctx) {
 }
 const loadWorkouts = async (ctx, from) =>
   list(await user(ctx).collection("workouts").where("date", ">=", from).orderBy("date").get());
+// פעילויות שנרשמו ביד (WRK-13). השם של "אחר" והמרחק לא נקראים בכלל מהמסד.
+const loadActivities = async (ctx, from) =>
+  list(await user(ctx).collection("activityLog").where("date", ">=", from).orderBy("date").select("type", "date", "minutes", "effort").get())
+    .map(({ type, date: on, minutes, effort }) => ({ type: typeName(type), date: on, minutes, effort: EFFORTS[effort] }));
 const loadEvents = ({ calendarId, week }, from = week.from, to = week.to) =>
   busyEvents(calendarId, from, to, week.from);
 export const isCalendarProblem = (error) => error instanceof ToolError && /^CALENDAR_/.test(error.code);
@@ -145,7 +150,7 @@ const DECISIONS = { approved: "אושרה", done: "אושרה ובוצעה", rej
 const TOOLS = {
   get_training_data: {
     runs: ["proposal"],
-    description: `התוכנית הנוכחית, האימונים שבוצעו או הוחמצו, הסטים ודיווחי הכאב. ${DATA_NOTE}`,
+    description: `התוכנית הנוכחית, האימונים שבוצעו או הוחמצו, הסטים ודיווחי הכאב, ופעילויות אחרות שנרשמו ביד. ${DATA_NOTE}`,
     input: z.strictObject({ weeksBack: z.int().min(1).max(8).describe("כמה שבועות אחורה") }),
     async run(ctx, { weeksBack }) {
       const from = addDays(ctx.today, -7 * weeksBack);
@@ -157,6 +162,7 @@ const TOOLS = {
         // בלי הסיבה, כי היא באה מתשובה על בריאות (SAF-08).
         loadCanIncrease: !await increaseBlocked(ctx),
         workouts: { from, to: ctx.today, items: await loadWorkouts(ctx, from) },
+        activities: { note: "רישום עצמי של פעילות מחוץ לתוכנית חדר הכושר.", from, to: ctx.today, items: await loadActivities(ctx, from) },
       };
     },
   },

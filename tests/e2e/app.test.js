@@ -22,7 +22,7 @@ const at = (page, path) => page.waitForFunction((x) => location.hash === `#/${x}
 const heading = (page) => page.locator("h1").textContent();
 const press = (page, name) => page.getByRole("button", { name, exact: true }).click();
 const uidOf = async (email) => (await users()).find((u) => u.email === email)?.localId;
-const documentsOf = async (email) => { const uid = await uidOf(email); return Object.fromEntries(Object.entries(await allDocuments()).filter(([path]) => path.startsWith(`users/${uid}/`)).map(([path, d]) => [path.split("/").slice(2).join("/"), d])); };
+const documentsOf = async (email) => { const uid = await uidOf(email); return Object.fromEntries(Object.entries(await allDocuments(`/users/${uid}`)).map(([path, d]) => [path.split("/").slice(2).join("/"), d])); };
 
 async function fillSignup(page, { email, age = "30", password = PASSWORD, accept = true }) {
   await page.goto(`${app.url}#/signup`);
@@ -2242,12 +2242,31 @@ describe("האפליקציה", { concurrency: 4 }, () => {
       await save("a", day(-3), 10); await save("b", day(1), 12.5, [{ area: "knee" }]);
       await runSummary(uid, "workflow_dispatch"); await returnToApp(page);
       await says("בוצע אימון אחד"); await says("נרשם סט אחד"); await says("סקוואט גביע: מ-10 ק״ג ל-12.5 ק״ג"); await says("דיווחת על כאב (ברך)"); await says(/עודכן בהפעלה ידנית ב/); await check("סיכום מלא");
+      assert.equal(await box.getByText(/פעילו/).count(), 0);
+      const move = (id, minutes, more) => put(`users/${uid}/activityLog/${id}`, fieldsOf({ type: "walk", date: day(2), minutes, effort: "easy", createdAt: 1, ...more }).mapValue.fields);
+      await move("a", 40); await runSummary(uid, "schedule"); await returnToApp(page); await says("נרשמה פעילות אחת, 40 דקות."); await move("b", 70, { type: "other", label: "שם פרטי" });
+      await runSummary(uid, "workflow_dispatch"); await returnToApp(page); await says("נרשמו 2 פעילויות, 110 דקות בסך הכול."); await says("בוצע אימון אחד"); assert.equal(await box.getByText("עוד לא נספרות").count(), 0); await check("סיכום עם פעילויות");
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/summary-${width}.png`, fullPage: true });
       assert.equal(await box.count(), 1); assert.equal(Object.keys(await documentsOf(email)).filter((path) => path.startsWith("weeklySummaries/")).length, 1);
       await page.evaluate(async () => { await navigator.serviceWorker.ready; }); await page.waitForTimeout(1500);
       await app.disconnect(page); await page.reload(); await says("סקוואט גביע"); await app.disconnect(page, false);
     });
   }
+  test("סיכומים ישנים בלי שדה הפעילויות, לצד חדש: ב״התקדמות״ וב״היום״ (AUT-01, PRG-04)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email), old = { planned: 3, planChanged: false, otherActivities: true, done: 0, open: 0, sets: 0, increases: [], painAreas: [], trigger: "schedule" };
+    const card = (weekFrom, weekTo, more) => put(`users/${uid}/weeklySummaries/${weekFrom}`, { ...fieldsOf({ ...old, weekFrom, weekTo, ...more }).mapValue.fields, updatedAt: { timestampValue: "2026-01-18T03:52:00Z" } });
+    await card("2026-01-04", "2026-01-10"); await page.goto(`${app.url}#/today`); await returnToApp(page); const box = page.locator("section[aria-labelledby=summary]");
+    await box.getByText("לא נרשמו אימונים בשבוע הזה").waitFor(); await box.getByText("פעילויות שרשמת עוד לא נספרות כאן.").waitFor(); await checkPage(page, "סיכום ישן");
+    await card("2026-01-11", "2026-01-17", { activities: { count: 3, minutes: 110 } }); await card("2026-01-18", "2026-01-24", { activities: { count: 0, minutes: 0 } });
+    await progressPage(page); const weeks = part(page, "summaries").locator("details"); await weeks.nth(2).waitFor(); for (let i = 0; i < 3; i++) await weeks.nth(i).locator("summary").click();
+    const [empty, fresh, before] = await weeks.allInnerTexts();
+    assert.match(empty, /לא נרשמו אימונים בשבוע הזה/); assert.doesNotMatch(empty, /פעילו/);
+    assert.match(fresh, /לא נרשמו אימוני חדר כושר בשבוע הזה[^]*נרשמו 3 פעילויות, 110 דקות בסך הכול\./); assert.doesNotMatch(fresh, /עוד לא נספרות/);
+    assert.match(before, /לא נרשמו אימונים בשבוע הזה[^]*פעילויות שרשמת עוד לא נספרות כאן\./);
+    if (process.env.SHOTS) await part(page, "summaries").screenshot({ path: `${process.env.SHOTS}/summaries-old-new.png` });
+    await checkPage(page, "סיכומים ישנים וחדשים");
+  });
+
   test("סיכום השבוע: הסיכום האחרון חסר, או לא נטען", async () => {
     const { page, email } = await planned(), box = page.locator("section[aria-labelledby=summary]");
     await put(`users/${await uidOf(email)}/weeklySummaries/2026-01-04`, { ...fieldsOf({ weekFrom: "2026-01-04", weekTo: "2026-01-10", planned: null, planChanged: true, otherActivities: true, done: 2, open: 1, sets: 12, increases: [], painAreas: [], trigger: "schedule" }).mapValue.fields, updatedAt: { timestampValue: "2026-01-11T03:52:00Z" } });

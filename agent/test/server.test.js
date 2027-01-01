@@ -365,3 +365,16 @@ test("שניות נכתבות ביומן כשניות, ולא כחזרות", asy
   await execute(await given("dana", "approved", { sessions: core }));
   assert.match(written()[0].description, /2 סטים × 45 שניות$/);
 });
+
+test("WRK-13: הסוכן רואה פעילויות: סוג, תאריך, משך ומאמץ בלבד. גם מאמץ קשה לא מאפשר להעלות עומס", async () => {
+  const log = db.collection("users/dana/activityLog"), move = (id, date, more) => log.doc(id).set({ type: "walk", date, minutes: 40, effort: "hard", createdAt: 1, ...more });
+  await move("old", addDays(today, -8)); await move("walk", addDays(today, -7), { distanceKm: 3.75 }); await move("other", today, { type: "other", label: "שם פרטי" });
+  await db.doc("users/noa/activityLog/hers").set({ type: "swim", date: today, minutes: 11, effort: "easy", createdAt: 1 });
+  await db.doc("users/dana/profile/main").set({ noTargets: true, pauseLoadChanges: false });
+  const { call } = await connect("1"), data = await call("get_training_data", { weeksBack: 1 });
+  assert.deepEqual(data.activities.items, [{ type: "הליכה", date: addDays(today, -7), minutes: 40, effort: "קשה" }, { type: "פעילות אחרת", date: today, minutes: 40, effort: "קשה" }]);
+  assert.match(data.activities.note, /רישום עצמי/);
+  assert.doesNotMatch(JSON.stringify(data), /פרטי|3\.75|שחייה/);
+  assert.equal(data.loadCanIncrease, false);
+  assert.equal((await call("save_proposal", heavierUpper())).error, "NO_INCREASE");
+});

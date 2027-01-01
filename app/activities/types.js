@@ -29,7 +29,7 @@ export const dateAllowed = (date, today, kept) => date === kept || (isDate(date)
 const FITS = { yoga: ["home-yoga", "studio-yoga"], "home-pilates": ["home-pilates"], machines: ["studio-machines"] };
 export const planned = (planType) => (Object.hasOwn(FITS, planType) ? FITS[planType][0] : null);
 // הרישום שמסמן את הפעילות מהתוכנית ביום הזה
-export const doneFor = (list, planType, date) => list.find((x) => x.date === date && FITS[planType]?.includes(x.type));
+export const doneFor = (list, planType, date) => list.find((x) => x.date === date && Object.hasOwn(FITS, planType) && FITS[planType].includes(x.type));
 // מה שמתוכנן להיום וכבר נרשם לא מוצג כמשהו שעוד מחכה. all: מ-comingUp
 export const stillAhead = (all, list, today) => all.filter((x) => !(x.type && x.in === 0 && doneFor(list, x.type, today)));
 // יום עם פעילות הוא "בוצע אימון". אם מתוכנן בו משהו שעוד לא נעשה, למשל חדר כושר, הוא נשאר "מתוכנן"

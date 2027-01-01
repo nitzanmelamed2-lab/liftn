@@ -45,7 +45,7 @@ test("טוקן של אחרת, טוקן לא תקין או בלי טוקן: הכ�
 });
 
 test("חשבון בלי נתונים: אין תוכנית, וזו לא תקלה", async () => {
-  assert.deepEqual(await read("empty"), { ok: true, light: false, plan: null, weeks: [], workouts: [] });
+  assert.deepEqual(await read("empty"), { ok: true, light: false, plan: null, weeks: [], workouts: [], activities: [] });
 });
 
 test("שבוע שאושר ובוצע: הצ׳טבוט עונה לפיו, ורק לבעלת הנתונים (BOT-04)", async () => {
@@ -81,7 +81,7 @@ test("SAF-02: פרופיל של חשבון אחר לא נקרא, וגם לא ב�
 test("כל כתובת שה-Worker קורא: בעלת הנתונים מורשית, אחרת נדחית, והנתיב הוא זה של האפליקציה", async (t) => {
   const real = globalThis.fetch, seen = [];
   t.mock.method(globalThis, "fetch", async (url, options) => { const response = await real(url, options); seen.push([decodeURIComponent(new URL(url).pathname).split("/documents/")[1], response.status]); return response; });
-  const paths = ["users/dana/profile/main", "users/dana/trainingPlan/current", "users/dana/weekPlans/2026-12-27", "users/dana/weekPlans/2027-01-03", "users/dana:runQuery"];
+  const paths = ["users/dana/profile/main", "users/dana/trainingPlan/current", "users/dana/weekPlans/2026-12-27", "users/dana/weekPlans/2027-01-03", "users/dana:runQuery", "users/dana:runQuery"];
   await env.withSecurityRulesDisabled(async (context) => { for (const path of paths.slice(0, 4)) await setDoc(doc(context.firestore(), path), path.includes("profile") ? { noTargets: false } : plan); });
   for (const [token, status] of [[tokenOf("dana"), 200], [tokenOf("noa"), 403]]) {
     seen.length = 0;
@@ -91,5 +91,14 @@ test("כל כתובת שה-Worker קורא: בעלת הנתונים מורשית
   }
   // app/data.js טוען את Firebase מכתובת אינטרנט, ולכן משווים לטקסט שלו
   const app = readFileSync(new URL("../app/data.js", import.meta.url), "utf8");
-  for (const path of ['doc(db, "users", uid, "profile", "main")', 'doc(db, "users", uid, "trainingPlan", "current")', 'doc(db, "users", uid, "workouts", id)', 'mine(uid, "weekPlans")']) assert.ok(app.includes(path), path);
+  for (const path of ['doc(db, "users", uid, "profile", "main")', 'doc(db, "users", uid, "trainingPlan", "current")', 'doc(db, "users", uid, "workouts", id)', 'mine(uid, "weekPlans")', '"activityLog"']) assert.ok(app.includes(path), path);
+});
+
+test("פעילויות: מיום ראשון, ורק סוג, תאריך, דקות ומאמץ. חשבון אחר נחסם (WRK-13, BOT-04)", async () => {
+  const move = (date, more) => ({ type: "walk", date, minutes: 40, effort: "easy", createdAt: 1, ...more });
+  await env.withSecurityRulesDisabled(async (context) => { const db = context.firestore(); for (const [id, data] of Object.entries({ a: move("2026-12-29", { type: "other", label: "שם פרטי" }), b: move("2026-12-27", { distanceKm: 3.75 }), old: move("2026-12-26") })) await setDoc(doc(db, `users/mover/activityLog/${id}`), data); });
+  const result = await read("mover");
+  assert.deepEqual(result.activities, [{ type: "other", date: "2026-12-29", minutes: 40, effort: "easy" }, { type: "walk", date: "2026-12-27", minutes: 40, effort: "easy" }]);
+  assert.doesNotMatch(JSON.stringify([result, summarize(result, NOW)]), /פרטי|3\.75/);
+  assert.deepEqual(await read("mover", tokenOf("dana")), { ok: false });
 });
