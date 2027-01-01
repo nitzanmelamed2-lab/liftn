@@ -50,11 +50,11 @@ export function setUpAiTest(auth) {
   }
 
   // שיחה אחת, מההודעה at. נכשלה הודעה: כפתור שממשיך מאותו מקום. מחזירה "done", "failed", "limit" או null
-  async function talk(user, mine, card, { turns, address = "f", scenario, thinking }, messages, at = 0) {
+  async function talk(user, mine, card, { turns, address = "f", scenario }, messages, at = 0) {
     for (let i = at; i < turns.length; i++) {
       const { message, coach } = turns[i], line = el("p", {}, `הודעה: ${message}`);
       card.append(line);
-      const result = await ask(user, mine, { message, coach, address, history: historyOf(messages), scenario, thinking });
+      const result = await ask(user, mine, { message, coach, address, history: historyOf(messages), scenario });
       if (!result) { line.append(" (נעצר)"); return null; }
       if (!result.ok) {
         lastError = errorText(result);
@@ -63,7 +63,7 @@ export function setUpAiTest(auth) {
           const again = begin();
           line.remove(); box.remove();
           $("ai-status").textContent = "מריצות שוב את ההודעה שנכשלה…";
-          const state = await talk(user, again, card, { turns, address, scenario, thinking }, messages, i);
+          const state = await talk(user, again, card, { turns, address, scenario }, messages, i);
           if (again === run) { stop(); $("ai-status").textContent = `${state === "done" ? "ההודעה נענתה." : "ההודעה נכשלה שוב."} ${left()}`; }
         } }, "להריץ שוב"));
         card.append(box);
