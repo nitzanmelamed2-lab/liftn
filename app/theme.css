@@ -59,6 +59,9 @@
   --on-water: #12324A;
   --drop: #5FB0DC;
   --drop-edge: #1F6A98;
+  /* קונפטי: ורוד וסגול חזקים יותר, כדי שייראו על הרקע הבהיר */
+  --confetti-pink: #D9688A;
+  --confetti-lilac: #8F66A8;
   /* כפתור כבוי */
   --off: #D3DFE8;
   --on-off: #4A6072;

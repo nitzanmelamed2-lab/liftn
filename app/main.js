@@ -227,7 +227,7 @@ async function render({ quiet } = {}) {
     if (!profile.partial && !steps.loaded() && !steps.failed) return show(waiting(), "today");
     const today = todayInIsrael(), toGoal = second === "goal";
     if (!second || rest.length || !(toGoal || stepsDay(second))) return redirect(`steps/${today}`);
-    const before = visited.at(-2), leave = () => (before && /^(today|day\/|progress)/.test(before) ? history.back() : redirect("today"));
+    const before = visited.at(-2), leave = (key) => { nextFocus = key; if (before && /^(today|day\/|progress)/.test(before)) history.back(); else redirect("today"); };
     return show(stepsScreen({ ...context, leave }, toGoal ? today : second), "today", { quiet, focus: focus ?? (toGoal ? "goal" : undefined) });
   }
   if (!TAB_NAMES.includes(first)) return redirect("today");

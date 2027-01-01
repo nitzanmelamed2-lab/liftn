@@ -1,6 +1,6 @@
 // תנועה, עם Motion מהמאגר. רק transform ו-opacity. עם "הפחתת תנועה" שום דבר לא זז, והמסך מוצג מיד.
 import { animate } from "../vendor/motion.js";
-import { ringTurns } from "./parts.js";
+import { ringTurns, turnRing } from "./parts.js";
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 export const still = () => calm.matches;
@@ -30,7 +30,7 @@ export function enter(root, before) {
 
 // טבעות מתמלאות ומספרים עולים, פעם אחת בכניסה למסך
 function fill(root) {
-  for (const node of root.querySelectorAll(".dial[data-part]:not(.live)")) {
+  for (const node of root.querySelectorAll(".dial[data-part]:not(.live, [data-from])")) {
     const angles = ringTurns(Number(node.dataset.part)), total = angles[0] + angles[1];
     let delay = 0;
     node.querySelectorAll(".arc").forEach((arc, i) => {
@@ -41,6 +41,7 @@ function fill(root) {
       delay += duration;
     });
   }
+  climb([...root.querySelectorAll("[data-from]")]);
   const numbers = [...root.querySelectorAll("[data-count]")], from = performance.now();
   if (!numbers.length) return;
   const tick = (now) => {
@@ -50,6 +51,19 @@ function fill(root) {
     else for (const node of numbers) node.textContent = node.dataset.count;
   };
   tick(from);
+}
+
+// טבעת או מספר שהשתנו עכשיו: מהערך הקודם (data-from) לחדש (data-part או data-to)
+function climb(nodes) {
+  if (!nodes.length) return;
+  const start = performance.now(), ends = nodes.map(({ dataset: { from, part, to } }) => [Number(from), Number(part ?? to)]);
+  const tick = (now) => {
+    const t = Math.min(1, Math.max(0, (now - start) / 700)), part = 1 - (1 - t) ** 3;
+    nodes.forEach((node, i) => { const [from, to] = ends[i], x = from + (to - from) * part; if (node.dataset.part) turnRing(node, x); else node.textContent = Math.round(x).toLocaleString("he-IL"); });
+    if (t < 1 && nodes[0].isConnected) requestAnimationFrame(tick);
+    else for (const node of nodes) delete node.dataset.from;
+  };
+  tick(start);
 }
 
 // סימון שהופיע עכשיו: ה-✓ של סט, או הטיימר

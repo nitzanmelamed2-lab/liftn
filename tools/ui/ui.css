@@ -297,6 +297,11 @@
   /* טקסט מוגדל: בלי האייקון, כדי שהמילים לא יישברו */
   .walk-settings { container-type: inline-size; }
   @container (max-width: 15rem) { .walk-settings .choice > .badge { display: none; } }
+  /* שתי ההצעות ליעד */
+  .picks { @apply grid gap-2.5; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+  .picks > button { @apply inline-flex items-center justify-center gap-1.5 min-h-14.5 px-3 py-2 rounded-button bg-surface text-text font-strong cursor-pointer wrap-anywhere; border: 1.5px solid var(--outline); }
+  .picks > button[aria-pressed="true"] { @apply burgundy; border-color: transparent; }
+  .confetti { @apply fixed inset-0 size-full z-30 pointer-events-none; }
   .shoe { @apply shrink-0; }
   .shoe > .in { fill: var(--thumb-peach-2); }
   .shoe > .edge { fill: var(--action); }
@@ -488,7 +493,7 @@
   /* ניגודיות גבוהה במערכת ההפעלה מוחקת רקעים. שם יש מסגרת */
   @media (forced-colors: active) {
     .box, .btn, .btn-square, .set, .rest, .water, .meter > .bar, .nav, .week, .fact, .state { border: 1px solid; }
-    .choice:has(:checked), .day:has(:checked) > .pill, .nav a[aria-current], .week > .now { border: 4px solid Highlight; }
+    .choice:has(:checked), .day:has(:checked) > .pill, .nav a[aria-current], .picks > [aria-pressed="true"], .week > .now { border: 4px solid Highlight; }
     /* הטבעת והפסים שומרים על הצבעים. המים מוסתרים, והמספר נשאר */
     .dial.large, .meter > .bar { forced-color-adjust: none; @apply text-text; }
     .drink .level { display: none; }
