@@ -1,21 +1,27 @@
 // צעדים או דקות הליכה ביום (WRK-14): הכרטיס ב"היום", ההקלדה, והשורה בדף של יום.
-// היעד מוצג רק כשידוע שמותר (SAF-02, SAF-05). כשמגיעים אליו: משפט וקונפטי, פעם ביום. כשלא: בלי הערה ובלי צבע אחר (SAF-04).
+// היעד מוצג רק כשידוע שמותר (SAF-02). כאב לא מסתיר אותו, ומוסיף משפט. כשמגיעים אליו: משפט וקונפטי, פעם ביום. כשלא: בלי הערה ובלי צבע אחר (SAF-04).
 import { addDays } from "../activities/types.js";
-import { LOSS_STEPS, UNITS, amountOf, amountProblem, estimate, goalOn, goalProblem, lossAllowed, reached, recordedOn, shownNumber, startGoal, unitOn } from "../steps/logic.js";
+import { LOSS_STEPS, UNITS, amountOf, amountProblem, estimate, goalOn, goalProblem, lossAllowed, reached, recordedOn, shownNumber, startGoal, unitOn, walkPain } from "../steps/logic.js";
 import { confetti, stopConfetti } from "../ui/confetti.js";
 import { ICONS } from "../ui/icons.js";
 import { el, icon, svg } from "../ui/dom.js";
 import { choices, numberField, readNumber, showProblems } from "../ui/form.js";
 import { backButton, me, ring, words } from "../ui/parts.js";
 import { iconThumb } from "../ui/thumbs.js";
-import { painNow, todayInIsrael } from "../workouts/log.js";
+import { todayInIsrael } from "../workouts/log.js";
 import { bigNumber, offerUndo, syncStatus } from "../workouts/screens.js";
 import { careful, dayText } from "./diary.js";
 
 const BACK = 30;
 export const stepsDay = (date, today = todayInIsrael()) => /^\d{4}-\d\d-\d\d$/.test(date) && !Number.isNaN(Date.parse(date)) && date <= today && date >= addDays(today, -BACK);
-// כאב, "ללא יעדים", או כשעוד לא ידוע: בלי יעד ובלי קישור אליו
-export const goalsShown = ({ profile, store, steps }) => !careful(profile) && store.loaded() && steps.loaded() && painNow(store.workouts(), todayInIsrael()).areas.length === 0;
+const ready = ({ profile, store, steps }) => !profile.partial && store.loaded() && steps.loaded();
+// "ללא יעדים", או כשעוד לא ידוע: בלי יעד ובלי קישור אליו
+export const goalsShown = (context) => ready(context) && !careful(context.profile);
+// משפט אחד על כאב שקשור להליכה. בלי יעד: בלי המילים על היעד
+function painLine(context, unit) {
+  const text = ready(context) && walkPain(context.store.workouts(), todayInIsrael(), goalsShown(context) && goalNow(context, unit) !== 0);
+  return text && el("p", { class: "walk-pain" }, icon("first-aid", 20), el("span", {}, text));
+}
 // היעד של היום. 0: בלי יעד. undefined: אסור להציג, או שעוד לא ידוע
 const goalNow = (context, unit) => (goalsShown(context) ? goalOn(context.steps.days(), todayInIsrael(), unit, startGoal(context.profile, context.food.weight())) : undefined);
 // מה היה לפני השמירה האחרונה, כדי שהכרטיס יזוז ממנו לערך החדש. null: כניסה רגילה
@@ -45,7 +51,7 @@ export function stepsCard(context) {
       el("div", { class: "value" }, goal > 0 && el("p", { class: "sr-only" }, `${shownNumber(amount)} מתוך ${amountOf(unit, goal)}`), el("span", { class: "big", "aria-hidden": goal > 0 && "true", "data-from": from, "data-to": amount }, shownNumber(amount)), " ",
         el("span", { "aria-hidden": goal > 0 && "true" }, goal > 0 ? `מתוך ${amountOf(unit, goal)}` : amount === 1 ? UNITS[unit].one.split(" ")[0] : UNITS[unit].many),
         el("div", { class: "links" }, open("btn-text", "לתיקון"), goal === 0 && el("a", { class: "btn-text", href: "#/steps/goal", "data-key": "steps-goal" }, "לקבוע יעד"))));
-  return el("section", { class: "card show walk stack !gap-2", "aria-labelledby": "steps" }, el("h2", { id: "steps", class: "flex items-center gap-2" }, shoe(28), UNITS[unit].title), body);
+  return el("section", { class: "card show walk stack !gap-2", "aria-labelledby": "steps" }, el("h2", { id: "steps", class: "flex items-center gap-2" }, shoe(28), UNITS[unit].title), body, painLine(context, unit));
 }
 
 // בדף של יום: המספר בלבד, בלי יעד, כמו הקלוריות שם
@@ -75,7 +81,7 @@ export function stepsScreen(context, date) {
   amount !== undefined && el("button", { class: "btn-text self-start !px-0", type: "button", onclick: () => { keep({ [unit]: null }, minutes ? "הדקות נמחקו." : "הצעדים נמחקו."); leave(); } }, icon("trash", 20), "מחיקת המספר"));
   guess();
   return el("main", { class: "page with-nav" }, el("div", { class: "headline" }, backButton("חזרה", () => leave()), el("h1", { tabindex: "-1" }, title), me()),
-    el("p", { class: "font-strong" }, date === today ? `היום, ${dayText(date)}` : dayText(date)), form, date === today && settings(), syncStatus(steps));
+    el("p", { class: "font-strong" }, date === today ? `היום, ${dayText(date)}` : dayText(date)), date === today && painLine(context, unit), form, date === today && settings(), syncStatus(steps));
 
   function settings() {
     const pick = choices({ name: "unit", legend: "מה נוח לך לרשום?", value: unit, options: [["steps", "צעדים ביום", "sneaker-move"], ["minutes", "דקות הליכה ביום", "timer"]] });

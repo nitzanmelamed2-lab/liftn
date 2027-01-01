@@ -302,6 +302,8 @@
   .picks > button { @apply inline-flex items-center justify-center gap-1.5 min-h-14.5 px-3 py-2 rounded-button bg-surface text-text font-strong cursor-pointer wrap-anywhere; border: 1.5px solid var(--outline); }
   .picks > button[aria-pressed="true"] { @apply burgundy; border-color: transparent; }
   .confetti { @apply fixed inset-0 size-full z-30 pointer-events-none; }
+  .walk-pain { @apply flex items-start gap-2 text-small; }
+  .walk-pain > svg { @apply shrink-0; color: var(--action); }
   .shoe { @apply shrink-0; }
   .shoe > .in { fill: var(--thumb-peach-2); }
   .shoe > .edge { fill: var(--action); }
