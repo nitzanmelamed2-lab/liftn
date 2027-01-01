@@ -5,7 +5,7 @@ import { z } from "zod";
 import { busyEvents, writeWeek } from "./calendar.js";
 import { addDays, daysBetween, isDate, israelInstant, israelTime } from "../app/agent/dates.js";
 import {
-  availability, checkLoad, checkSchedule, DAY_END, DAY_START, PAIN_WINDOW_DAYS, painIn, ToolError,
+  availability, checkLoad, checkRest, checkSchedule, DAY_END, DAY_START, PAIN_WINDOW_DAYS, painIn, ToolError,
 } from "../app/agent/limits.js";
 import { EXERCISES } from "../app/workouts/exercises.js";
 import { MEDICAL } from "../app/agent/medical.js";
@@ -139,6 +139,14 @@ const withUnits = ({ basis, updatedAt, ...plan }) => ({
   sessions: plan.sessions.map((s) => ({ ...s, exercises: s.exercises.map((e) => ({ ...e, repsAre: EXERCISES[e.exerciseId]?.unit ?? "reps" })) })),
 });
 
+// תשובה עם מידע רפואי לא מגיעה לסוכן, לפי אותו כלל כמו בזיכרון. הוא יודע רק שהייתה תשובה.
+const NOT_PASSED = "הייתה תשובה, והיא לא הועברה כי בתשובות לא מעבירים מידע על בריאות. על כאב מדווחים במסך האימון.";
+const forAgent = ({ question, answer, answeredAt }) => {
+  const { date: on } = israelTime(answeredAt.toDate());
+  if (!MEDICAL.test(answer)) return { question, answer, date: on };
+  return { ...(!MEDICAL.test(question) && { question }), notPassed: NOT_PASSED, date: on };
+};
+
 const RECENT = 5;
 const DECISIONS = { approved: "אושרה", done: "אושרה ובוצעה", rejected: "נדחתה", cancelled: "בוטלה אחרי האישור" };
 
@@ -176,7 +184,7 @@ const TOOLS = {
         items: list(items).filter((item) => !MEDICAL.test(item.text))
           .map(({ kind, text: body, date: on }) => ({ kind, text: body, date: on })),
         answers: list(questions).filter((q) => q.answer).slice(0, RECENT)
-          .map(({ question, answer, answeredAt }) => ({ question, answer, date: israelTime(answeredAt.toDate()).date })),
+          .map(forAgent),
         decisions: list(proposals).filter((p) => DECISIONS[p.status]).slice(0, RECENT)
           .map(({ weekFrom, summary, status }) => ({ weekFrom, summary, decision: DECISIONS[status] })),
       };
@@ -213,6 +221,7 @@ const TOOLS = {
     runs: ["proposal", "execute"],
     description: "שומר הצעה אחת לשבוע שמתכננים. ההצעה תמיד ממתינה לאישור של המשתמש, ולא משנה את התוכנית או את היומן. "
       + "היא תקפה עד תחילת האימון הראשון שבה. "
+      + "בין שני אימונים של אותה קבוצת שרירים צריכות להיות לפחות 48 שעות. רק אימונים שכבר בימים צמודים בתוכנית יכולים להישאר צמודים, 24 שעות לפחות, ואז הנימוק אומר זאת. "
       + "כל אימון ותרגיל שלא נכללים ב-sessions לא יתקיימו באותו שבוע.",
     input: z.strictObject({
       summary: text(200).describe("משפט אחד למשתמש: מה ההצעה"),
@@ -236,6 +245,7 @@ const TOOLS = {
       const checks = await loadChecks(ctx, ctx.runType === "proposal" ? eventsOrNull : loadEvents);
       const { sessions } = input;
       checkSchedule({ ...checks, events: checks.events ?? [], week: ctx.week, sessions, now: israelTime(nowOf(ctx)) });
+      checkRest({ ...checks, sessions });
       checkLoad({ ...checks, sessions });
 
       const proposals = user(ctx).collection("proposals");
@@ -262,7 +272,9 @@ const TOOLS = {
 
   ask_user: {
     runs: ["proposal", "execute"],
-    description: "שומר שאלה אחת למשתמש, במקום הצעה, כשאי אפשר להחליט בלי תשובה. התוכנית לא משתנה.",
+    description: "שומר שאלה אחת למשתמש, במקום הצעה, כשאי אפשר להחליט בלי תשובה. התוכנית לא משתנה. "
+      + "השאלה עוסקת בשבוע שמתכננים, ולא בשבועות שאחריו. אפשר לשאול על זמנים, על העדפות, ואם להשאיר תרגיל מושהה. "
+      + "לא שואלים על מצב רפואי, כאב, אבחנה או טיפול, ולא מה אמר איש מקצוע. כאב מתעדכן רק בדיווח במסך האימון.",
     input: z.strictObject({ question: text(300), why: text(400).describe("מה חסר או סותר") }),
     async run(ctx, { question, why }) {
       takeOutput(ctx);

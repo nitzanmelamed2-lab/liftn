@@ -27,7 +27,7 @@ const limit = ({ sets, reps, weightKg }) => `הכי הרבה שאפשר: ${sets}
 // nameOf: שם של אימון או תרגיל לפי המזהה
 export function editText({ code, at = {} }, nameOf) {
   if (code?.startsWith("CALENDAR_")) return "היומן לא זמין כרגע, ואי אפשר לבדוק את הזמנים. אפשר לנסות שוב מאוחר יותר.";
-  if (code === "REST_TOO_SHORT") return `פחות מ-${REST_HOURS} שעות אחרי "${nameOf(at.otherId)}", ושניהם עובדים על אותה קבוצת שרירים.`;
+  if (code === "REST_TOO_SHORT") return `פחות מ-${at.hours ?? REST_HOURS} שעות אחרי "${nameOf(at.otherId)}", ושניהם עובדים על אותה קבוצת שרירים.`;
   if (code === "PAIN_BLOCKS_INCREASE") return `דווח כאב באזור הזה, ולכן אי אפשר להעלות עומס. ${limit(at)}`;
   if (code === "NO_INCREASE") return `לפי השאלון, העומס לא עולה כרגע. ${limit(at)}`;
   if (code === "INCREASE_TOO_LARGE") return at.both ? "אפשר להעלות משקל, או סטים וחזרות, אבל לא את שניהם באותו שבוע." : `העלייה גדולה מדי לשבוע אחד. ${limit(at)}`;
