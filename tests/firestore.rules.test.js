@@ -547,6 +547,27 @@ test("פעילות ישנה: אפשר לתקן בלי לשנות תאריך, ו�
   await assertSucceeds(setDoc(doc(db, path), activity())); await assertSucceeds(deleteDoc(doc(db, path)));
 });
 
+test("צעדים: רק מספרים סבירים, יום אחד לכל מסמך, ורק הבעלים (WRK-14)", async () => {
+  const db = as("dana"), D = "2026-12-30", ref = doc(db, `users/dana/steps/${D}`), day = (more) => ({ date: D, steps: 6500, updatedAt: serverTimestamp(), ...more });
+  await seed("users/dana/profile/main", eater());
+  for (const more of [{}, { steps: 0 }, { steps: 100000 }, { steps: 1, minutes: 1440, unit: "minutes" }, { stepsGoal: 7000, minutesGoal: 30, unit: "steps" }, { stepsGoal: 0, minutesGoal: 0 }, { stepsGoal: 1000, minutesGoal: 5 }, { stepsGoal: 30000, minutesGoal: 300 }]) await assertSucceeds(setDoc(ref, day(more)));
+  await assertSucceeds(setDoc(ref, { date: D, updatedAt: serverTimestamp() })); await assertSucceeds(getDocs(collection(db, "users/dana/steps")));
+  for (const more of [{ steps: -1 }, { steps: 100001 }, { steps: 1.5 }, { steps: "6500" }, { minutes: 1441 }, { minutes: -1 }, { unit: "km" }, { stepsGoal: 999 }, { stepsGoal: 30001 }, { stepsGoal: 7000.5 }, { minutesGoal: 4 }, { minutesGoal: 301 }, { kcal: 200 }, { date: "2026-12-29" }, { updatedAt: Timestamp.fromMillis(0) }]) await assertFails(setDoc(ref, day(more)), JSON.stringify(more));
+  await assertFails(setDoc(doc(db, "users/dana/steps/x"), day({ date: "x" }))); await assertFails(deleteDoc(ref)); // מחיקה רק עם החשבון
+  for (const other of [as("noa"), guest()]) { const theirs = doc(other, ref.path); await assertFails(getDoc(theirs)); await assertFails(getDocs(collection(other, "users/dana/steps"))); await assertFails(setDoc(theirs, day())); }
+});
+
+test("צעדים: ב״ללא יעדים״ אפשר לרשום, ויעד חדש נחסם (SAF-02)", async () => {
+  const db = as("dana"), at = (d) => doc(db, `users/dana/steps/${d}`), now = { updatedAt: serverTimestamp() };
+  await seed("users/dana/steps/2026-12-29", { date: "2026-12-29", steps: 10, stepsGoal: 8000, updatedAt: Timestamp.now() });
+  for (const noTargets of [true, undefined]) {
+    await seed("users/dana/profile/main", eater({ noTargets: noTargets ?? null }));
+    await assertSucceeds(setDoc(at("2026-12-30"), { date: "2026-12-30", steps: 5000, ...now }));
+    await assertFails(setDoc(at("2026-12-30"), { date: "2026-12-30", steps: 5000, stepsGoal: 7000, ...now })); await assertFails(setDoc(at("2026-12-30"), { date: "2026-12-30", minutesGoal: 30, ...now }));
+    await assertSucceeds(setDoc(at("2026-12-29"), { date: "2026-12-29", steps: 20, stepsGoal: 8000, ...now })); await assertFails(setDoc(at("2026-12-29"), { date: "2026-12-29", steps: 20, stepsGoal: 9000, ...now }));
+  }
+});
+
 test("מחיקת חשבון: כל האוספים, רק הבעלים, ורק אחרי הזנת סיסמה (ACC-04)", async () => {
   for (const name of OWNED) {
     const path = `users/dana/${name}/x`;

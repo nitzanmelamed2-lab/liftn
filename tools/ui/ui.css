@@ -65,6 +65,8 @@
   @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
 }
 
+@keyframes chart-in { from { opacity: 0; } }
+
 @layer components {
   /* מבנה: דף רגיל, או ראש עם מאמנת וגיליון שעולה עליו */
   .page { @apply mx-auto w-full max-w-[34rem] px-[18px] pb-8 flex flex-col gap-3.5; min-height: calc(100 * var(--dvh)); padding-top: calc(1.5rem + env(safe-area-inset-top)); }
@@ -130,6 +132,7 @@
   .row .go { @apply shrink-0 me-1.5 ms-auto; }
   .row .count { @apply shrink-0 me-1.5 ms-auto text-center font-strong text-lead leading-tight; }
   .row .count > span { @apply block text-small font-medium text-muted; }
+  .row .count.big { font-size: 1.5rem; }
   .row.plain { @apply px-4 py-3 min-h-14.5; }
   /* שורה שנפתחת */
   .more { @apply box; }
@@ -139,12 +142,66 @@
   .more > .line { @apply px-4 flex items-center justify-between gap-3 list-none; }
   .more > .line::-webkit-details-marker { display: none; }
   .how { @apply text-action font-strong whitespace-nowrap; }
+  /* הגרפים ב"התקדמות" (WRK-10, PRG-02, PRG-03). הטקסט מחוץ ל-SVG. הנקודות הן קו באורך אפס, ולכן נשארות עגולות בכל רוחב */
+  .tint { @apply flex flex-col gap-3 min-w-0 p-4 rounded-card text-text; background: linear-gradient(160deg, var(--chart-from), var(--chart-to)); forced-color-adjust: none; }
+  .tint .hint, .chart .date, .chart .plot { color: var(--chart-muted); }
+  .chart > [role="status"]:empty, .chart > .body:empty { display: none; }
+  .chart > .body { @apply flex flex-col gap-2; }
+  .chart > .readout { @apply flex flex-wrap items-baseline gap-x-3; }
+  .chart .number { @apply text-title font-title leading-tight; }
+  .chart .date { @apply font-medium; }
+  .chart > .ranges { @apply flex flex-wrap gap-2; }
+  .ranges > button { @apply min-h-11 px-4 py-1 rounded-full font-medium cursor-pointer; border: 1.5px solid var(--chart-muted); }
+  .ranges > button[aria-pressed="true"] { @apply text-on-dark font-strong; background: var(--chart-line); border-color: transparent; }
+  .chart .plot { @apply grid gap-x-1 text-small font-medium pt-5; grid-template-columns: auto minmax(0, 1fr); }
+  .chart .scale { @apply flex flex-col justify-between text-end; }
+  /* pan-y: גלילת הדף נשארת. החלקה לצדדים בוחרת נקודה, בלי לסמן טקסט ובלי לחזור לדף הקודם */
+  .chart .area { @apply relative h-44 px-3 py-[0.7em] cursor-pointer select-none rounded-thumb; touch-action: pan-y; overscroll-behavior-x: contain; -webkit-touch-callout: none; }
+  .chart .area:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: 2px; }
+  .chart .area > input { @apply absolute inset-0 size-full m-0 pointer-events-none; opacity: 0; }
+  .chart .canvas { @apply relative size-full; animation: chart-in 0.25s ease-out; }
+  .chart svg { @apply block size-full overflow-visible; }
+  .chart path { fill: none; stroke: var(--chart-line); stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .chart .grid-line { stroke: var(--chart-muted); stroke-width: 1; opacity: 0.2; }
+  .chart .under { stroke: none; }
+  .chart stop { stop-color: var(--chart-line); }
+  .chart .near { stop-opacity: 0.32; }
+  .chart .far { stop-opacity: 0; }
+  .chart .line { stroke-width: 3; }
+  .chart .dots { stroke-width: 9; }
+  .chart .stem { stroke-width: 1.5; opacity: 0.55; }
+  .chart .halo { stroke: var(--chart-from); stroke-width: 22; }
+  .chart .dot { stroke-width: 16; }
+  .chart .tag { @apply absolute px-1 leading-tight text-text; translate: 0 calc(-100% - 8px); }
+  .chart .tag.below { translate: 0 8px; }
+  .chart .tag.now { @apply font-strong rounded-full text-on-dark; background: var(--chart-line); translate: 0 calc(-100% - 13px); }
+  .chart .tag.now.below { translate: 0 13px; }
+  .chart .plot > .span { @apply col-start-2 flex flex-wrap justify-between gap-x-3; }
+  .bars { @apply flex flex-col gap-4; }
+  .bars > li { @apply flex flex-wrap justify-between gap-x-4 gap-y-1; }
+  .bars .bar { @apply block w-full h-3 rounded-full overflow-hidden; background: var(--chart-from); fill: var(--chart-line); }
+  .lines { @apply flex flex-col; }
+  .lines > li { @apply flex flex-wrap justify-between gap-x-4 gap-y-0.5 py-2.5; }
+  .lines > li + li { border-top: 1px solid var(--ring-track); }
+  .lines .values { @apply flex flex-col items-end; }
+  .progress-parts { @apply flex flex-col gap-4; }
   .sync { @apply flex items-center gap-2 text-small font-medium; }
   .sync > svg { @apply text-action shrink-0; }
   .thumb { @apply relative size-15.5 shrink-0 overflow-hidden rounded-thumb inline-flex items-center justify-center text-text; width: 62px; height: 62px; background: linear-gradient(160deg, var(--thumb-pink-1), var(--thumb-pink-2)); }
   .thumb[data-tone="1"] { background: linear-gradient(160deg, var(--thumb-lilac-1), var(--thumb-lilac-2)); }
   .thumb[data-tone="2"] { background: linear-gradient(160deg, var(--thumb-peach-1), var(--thumb-peach-2)); }
   .thumb > img { @apply size-full object-cover; }
+  /* ציור או תמונה ליד שם של מאכל. גודל קבוע, גם לפני שהתמונה נטענת */
+  .art { @apply shrink-0 inline-flex items-center justify-center overflow-hidden; width: 46px; height: 46px; border-radius: 14px; background: linear-gradient(160deg, var(--thumb-pink-1), var(--thumb-pink-2)); }
+  .art[data-tone="1"] { background: linear-gradient(160deg, var(--thumb-lilac-1), var(--thumb-lilac-2)); }
+  .art[data-tone="2"] { background: linear-gradient(160deg, var(--thumb-peach-1), var(--thumb-peach-2)); }
+  .art > img { width: 38px; height: 38px; }
+  .art.photo > img { @apply size-full object-cover; }
+  /* ארבע מנות עגולות שחופפות זו לזו */
+  .plates { @apply flex justify-center w-full; }
+  .plates > span { @apply shrink-0 rounded-full overflow-hidden bg-surface; width: min(29%, 7rem); aspect-ratio: 1; border: 3px solid var(--surface); }
+  .plates > span + span { margin-inline-start: -5%; }
+  .plates img { @apply block size-full object-cover; transform: scale(1.12); }
   .face.big { width: min(4.5rem, 20vw); height: min(4.5rem, 20vw); }
   .face { @apply size-11 shrink-0 rounded-full object-cover; background: linear-gradient(160deg, var(--thumb-pink-1), var(--thumb-pink-2)); }
 
@@ -174,6 +231,13 @@
   /* שני כרטיסים זה ליד זה: קלוריות ומים */
   .duo { @apply grid gap-3; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
   .duo > .card { @apply p-3.5; }
+  /* שתי הכניסות במסך "אימונים" */
+  .duo > .tile { @apply flex flex-col items-center gap-1.5 p-3 text-center text-text no-underline; }
+  .tile > .thumb { width: 44px; height: 44px; }
+  .tile > .thumb > svg { width: 26px; height: 26px; }
+  .tile > .words { @apply flex flex-col min-w-0 leading-snug; }
+  .tile .name { @apply font-strong text-lead; }
+  .tile .name + span { @apply text-small text-muted; }
   .duo:has(> .card .balance, > .card details) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
   .dial.large { width: 7.5rem; height: 7.5rem; }
   .dial .big { @apply text-title font-title; line-height: 1.1; }
@@ -211,10 +275,39 @@
   @container (min-width: 17rem) {
     .show > .view { @apply flex-row justify-center gap-6; }
     .show .spare { display: block; }
+    .walk .links { @apply flex-nowrap; }
     .water { @apply grow-0 w-auto px-4; }
   }
   .btn-round[aria-disabled="true"] { background: var(--off) !important; color: var(--on-off) !important; cursor: default; }
   .drops { @apply shrink-0; fill: var(--drop); stroke: var(--drop-edge); stroke-width: 1.5; }
+  /* צעדים: אותה משפחה כמו קלוריות ומים, בגוון אפרסק. אותו גוון בגרף */
+  .walk { @apply relative; --outline: var(--text-muted); background: linear-gradient(150deg, var(--thumb-peach-1), var(--thumb-peach-2)); }
+  .walk :is(.hint, .btn-text, .date, .plot) { color: var(--text); }
+  .walk .dial { width: 6rem; height: 6rem; }
+  .walk .dial > span { @apply relative; }
+  .walk .ask { @apply flex flex-wrap items-center justify-between gap-3; }
+  .walk .ask > p { @apply text-lead font-strong; }
+  .chart.walk .halo { stroke: var(--thumb-peach-1); }
+  .walk .links { @apply flex flex-wrap justify-center gap-x-4; }
+  .walk .links > a { @apply whitespace-nowrap px-0; }
+  .walk .links > a { @apply underline underline-offset-4; }
+  /* כל הכרטיס לחיץ, דרך קישור אחד */
+  .whole::after { content: ""; @apply absolute inset-0 rounded-card; }
+  .walk .links > :not(.whole) { @apply relative z-1; }
+  /* טקסט מוגדל: בלי האייקון, כדי שהמילים לא יישברו */
+  .walk-settings { container-type: inline-size; }
+  @container (max-width: 15rem) { .walk-settings .choice > .badge { display: none; } }
+  /* שתי ההצעות ליעד */
+  .picks { @apply grid gap-2.5; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+  .picks > button { @apply inline-flex items-center justify-center gap-1.5 min-h-14.5 px-3 py-2 rounded-button bg-surface text-text font-strong cursor-pointer wrap-anywhere; border: 1.5px solid var(--outline); }
+  .picks > button[aria-pressed="true"] { @apply burgundy; border-color: transparent; }
+  .confetti { @apply fixed inset-0 size-full z-30 pointer-events-none; }
+  .walk-pain { @apply flex items-start gap-2 text-small; }
+  .walk-pain > svg { @apply shrink-0; color: var(--action); }
+  .shoe { @apply shrink-0; }
+  .shoe > .in { fill: var(--thumb-peach-2); }
+  .shoe > .edge { fill: var(--action); }
+  .walk h2 > .shoe > .in { fill: var(--surface); }
   /* סימון "נאכל": ✓ ולא רק צבע */
   .tick { @apply inline-flex items-center justify-center size-11 shrink-0 cursor-pointer bg-surface; border: 2px solid var(--outline); border-radius: 14px; }
   .tick > svg { visibility: hidden; }
@@ -226,17 +319,54 @@
   .hand { @apply font-hand font-body leading-none; font-size: var(--size-hand); }
 
   /* ימי השבוע ב"היום" */
-  .week { @apply grid rounded-card shadow-card p-2 text-center; grid-template-columns: repeat(7, minmax(0, 1fr)); background: linear-gradient(100deg, var(--week-from), var(--week-to)); }
-  .week > li { @apply flex flex-col items-center py-1.5 font-strong text-lead leading-snug; border-radius: 13px; }
-  .week small { @apply text-small font-medium text-muted leading-snug; }
-  .week .dot { @apply mt-1 size-[7px] rounded-full; border: 1.5px solid transparent; }
-  .week .planned > .dot { border-color: var(--action); }
-  .week .done > .dot { border-color: var(--action); background: var(--action); }
+  .week-box { @apply flex flex-col -mb-[3px]; }
+  /* הכותרת עולה אל הרווח שמעליה, כדי ש"היום" לא יתארך */
+  .week-box > .head { @apply flex items-center justify-between -mt-3.5; }
+  .week-box .middle { @apply flex flex-wrap items-center justify-center gap-x-1 min-w-0 text-center text-small font-strong; }
+  .week-box .middle > .btn-text { @apply min-h-11 px-2 text-small underline underline-offset-4; }
+  .week-box .btn-square { @apply size-11; background: none; }
+  .btn-square[aria-disabled="true"] { @apply text-muted cursor-default; opacity: 0.35; }
+  .week { @apply grid rounded-card shadow-card p-0.5 text-center; grid-template-columns: repeat(7, minmax(0, 1fr)); background: linear-gradient(100deg, var(--week-from), var(--week-to)); }
+  .week > li { border-radius: 20px; }
+  .week > li > * { @apply flex flex-col items-center justify-center min-h-12 py-0.5 font-strong text-lead leading-none text-inherit no-underline; border-radius: inherit; }
+  .week > li > .closed { @apply font-body text-muted; }
+  .week small { @apply text-small font-medium text-muted leading-none; }
+  .week .dot { @apply mt-0.5 size-[7px] rounded-full; border: 1.5px solid transparent; }
+  .week .planned .dot { border-color: var(--action); }
+  .week .done .dot { border-color: var(--action); background: var(--action); }
   .week > .now { @apply burgundy; }
   .week > .now small { @apply text-on-dark; }
-  .week > .now > .dot { border-color: transparent; }
-  .week > .now.planned > .dot, .week > .now.done > .dot { border-color: var(--on-dark); }
-  .week > .now.done > .dot { background: var(--on-dark); }
+  .week > .now .dot { border-color: transparent; }
+  .week > .now.planned .dot, .week > .now.done .dot { border-color: var(--on-dark); }
+  .week > .now.done .dot { background: var(--on-dark); }
+
+  /* התאריך, והחלון שבוחרים בו יום */
+  .day-nav { container-type: inline-size; }
+  .day-nav > div { @apply flex flex-wrap items-center justify-between gap-2; }
+  .day-nav .btn-square, .day-nav .gap { @apply size-13 shrink-0; }
+  .day-nav .btn-square { @apply text-action shadow-card; }
+  .day-nav .pick { @apply -order-1 basis-full min-w-0 min-h-13 px-3 py-1.5 flex items-center justify-center gap-2 rounded-button bg-surface shadow-card text-lead font-strong text-text leading-tight cursor-pointer; border: 1.5px solid var(--action); }
+  .pick > svg { @apply shrink-0 text-action; }
+  .pick > span { @apply min-w-0; }
+  @container (min-width: 15rem) { .day-nav .pick { @apply order-none basis-0 grow; } }
+  .dates { @apply p-[12px]; width: calc(100% - 1rem); container-type: inline-size; }
+  .dates[open] { @apply flex flex-col gap-2; }
+  .dates .letters, .dates li { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .dates .letter { display: none; }
+  /* טקסט גדול מאוד: שלושה ימים בשורה, והאות ליד כל מספר */
+  @container (max-width: 15rem) {
+    .dates ul { @apply flex flex-col gap-2; }
+    .dates li { @apply gap-1; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .dates .letters, .dates li > span { display: none; }
+    .dates .letter { display: block; }
+  }
+  .dates .letters { @apply text-center text-small font-medium text-muted; }
+  .dates li > a { @apply flex flex-col items-center justify-center min-h-11 font-strong text-lead text-text no-underline leading-none; border-radius: 13px; border: 2px solid transparent; }
+  .dates li > a:focus-visible { outline-offset: 0; }
+  .dates small { @apply text-small font-medium; }
+  .dates li > .now { @apply burgundy; }
+  .dates li > [aria-current] { border-color: var(--action); }
+  .dates li > .now[aria-current] { outline: 2px solid var(--action); outline-offset: 1px; }
 
   /* כפתורים */
   .btn { @apply burgundy inline-flex items-center justify-center gap-2 min-h-14.5 px-6 py-2 rounded-button shadow-button font-strong text-lead no-underline text-center cursor-pointer leading-tight; }
@@ -250,6 +380,7 @@
   /* הכניסה לפרופיל. עיגול, כדי שלא ייראה כמו כפתור החזרה */
   .me { @apply inline-flex items-center justify-center size-11.5 shrink-0 rounded-full bg-surface text-action shadow-card cursor-pointer no-underline; }
   .me:hover { outline: 2px solid currentColor; outline-offset: -2px; }
+  .btn-round.edge { border: 1.5px solid currentColor; }
   .btn-round:hover, .btn-square:hover { outline: 2px solid currentColor; outline-offset: -2px; }
   @media (prefers-reduced-motion: no-preference) {
     .btn, .btn-round, .btn-square, .btn-text, a.row { transition: transform 0.15s; }
@@ -364,7 +495,7 @@
   /* ניגודיות גבוהה במערכת ההפעלה מוחקת רקעים. שם יש מסגרת */
   @media (forced-colors: active) {
     .box, .btn, .btn-square, .set, .rest, .water, .meter > .bar, .nav, .week, .fact, .state { border: 1px solid; }
-    .choice:has(:checked), .day:has(:checked) > .pill, .nav a[aria-current], .week > .now { border: 4px solid Highlight; }
+    .choice:has(:checked), .day:has(:checked) > .pill, .nav a[aria-current], .picks > [aria-pressed="true"], .week > .now { border: 4px solid Highlight; }
     /* הטבעת והפסים שומרים על הצבעים. המים מוסתרים, והמספר נשאר */
     .dial.large, .meter > .bar { forced-color-adjust: none; @apply text-text; }
     .drink .level { display: none; }
@@ -548,6 +679,10 @@
     .nav li, .nav li:has([aria-current]) { flex: none; }
     .nav a, .nav a[aria-current] { @apply flex-row justify-start gap-3 px-4 min-h-12 text-body; }
     .nav a:not([aria-current]) > .label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; }
+    .progress-parts { @apply grid grid-cols-2 gap-4 items-start; grid-template-rows: auto auto 1fr; }
+    /* התרגילים הם החלק הארוך. לידם שאר החלקים, אחד מתחת לשני */
+    .progress-parts > * { @apply col-start-1; }
+    .progress-parts > [aria-labelledby="exercises"] { @apply col-start-2 row-start-1 row-span-3; }
     .wide-2 { @apply grid grid-cols-2 gap-3.5 items-stretch; }
     .chat { @apply max-w-[46rem]; inset-inline-start: 14rem; bottom: 1.5rem; }
     .welcome { @apply max-w-[46rem]; }

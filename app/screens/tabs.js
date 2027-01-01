@@ -1,15 +1,17 @@
-// המסכים של הניווט התחתון (PRD 3.1). מסך שעוד לא נבנה אומר זאת, בלי נתונים לדוגמה.
+// המסכים של הניווט התחתון (PRD 3.1).
 import { el, icon } from "../ui/dom.js";
 import { logo } from "../ui/logo.js";
 import { busy } from "../ui/form.js";
 import { coachOf, go as goIcon, headline, hero, me, screen, splitName, words } from "../ui/parts.js";
 import { COACHES, coachFace, coachLine, coachPhoto } from "../coaches.js";
 import { speak } from "../onboarding/flow.js";
-import { painNow, todayInIsrael, weekDays } from "../workouts/log.js";
-import { comingUp, thisWeek } from "../workouts/week.js";
+import { painNow, todayInIsrael } from "../workouts/log.js";
+import { comingUp } from "../workouts/week.js";
 import { todayCard } from "../agent/screens.js";
-import { doneFor, markDays, stillAhead } from "../activities/types.js";
+import { doneFor, stillAhead } from "../activities/types.js";
 import { ACTIVITIES, DAYS, planRow, week } from "../workouts/screens.js";
+import { weekStrip } from "./day.js";
+import { stepsCard } from "./steps.js";
 import { careful, todayCalories, waterCard } from "./diary.js";
 import { summaryCard } from "./summary.js";
 
@@ -55,12 +57,6 @@ function hello(profile, when, hasPain) {
     !chosen && el("a", { class: "inline-block py-1", href: "#/coaches" }, "לבחירה בין ניצן לליה")));
 }
 
-const STATES = { done: "בוצע אימון", planned: "מתוכנן אימון" };
-const LETTERS = ["א", "ב", "ג", "ד", "ה", "ו", "ש"];
-const weekStrip = (days) => el("ul", { class: "week", "aria-label": "השבוע" }, days.map(({ date, weekday, now, state }) => el("li", { class: [now && "now", state].filter(Boolean).join(" ") },
-  el("span", { class: "sr-only" }, [`יום ${DAYS[weekday]}, ${Number(date.slice(8))}.${Number(date.slice(5, 7))}`, now && "היום", STATES[state]].filter(Boolean).join(", ")),
-  el("small", { "aria-hidden": "true" }, LETTERS[weekday]), el("span", { "aria-hidden": "true" }, String(Number(date.slice(8)))), el("span", { class: "dot" }))));
-
 const AHEAD = 3;
 // שורה אחת בלבד, גם כשמתוכננות שתי פעילויות: המסך מלא. אחרי שהראשונה נרשמה מופיעה הבאה (WRK-07, WRK-13)
 function addRow(store, activities, today) {
@@ -79,21 +75,20 @@ function ahead(store, activities, today) {
 
 export function today(context) {
   const { profile, store, agent } = context;
-  const date = todayInIsrael(), activities = context.activities.list(), plan = thisWeek(store.plan(), store.weeks(), store.workouts(), date), next = nextUp(store, activities, date), workouts = store.workouts();
+  const date = todayInIsrael(), activities = context.activities.list(), next = nextUp(store, activities, date), workouts = store.workouts();
   return screen({ head: todayHero(profile, next), nav: true },
     hello(profile, next.when, painNow(workouts, date).areas.length > 0),
     todayCard(agent, date),
-    weekStrip(markDays(weekDays(plan, workouts, date), activities, plan ?? undefined)),
+    weekStrip(context),
     addRow(store, activities, date),
     el("div", { class: "duo" }, !careful(profile) && todayCalories(context), waterCard(context)),
+    stepsCard(context),
     summaryCard({ profile, store }),
     ahead(store, activities, date));
 }
 
-const notBuilt = (title) => ({ profile }) => screen({ head: hero("today", coachOf(profile), logo("small", 5.6), el("div", { class: "words" }, el("h1", { tabindex: "-1", class: title.length > 6 && "long" }, title)), me()), nav: true },
-  el("div", { class: "card" }, el("p", {}, "המסך הזה עוד לא נבנה.")));
 export const workouts = (context) => week(context);
-export const progress = notBuilt("התקדמות");
+export { progress } from "../progress/screen.js";
 
 export function coaches({ profile, chooseCoach }) {
   const alert = el("p", { class: "alert", role: "alert" });

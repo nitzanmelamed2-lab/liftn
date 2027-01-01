@@ -8,9 +8,10 @@ import { MINE } from "../nutrition/own.js";
 import { matching } from "../nutrition/recipe-filter.js";
 import { recipeOf } from "../nutrition/recipes.js";
 import { prepare, search, tokens } from "../nutrition/search.js";
-import { LEAST_KCAL, amountFor, notReady, proteinChange, proteinText } from "../nutrition/swap.js";
+import { LEAST_KCAL, alikeOrder, amountFor, proteinChange, proteinText } from "../nutrition/swap.js";
 import { MEALS } from "../nutrition/diary.js";
 import { dayPath, valuesText } from "./diary.js";
+import { art } from "./pictures.js";
 
 const MOST = 8;
 export const swapPath = (id) => `nutrition/item/${id}/swap`;
@@ -34,12 +35,12 @@ export function swapScreen({ food, back, redraw }, { frame, foodsNotLoaded }, id
     offerUndo("הוחלף ביומן.", () => { undo(); if (location.hash === `#/${home}`) redraw(id); });
   };
   const row = ({ source, next }) => el("li", {}, el("button", { class: "row plain w-full text-start", type: "button", "data-key": idOf(source), onclick: () => choose(next) },
-    words(next.name, `${amountText(next)} · ${valuesOf(next).kcal.toLocaleString("he-IL")} קל׳`, proteinText(proteinChange(item, next)), source.kind === "own" && MINE), el("span", { class: "go" }, icon("swap", 22))));
+    art(next.kind, next.name, next.ref), words(next.name, `${amountText(next)} · ${valuesOf(next).kcal.toLocaleString("he-IL")} קל׳`, proteinText(proteinChange(item, next)), source.kind === "own" && MINE), el("span", { class: "go" }, icon("swap", 22))));
   const list = el("div", { class: "stack" }), status = el("p", { class: "font-strong", role: "status" });
   function ideas() {
     const type = MEALS.find(([key]) => key === item.meal)[2], first = item.kind === "food" ? tokens(item.name)[0] : "";
     const known = fitting([...own.map((x) => ({ kind: "own", food: x })), ...[...food.favorites(), ...food.recent(20).map((x) => x.id)].map(sourceOf)]).slice(0, 4);
-    const alike = first ? fitting(searchFoods(first).foods.filter((x) => !notReady(x.name) && tokens(x.name)[0] === first).map((x) => ({ kind: "food", food: x }))).slice(0, 4) : [];
+    const alike = first ? fitting(alikeOrder(searchFoods(first).foods.filter((x) => tokens(x.name)[0] === first), item.name).map((x) => ({ kind: "food", food: x }))).slice(0, 4) : [];
     // המתכונים הקרובים ביותר בחלבון
     const far = ({ next }) => Math.abs(proteinChange(item, next) ?? 1e6), dishes = fitting(matching({ meal: [type] }).map((recipe) => ({ kind: "recipe", recipe }))).sort((a, b) => far(a) - far(b)).slice(0, 4);
     const seen = new Set();

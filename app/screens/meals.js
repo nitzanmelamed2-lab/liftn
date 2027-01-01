@@ -4,7 +4,7 @@ import { field, numberField, readNumber, selectField, showProblems } from "../ui
 import { go as arrow, words } from "../ui/parts.js";
 import { todayInIsrael } from "../workouts/log.js";
 import { offerUndo } from "../workouts/screens.js";
-import { MEALS, MEAL_LIMITS, addDays, amountProblem, amountText, mealNow, partOf, totals } from "../nutrition/diary.js";
+import { MEALS, MEAL_LIMITS, addDays, amountLabel, amountProblem, amountText, mealNow, partOf, totals } from "../nutrition/diary.js";
 import { DAYS_AHEAD } from "../nutrition/store.js";
 import { dayPath, dayText, valuesText } from "./diary.js";
 
@@ -74,7 +74,7 @@ export function mealEditor({ food, back, redraw }, { frame, state }, id) {
   const setItems = (items, key, text) => { const before = draft.items; draft.items = items; draw(key); offerUndo(text, () => { draft.items = before; draw(key); }); };
   const pick = (path, name, text) => el("a", { class: "btn btn-outline", href: `#/${path}`, onclick: () => { state.into = editPath(id); } }, icon(name, 22), text);
   const row = (item, i) => el("li", { class: "card stack !gap-2" }, el("p", { class: "font-strong" }, item.name),
-    numberField({ name: `amount-${i}`, icon: "scales", label: `כמות (${item.unit})`, value: Number.isFinite(item.amount) ? item.amount : "", min: 0, oninput: () => { draft.items = draft.items.map((old, at) => (at === i ? { ...old, amount: readNumber(form, `amount-${i}`) } : old)); total(); } }),
+    numberField({ name: `amount-${i}`, icon: "scales", label: amountLabel(item.unit), value: Number.isFinite(item.amount) ? item.amount : "", min: 0, oninput: () => { draft.items = draft.items.map((old, at) => (at === i ? { ...old, amount: readNumber(form, `amount-${i}`) } : old)); total(); } }),
     el("button", { class: "btn-text self-start !px-1", type: "button", onclick: () => setItems(draft.items.filter((_, at) => at !== i), "parts", "הפריט הוסר מהארוחה.") }, icon("trash", 22), "הסרה", el("span", { class: "sr-only" }, ` של ${item.name}`)));
   const nothing = el("p", { class: "alert", role: "alert" });
   const form = el("form", { class: "stack", novalidate: true, onsubmit: (event) => {

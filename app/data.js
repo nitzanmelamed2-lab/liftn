@@ -45,6 +45,15 @@ export async function saveAnswers(uid, { profile, goal, weightKg }) {
   await batch.commit();
 }
 
+// כל השקילות, מהחדשה לישנה (PRG-02). נקראות רק במסך "התקדמות", ולא נשמרות בטלפון
+export const WEIGHTS = 200, SUMMARIES = 12;
+export const loadWeights = async (uid) => (await getDocs(query(mine(uid, "weights"), orderBy("createdAt", "desc"), limit(WEIGHTS)))).docs.map((d) => {
+  const at = d.data().createdAt.toDate();
+  return { weightKg: d.data().weightKg, at: at.getTime(), date: todayInIsrael(at) };
+});
+// סיכומי השבוע שנשמרו (PRG-04)
+export const loadSummaries = async (uid) => (await getDocs(query(mine(uid, "weeklySummaries"), orderBy("weekFrom", "desc"), limit(SUMMARIES)))).docs.map((d) => d.data());
+
 // שקילה חדשה היא מסמך חדש, גם אם המספר לא השתנה. שום דבר אחר לא משתנה
 export async function saveWeight(uid, weightKg) {
   const ref = doc(mine(uid, "weights"));
@@ -53,7 +62,7 @@ export async function saveWeight(uid, weightKg) {
 }
 
 // ---- אימונים (WRK-01 עד WRK-09). המבנה: PRD 4.2. גם הסוכן קורא אותו ----
-const HISTORY = 60; // כמה אימונים נשמרים בטלפון, בשביל "בפעם הקודמת"
+export const WORKOUTS = 60; // כמה אימונים נשמרים בטלפון, בשביל "בפעם הקודמת"
 const planRef = (uid) => doc(db, "users", uid, "trainingPlan", "current");
 const plain = ({ updatedAt, ...data }) => data;
 export const workoutsRemote = (uid) => ({
@@ -67,7 +76,7 @@ export const workoutsRemote = (uid) => ({
     tx.update(planRef(uid), { sessions, updatedAt: serverTimestamp() });
     return sessions;
   }),
-  loadWorkouts: async () => (await getDocs(query(mine(uid, "workouts"), orderBy("date", "desc"), limit(HISTORY)))).docs.map((d) => ({ ...plain(d.data()), id: d.id })),
+  loadWorkouts: async () => (await getDocs(query(mine(uid, "workouts"), orderBy("date", "desc"), limit(WORKOUTS)))).docs.map((d) => ({ ...plain(d.data()), id: d.id })),
   // סיכום השבוע האחרון שנוצר (AUT-01). כותבת אותו האוטומציה
   async loadSummary() {
     const data = (await getDocs(query(mine(uid, "weeklySummaries"), orderBy("weekFrom", "desc"), limit(1)))).docs[0]?.data();
@@ -92,6 +101,19 @@ export const activityRemote = (uid) => ({
   load: async () => (await getDocs(query(mine(uid, "activityLog"), orderBy("date", "desc"), limit(MANY_ACTIVITIES)))).docs.map((d) => ({ ...plain(d.data()), id: d.id })),
   save: (id, item) => setDoc(doc(db, "users", uid, "activityLog", id), { ...item, updatedAt: serverTimestamp() }),
   remove: (id) => deleteDoc(doc(db, "users", uid, "activityLog", id)),
+});
+
+// ---- צעדים או דקות הליכה, שהוקלדו ביד (WRK-14). מסמך לכל יום ----
+const STEP_DAYS = 60;
+export const stepsRemote = (uid) => ({
+  load: async () => (await getDocs(query(mine(uid, "steps"), orderBy("date", "desc"), limit(STEP_DAYS)))).docs.map((d) => plain(d.data())),
+  // changes: מה שהשתנה, null מוחק. base: מה שבתוקף, ונכתב רק אם הוא חסר בשרת
+  save: (date, changes, base) => runTransaction(db, async (tx) => {
+    const ref = doc(db, "users", uid, "steps", date), saved = plain((await tx.get(ref)).data() ?? {});
+    const day = Object.fromEntries(Object.entries({ ...base, ...saved, ...changes }).filter(([name, x]) => name !== "date" && x !== null && x !== undefined));
+    tx.set(ref, { ...day, date, updatedAt: serverTimestamp() });
+    return day;
+  }),
 });
 
 // ---- תזונה (NUT-01 עד NUT-04, NUT-17 עד NUT-19). המבנה: PRD 4.2 ----

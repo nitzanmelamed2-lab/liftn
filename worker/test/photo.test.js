@@ -23,6 +23,10 @@ const says = (body, status = "completed") => () => Response.json({ status, steps
 const food = says({ status: "food", items: [item] });
 const profile = (noTargets) => () => Response.json({ fields: noTargets === undefined ? {} : { noTargets: { booleanValue: noTargets } } });
 
+// כמו firestore.rules: כל כתובת אחרת נדחית, גם users/{uid} עצמו
+const PROFILE = /^\/v1\/projects\/liftn-app\/databases\/\(default\)\/documents\/users\/[^/]+\/profile\/main$/;
+const denied = () => Response.json({ error: { status: "PERMISSION_DENIED" } }, { status: 403 });
+
 let mf, gemini, firestore, toGemini = [], toFirestore = [];
 before(async () => {
   mf = new Miniflare(convertV4MiniflareOptions({
@@ -30,9 +34,9 @@ before(async () => {
     bindings: { ...config.vars, GEMINI_API_KEY: "fake-gemini-key", TEST_USERS: "tester-1", MINUTE_LIMIT: 1000 },
     durableObjects: { GATE: { className: "Gate", useSQLite: true } },
     async outboundService(request) {
-      const { hostname } = new URL(request.url);
+      const { hostname, pathname } = new URL(request.url);
       if (hostname === "www.googleapis.com") return Response.json(jwks);
-      if (hostname === "firestore.googleapis.com") { toFirestore.push(request.url); return firestore(); }
+      if (hostname === "firestore.googleapis.com") { toFirestore.push(request.url); return PROFILE.test(pathname) ? firestore() : denied(); }
       if (hostname !== "generativelanguage.googleapis.com") throw new Error(`unexpected ${hostname}`);
       toGemini.push(await request.json());
       return gemini();
@@ -55,11 +59,12 @@ test("NUT-10: תמונה הלוך וחזור. ל-Gemini נשלחות רק התמ
   assert.deepEqual(result, { status: "food", items: [{ ...rest, per100: { kcal, protein, carbs, fat } }], remaining: 39, limit: 40 });
   const [body] = toGemini;
   assert.deepEqual(Object.keys(body).sort(), ["generation_config", "input", "model", "response_format", "store", "system_instruction"]);
-  assert.equal(body.store, false); assert.equal(body.system_instruction, INSTRUCTION); assert.deepEqual(body.response_format, FORMAT);
+  assert.equal(body.store, false); assert.equal(body.generation_config.thinking_level, "minimal"); assert.equal(body.system_instruction, INSTRUCTION); assert.deepEqual(body.response_format, FORMAT);
   assert.deepEqual(body.input.map((part) => Object.keys(part).sort().join()), ["text,type", "data,mime_type,type"]);
   assert.ok(Buffer.from(body.input[1].data, "base64").equals(Buffer.from(photo)));
   assert.doesNotMatch(JSON.stringify([body.system_instruction, body.input[0]]), /photo-user|someone@example|Someone|Bearer/);
-  assert.match(toFirestore.join(), /\/users\/photo-user\?mask\.fieldPaths=noTargets$/); // רק השדה הזה
+  // קריאה אחת, בדיוק מהפרופיל, ורק השדה הזה
+  assert.deepEqual(toFirestore, ["https://firestore.googleapis.com/v1/projects/liftn-app/databases/(default)/documents/users/photo-user/profile/main?mask.fieldPaths=noTargets"]);
 });
 
 test("SAF-15, NUT-10: ההוראה אומרת שטקסט בתמונה הוא נתון, ושהכמות היא מה שאוכלים", () => {
@@ -76,7 +81,7 @@ test("SAF-10: מידע נלווה, קובץ אחר או גדול מדי לא מ�
 });
 
 test("SAF-02: ״ללא יעדים״, חשבון בלי פרופיל או קריאה שנכשלה: לא נשלח ולא נספר", async () => {
-  for (const [answer, status, code] of [[profile(true), 403, "NO_TARGETS"], [profile(undefined), 403, "NO_TARGETS"], [() => Response.json({}, { status: 404 }), 403, "NO_TARGETS"], [() => Response.json({}, { status: 500 }), 503, "NO_PROFILE"], [() => { throw new Error("down"); }, 503, "NO_PROFILE"]]) {
+  for (const [answer, status, code] of [[profile(true), 403, "NO_TARGETS"], [profile(undefined), 403, "NO_TARGETS"], [() => Response.json({}, { status: 404 }), 403, "NO_TARGETS"], [denied, 503, "NO_PROFILE"], [() => Response.json({}, { status: 500 }), 503, "NO_PROFILE"], [() => { throw new Error("down"); }, 503, "NO_PROFILE"]]) {
     firestore = answer; const result = await shoot("no-targets"); assert.deepEqual([result.status, result.code], [status, code]);
   }
   assert.equal(toGemini.length, 0); assert.equal((await post("/quota", "no-targets")).remaining, 40);

@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { EFFORTS, TYPES, WITH_DISTANCE, dateAllowed, doneFor, markDays, nameOf, planId, planned, stillAhead, tidy, videoType } from "../app/activities/types.js";
 import { createActivityStore } from "../app/activities/store.js";
+import { GYM_LOOK, activityLook, areaOf, periodOf } from "../app/workouts/recent.js";
+import { ICONS } from "../app/ui/icons.js";
 import { VIDEOS } from "../app/workouts/videos.js";
 
 const today = "2026-12-30", item = (more) => ({ type: "home-yoga", date: today, minutes: 30, effort: "easy", ...more });
@@ -105,4 +107,23 @@ test("חשבון אחר לא רואה, ויציאה מוחקת מהטלפון", 
   const s = server(), storage = memory(), store = phone(s, storage); store.save(item()); await settle(store);
   await store.clear(); assert.deepEqual(Object.keys(storage), []);
   phone(s, storage).save(item()); assert.deepEqual(phone(s, storage, "noa").list(), []); assert.deepEqual(Object.keys(storage), []);
+});
+
+test("אימונים אחרונים: אייקון וצבע לכל סוג, וגם לסוג לא מוכר", () => {
+  for (const type of TYPES) { const [name, tone] = activityLook(type); assert.ok(ICONS[name], type); assert.ok([0, 1, 2].includes(tone), type); }
+  assert.deepEqual(["constructor", "new-type", undefined].map(activityLook), Array(3).fill(activityLook("other"))); assert.ok(ICONS[GYM_LOOK[0]]);
+  assert.deepEqual(["walk", "home-yoga", "studio-weights"].map((type) => activityLook(type)[1]), [2, 1, 0]);
+});
+
+test("אימונים אחרונים: האזור לפי המזהה, השם, התרגילים, ואז התוכנית. לא ברור: בלי אזור", () => {
+  const plan = { sessions: [{ sessionId: "full-a", exercises: [{ exerciseId: "leg-press" }, { exerciseId: "leg-curl" }, { exerciseId: "plank" }] }] };
+  assert.equal(areaOf({ sessionId: "lower-a", exercises: [] }), "legs"); assert.equal(areaOf({ sessionId: "upper-b-2", exercises: [] }), "upper"); assert.equal(areaOf({ sessionId: "lower" }), "legs");
+  assert.equal(areaOf({ sessionId: "old", name: "פלג גוף תחתון, דגש על ישבן", exercises: [] }), "legs"); assert.equal(areaOf({ name: "פלג גוף עליון" }), "upper");
+  assert.equal(areaOf({ sessionId: "full-a", exercises: [{ exerciseId: "bench-press" }] }, plan), "upper"); assert.equal(areaOf({ sessionId: "full-a", exercises: [] }, plan), "legs");
+  for (const p of [plan, null, undefined]) assert.ok(!areaOf({ sessionId: "full-b", name: "כל הגוף", exercises: [] }, p)); assert.ok(!areaOf({}));
+});
+
+test("אימונים אחרונים: כותרות לפי שבוע שמתחיל בראשון", () => { // 30.12.2026 הוא יום רביעי
+  assert.deepEqual(["2026-12-30", "2026-12-27", "2026-12-26", "2026-12-20", "2026-12-19"].map((d) => periodOf(d, today)), ["השבוע", "השבוע", "בשבוע שעבר", "בשבוע שעבר", "קודם"]);
+  assert.equal(periodOf("2026-12-26", "2026-12-27"), "בשבוע שעבר"); assert.equal(periodOf("2026-12-27", "2027-01-02"), "השבוע");
 });

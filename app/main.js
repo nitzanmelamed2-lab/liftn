@@ -1,13 +1,14 @@
 // נקודת הכניסה: מצב הכניסה, כתובות (UX-02) והחלפת מסכים.
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { auth } from "./firebase.js";
-import { activityRemote, agentRemote, loadGoalAndWeight, loadProfile, nutritionRemote, saveAnswers, saveCoach, saveNutritionTarget, saveWeight, workoutsRemote } from "./data.js";
+import { activityRemote, agentRemote, loadGoalAndWeight, loadProfile, nutritionRemote, saveAnswers, saveCoach, saveNutritionTarget, saveWeight, stepsRemote, workoutsRemote } from "./data.js";
 import { el } from "./ui/dom.js";
 import { logo } from "./ui/logo.js";
 import { enter as animateIn, placesIn } from "./ui/motion.js";
 import * as account from "./account/screens.js";
 import { deleteAccount, settings } from "./account/settings.js";
 import * as tabs from "./screens/tabs.js";
+import { dayScreen, forgetWeek } from "./screens/day.js";
 import { profileScreen } from "./screens/profile.js";
 import { weightScreen } from "./screens/weight.js";
 import { forgetVideos, startWith, videoList, videoPage } from "./screens/videos.js";
@@ -16,6 +17,9 @@ import { createFoodStore } from "./nutrition/store.js";
 import { createStore } from "./workouts/store.js";
 import { createActivityStore } from "./activities/store.js";
 import { activityScreen } from "./activities/screens.js";
+import { todayInIsrael } from "./workouts/log.js";
+import { createStepStore } from "./steps/store.js";
+import { stepsDay, stepsScreen } from "./screens/steps.js";
 import { clearRest } from "./workouts/rest.js";
 import * as training from "./workouts/screens.js";
 import { send } from "./chat/client.js";
@@ -30,12 +34,13 @@ import { allowedStep, forStorage, goalSteps, targetProblem, toDraft, toRecords, 
 
 const DRAFT = "liftn-draft", FROM = "liftn-from";
 const TAB_NAMES = ["today", "workouts", "nutrition", "progress", "coaches"];
+const WEEK_PATHS = /^(today$|day\/|nutrition\/(day|item)\/|steps\/|workouts\/(log|session|activity)\/)/;
 const root = document.getElementById("app");
 
-let user = null, profile = null, store = null, food = null, activities = null, chat = null, agent = null, notice = "";
+let user = null, profile = null, store = null, food = null, activities = null, steps = null, chat = null, agent = null, notice = "";
 let state = "loading"; // loading, guest, failed, ready
 let draft = null, editing = false, onlyGoals = false; // onlyGoals: "שינוי מטרות" מהפרופיל
-let saved = ""; // מה נשמר עכשיו, להודעה בפרופיל
+let saved = null; // מה נשמר עכשיו, ובאיזה מסך להציג: { at, text }
 const visited = []; // הכתובות שנפתחו, כדי ש"חזרה" במסך ובטלפון יעשו אותו דבר
 
 // ---- טיוטת השאלון ----
@@ -101,13 +106,16 @@ const failed = () => el("main", { class: "page" }, logo("small", 9), el("h1", { 
   el("button", { class: "btn", type: "button", onclick: () => enter(user) }, "ניסיון נוסף"),
   el("button", { class: "btn-text", type: "button", onclick: () => signOut(auth) }, "יציאה"));
 
-// ---- מהפרופיל: משקל ומטרות בלי כל השאלון (UX-14) ----
+// ---- מהפרופיל או מ"התקדמות": משקל ומטרות בלי כל השאלון (UX-14) ----
 const GOAL_PATHS = { goal: "profile/goals", target: "profile/goals/target" };
-// חוזרים לפרופיל שממנו יצאו, כדי שגם "חזרה" של הטלפון לא תפתח שוב את הטופס
-function backToProfile(text) {
-  saved = text; nextFocus = "saved";
-  const steps = visited.length - 1 - visited.lastIndexOf("profile");
-  if (steps > visited.length - 1 || steps > 2) return redirect("profile");
+const NEAR = 2; // הטופס של המטרות הוא שני מסכים
+const formHome = () => (visited.slice(-1 - NEAR).findLast((x) => ["profile", "progress"].includes(x)) ?? "profile");
+const homeText = () => (formHome() === "progress" ? "חזרה להתקדמות" : "חזרה לפרופיל");
+// חוזרים למסך שממנו יצאו, כדי שגם "חזרה" של הטלפון לא תפתח שוב את הטופס
+function backHome(text) {
+  const home = formHome(), steps = visited.length - 1 - visited.lastIndexOf(home);
+  saved = { at: home, text }; nextFocus = "saved";
+  if (steps > visited.length - 1 || steps > NEAR) return redirect(home);
   visited.length -= steps - 1;
   history.go(-steps);
 }
@@ -116,7 +124,7 @@ async function keepWeight(weightKg) {
   if (mine !== food) return;
   mine.setWeight(latest);
   refreshFood();
-  if (path() === "profile/weight") backToProfile("המשקל נשמר.");
+  if (path() === "profile/weight") backHome("המשקל נשמר.");
 }
 async function goalsScreen(name, turn) {
   if (!onlyGoals) dropDraft(); // טיוטה פתוחה של השאלון לא נשמרת מכאן
@@ -128,7 +136,7 @@ async function goalsScreen(name, turn) {
   return show(step({
     name, draft, editing, show, stepsOf: goalSteps, done: "שמירה",
     more: draft.heightCm === undefined && el("p", { class: "hint" }, "כדי לקבוע גם משקל יעד צריך גובה. ", el("a", { href: "#/start/body" }, "להשלמת הגובה")),
-    go: (to) => go(GOAL_PATHS[to]), back: (to) => back(GOAL_PATHS[to]), leave: () => back("profile"),
+    go: (to) => go(GOAL_PATHS[to]), back: (to) => back(GOAL_PATHS[to]), leave: () => back(formHome()), leaveText: homeText(),
     update: (values) => { draft = { ...draft, ...values }; return draft; },
     finish: async () => {
       // מה שהשתנה בינתיים במכשיר אחר נשאר, והיעד נבדק מולו
@@ -141,7 +149,7 @@ async function goalsScreen(name, turn) {
       profile = await loadProfile(mine.uid).catch(() => records.profile);
       store.keepProfile(profile);
       refreshFood();
-      if (path().startsWith("profile/goals")) backToProfile("המטרות נשמרו.");
+      if (path().startsWith("profile/goals")) backHome("המטרות נשמרו.");
     },
   }));
 }
@@ -162,7 +170,7 @@ async function render({ quiet } = {}) {
     return;
   }
 
-  if (path() !== "profile") saved = "";
+  if (saved?.at !== path()) saved = null;
   if (!profile?.onboarded && first !== "start") return redirect("start");
   if (first === "start") {
     if (onlyGoals) dropDraft(); // עברו לשאלון מאמצע "שינוי מטרות"
@@ -196,11 +204,11 @@ async function render({ quiet } = {}) {
   dropDraft(); // יצאו מהשאלון באמצע עדכון: השינויים לא נשמרים
   remember();
   const context = {
-    user, profile, store, food, activities, agent, go, saveTarget, redraw: (key) => { nextFocus = key; return render({ quiet: true }); }, chooseCoach, setNotice: (text) => { notice = text; }, draw: () => render(),
+    user, profile, store, food, activities, steps, agent, go, saveTarget, redraw: (key) => { nextFocus = key; return render({ quiet: true }); }, chooseCoach, setNotice: (text) => { notice = text; }, draw: () => render(),
     back: (to, key) => { nextFocus = key; if (path() === to) render(); else back(to); },
   };
-  if (first === "profile" && second === "weight" && !rest.length && !profile.partial && profile.noTargets === false) return show(weightScreen({ load: () => loadGoalAndWeight(user.uid), save: keepWeight, leave: () => back("profile") }), null);
-  if (first === "profile") return second ? redirect("profile") : show(profileScreen({ ...context, saved, leave: () => back(cameFrom()) }), null, { quiet, focus });
+  if (first === "profile" && second === "weight" && !rest.length && !profile.partial && profile.noTargets === false) return show(weightScreen({ load: () => loadGoalAndWeight(user.uid), save: keepWeight, leave: () => back(formHome()), leaveText: homeText() }), null);
+  if (first === "profile") return second ? redirect("profile") : show(profileScreen({ ...context, saved: saved?.text, leave: () => back(cameFrom()) }), null, { quiet, focus });
   // מהפרופיל לזיכרון ובחזרה: "חזרה" בפרופיל ממשיכה למסך שלפניו
   if (first !== "settings" && !(first === "agent" && visited.at(-2) === "profile")) keepFrom(path());
   if (first === "settings") return show(second === "delete" ? deleteAccount(context) : settings(context), null);
@@ -210,6 +218,17 @@ async function render({ quiet } = {}) {
     if (!make) return redirect("agent");
     if (second && agent.access() === false) return redirect("agent");
     return show(make({ ...context, leave, redraw: (key) => { nextFocus = key; return render(); } }, rest[0]), "coaches", { quiet, focus });
+  }
+  // השבוע שדפדפו אליו ב"היום" נשאר רק בדרך לדף של יום ולמה שנפתח ממנו, ובחזרה
+  if (!WEEK_PATHS.test(path())) forgetWeek();
+  if (first === "day") { const screen = !rest.length && second && dayScreen(context, second); return screen ? show(screen, "today", { quiet, focus }) : redirect("today"); }
+  if (first === "steps") {
+    // בלי הצעדים לא יודעים מה כבר נרשם. failed: אפשר לרשום גם כשהם לא נטענו
+    if (!profile.partial && !steps.loaded() && !steps.failed) return show(waiting(), "today");
+    const today = todayInIsrael(), toGoal = second === "goal";
+    if (!second || rest.length || !(toGoal || stepsDay(second))) return redirect(`steps/${today}`);
+    const before = visited.at(-2), leave = (key) => { nextFocus = key; if (before && /^(today|day\/|progress)/.test(before)) history.back(); else redirect("today"); };
+    return show(stepsScreen({ ...context, leave }, toGoal ? today : second), "today", { quiet, focus: focus ?? (toGoal ? "goal" : undefined) });
   }
   if (!TAB_NAMES.includes(first)) return redirect("today");
   if (first === "workouts" && second === "videos") {
@@ -224,7 +243,7 @@ async function render({ quiet } = {}) {
   if (first === "workouts" && second === "activity") {
     // בלי האימונים לא יודעים אם יש דיווח כאב, ובלי הפעילויות לא יודעים מה כבר נרשם
     if (!profile.partial && !(store.loaded() && (activities.loaded() || activities.failed))) return show(waiting(), first);
-    const before = visited.at(-2), leave = () => (before && /^(today|workouts)/.test(before) ? history.back() : redirect("workouts"));
+    const before = visited.at(-2), leave = () => (before && /^(today|day\/|workouts)/.test(before) ? history.back() : redirect("workouts"));
     const screen = activityScreen({ ...context, leave }, rest);
     return !screen ? redirect("workouts") : screen.move ? redirect(screen.move) : show(screen, first, { focus });
   }
@@ -250,7 +269,7 @@ async function render({ quiet } = {}) {
     chat ??= createChat({ uid: user.uid, coach: profile.coach ?? "nitzan", storage: sessionStorage, send: (message) => send(user, message) });
     return show(chatScreen({ ...context, chat, saveChatCoach }), first);
   }
-  show(tabs[first](context), first, { quiet, focus });
+  show(tabs[first]({ ...context, saved: saved?.text }), first, { quiet, focus });
 }
 
 // נתונים חדשים מהשרת. מסך של רישום פתוח לא נבנה מחדש, כדי לא לאבד הקלדה
@@ -264,7 +283,7 @@ function agentChanged() {
   const proposal = /^agent\/proposal\/[^/]+$/.test(path()) && !agent.acting();
   if (!typing && (proposal || ["today", "profile", "agent"].includes(path()))) render({ quiet: true });
 }
-const FOOD_PATHS = /^(today|nutrition(\/(day|menu)\/.*|\/menu|\/meals|\/own)?)$/;
+const FOOD_PATHS = /^(today|day\/.*|nutrition(\/(day|menu)\/.*|\/menu|\/meals|\/own)?)$/;
 // היומן, המים והיעד. תקלה לא עוצרת את שאר המסך: נשאר מה שבטלפון
 async function refreshFood() {
   const mine = food, before = mine?.snapshot();
@@ -282,7 +301,16 @@ async function refreshActivities() {
 }
 function redrawActivities(changed) {
   if (path().startsWith("workouts/activity") && !root.querySelector("h1")) return render();
-  if (changed && ["today", "workouts"].includes(path())) render({ quiet: true });
+  if (changed && /^(today|day\/.*|workouts)$/.test(path())) render({ quiet: true });
+}
+// הצעדים (WRK-14). ההקלדה לא נבנית מחדש, כדי לא לאבד מספר
+async function refreshSteps() {
+  const mine = steps, before = JSON.stringify([mine?.days(), mine?.loaded()]);
+  if (!mine) return;
+  try { await mine.refresh(); mine.failed = false; } catch { mine.failed = true; }
+  if (mine !== steps || state !== "ready") return;
+  if (path().startsWith("steps/") && !root.querySelector("h1")) return render();
+  if (JSON.stringify([mine.days(), mine.loaded()]) !== before && /^(today|day\/.*)$/.test(path())) render({ quiet: true });
 }
 // NUT-18: מהפרופיל משתנה רק מה שהיה חסר
 async function saveTarget({ missing, target }) {
@@ -295,14 +323,15 @@ async function refresh() {
   agent?.refresh();
   refreshFood();
   refreshActivities();
+  refreshSteps();
   const mine = store, before = mine && snapshot(mine);
   if (!mine) return;
   let failedNow = false;
   try { await mine.refresh(); } catch { failedNow = !mine.loaded(); }
   if (mine !== store || state !== "ready") return;
-  if (failedNow && ["today", "workouts"].includes(path().split("/")[0])) return show(failed());
+  if (failedNow && ["today", "workouts", "progress"].includes(path().split("/")[0])) return show(failed());
   const waitingFor = root.querySelector("h1") === null;
-  if (waitingFor || (["today", "workouts", "workouts/videos"].includes(path()) && snapshot(mine) !== before)) render({ quiet: !waitingFor });
+  if (waitingFor || (/^(today|day\/.*|workouts(\/videos)?)$/.test(path()) && snapshot(mine) !== before)) render({ quiet: !waitingFor });
 }
 // סיכום חדש שנוצר בזמן שהאפליקציה הייתה פתוחה ברקע
 async function renewSummary() {
@@ -313,9 +342,9 @@ async function renewSummary() {
 // החיבור חזר, או חזרו לאפליקציה
 async function reconnect() {
   if (state !== "ready" || !store) return;
-  if (!profile?.partial) { store.sync(); agent.refresh(); refreshFood(); refreshActivities(); return renewSummary(); }
+  if (!profile?.partial) { store.sync(); agent.refresh(); refreshFood(); refreshActivities(); refreshSteps(); return renewSummary(); }
   try { const full = await loadProfile(user.uid); if (full) { profile = full; store.keepProfile(full); } } catch { return; }
-  if (path() === "profile" || FOOD_PATHS.test(path())) render({ quiet: true });
+  if (["profile", "progress"].includes(path()) || FOOD_PATHS.test(path())) render({ quiet: true });
   refresh();
 }
 
@@ -358,6 +387,7 @@ async function enter(next) {
   store ??= createStore({ uid: next.uid, remote: workoutsRemote(next.uid) });
   food ??= createFoodStore({ uid: next.uid, remote: nutritionRemote(next.uid) });
   activities ??= createActivityStore({ uid: next.uid, remote: activityRemote(next.uid) });
+  steps ??= createStepStore({ uid: next.uid, remote: stepsRemote(next.uid) });
   agent ??= createAgent({ remote: agentRemote(next.uid), trigger: () => triggerAgent(next), onChange: agentChanged, watching: () => !document.hidden && /^(today|agent)(\/proposal\/.*)?$/.test(path()) });
   render();
   // UX-05: בלי חיבור נכנסים עם מה ששמור בטלפון
@@ -378,14 +408,24 @@ async function enter(next) {
 
 window.addEventListener("hashchange", () => render());
 window.addEventListener("online", reconnect);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) reconnect(); });
+// חזרו לאפליקציה אחרי חצות: "היום" הוא היום החדש. מסך שכותבים בו לא נבנה מחדש
+let openedOn = todayInIsrael();
+function newDay() {
+  if (document.hidden || openedOn === todayInIsrael()) return;
+  openedOn = todayInIsrael();
+  forgetWeek();
+  document.querySelector("dialog.dates")?.close(); // הימים בחלון השתנו
+  if (state === "ready" && /^(today|day\/.*|workouts|nutrition(\/day\/.*)?)$/.test(path())) render({ quiet: true });
+}
+for (const name of ["focus", "pageshow"]) window.addEventListener(name, newDay);
+document.addEventListener("visibilitychange", () => { newDay(); if (!document.hidden) reconnect(); });
 onAuthStateChanged(auth, (next) => {
   if (next) return enter(next);
   if (user) { dropDraft(); visited.length = 0; history.replaceState(null, "", "#/welcome"); }
-  store?.clear(); food?.clear(); activities?.clear(); clearRest(); // יציאה: שום דבר לא נשאר בטלפון
+  store?.clear(); food?.clear(); activities?.clear(); steps?.clear(); clearRest(); // יציאה: שום דבר לא נשאר בטלפון
   if (chat) chat.close(); else forgetChat(sessionStorage);
-  training.hideToast(); training.forgetTyped(); forgetVideos(); forgetNutrition(); forgetAgent(); agent?.close(); keepFrom(null);
-  user = profile = store = food = activities = chat = agent = null;
+  training.hideToast(); training.forgetTyped(); forgetVideos(); forgetNutrition(); forgetWeek(); forgetAgent(); agent?.close(); keepFrom(null);
+  user = profile = store = food = activities = steps = chat = agent = null;
   state = "guest";
   render();
 });

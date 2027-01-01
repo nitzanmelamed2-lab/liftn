@@ -3,8 +3,11 @@ const FINALS = { ך: "כ", ם: "מ", ן: "נ", ף: "פ", ץ: "צ" };
 export const tokens = (text) => text.normalize("NFKC").toLowerCase().replace(/[\u0591-\u05C7'"׳״`’]/g, "").replace(/[ךםןףץ]/g, (c) => FINALS[c])
   .split(/[^\p{L}\p{N}%.]+/u).map((x) => x.replace(/^\.+|\.+$/g, "")).filter(Boolean);
 
+// מילים שהקיצור הופך למאכל אחר: "פירות" ו"פירה", "חלבה" ו"חלב". לא מקצרים אותן
+const WHOLE = { פירות: "פירות", פרות: "פירות", חלבה: "חלבה" };
 // "עגבניות", "עגבנייה" ו"עגבניה" מגיעות לאותו בסיס
 export function stem(word) {
+  if (Object.hasOwn(WHOLE, word)) return WHOLE[word];
   const short = word.replace(/יי/g, "י").replace(/וו/g, "ו"), base = short.replace(/(?:ימ|ות|ה)$/, "");
   return base.length >= 2 ? base : short;
 }
@@ -32,7 +35,7 @@ export const prepare = (foods) => foods.map((food) => ({ food, ...portion(food.n
 // ציון למילה אחת. נמוך יותר מתאים יותר, ו-null: לא מתאים
 function fit(query, { word, base }, loose) {
   if (word === query.word) return 0;
-  // "חלבה" היא לא צורה של "חלב"
+  // "X" ו"Xה" הן לפעמים שני מאכלים
   if (base === query.base) return (word === `${base}ה`) !== (query.word === `${base}ה`) && [word, query.word].includes(base) ? 20 : 0.5;
   if (query.word.length >= 2 && word.startsWith(query.word)) return 20;
   if (query.base.length >= 3 && /^[והבלמכש]/.test(word) && stem(word.slice(1)) === query.base) return 30;
