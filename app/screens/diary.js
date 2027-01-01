@@ -134,12 +134,9 @@ export function targetOffer({ profile, food, redraw }) {
 
 // ---- יום ----
 // UX-03: בכל מסך של יום אחר
+// toToday: פעולה, או קישור אחר מ"תזונה"
 export const otherDay = (date, toToday) => date !== todayInIsrael() && el("div", { class: "notice flex flex-wrap items-center justify-between gap-2" }, el("p", {}, el("strong", {}, dayText(date)), ". זה לא היום."),
-  toToday ? el("button", { class: "btn-text", type: "button", "data-key": "to-today", onclick: toToday }, "להיום") : el("a", { class: "btn-text", href: "#/nutrition", "data-key": "to-today" }, "להיום"));
-export function dayNav(date) {
-  const arrow = (by, name, text) => { const to = addDays(date, by); return openDay(to) ? el("a", { class: "btn-square", href: `#/${dayPath(to)}`, "aria-label": `${text}, ${dayText(to)}`, "data-key": `day-${by}` }, icon(name, 22)) : el("span", { class: "size-11.5" }); };
-  return el("div", { class: "flex items-center justify-between gap-2" }, arrow(-1, "caret-right", "היום הקודם"), el("p", { class: "font-strong text-lead text-center" }, date === todayInIsrael() ? `היום, ${dayText(date)}` : dayText(date)), arrow(1, "caret-left", "היום הבא"));
-}
+  typeof toToday === "function" ? el("button", { class: "btn-text", type: "button", "data-key": "to-today", onclick: toToday }, "להיום") : el("a", { class: "btn-text", href: toToday?.href ?? "#/nutrition", "data-key": "to-today" }, "להיום"));
 
 // addTo, saveMeal: הוספה לארוחה, ושמירה שלה כארוחה שמורה. שתיהן מקבלות את מפתח הארוחה
 export function mealList({ food, redraw }, date, addTo, saveMeal) {
