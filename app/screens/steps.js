@@ -49,7 +49,7 @@ export function stepsScreen(context, date) {
     if (!showProblems(form, problem ? { amount: problem } : {})) return;
     keep({ [unit]: n }, minutes ? "הדקות נשמרו." : "הצעדים נשמרו."); leave();
   } }, numberField({ name: "amount", icon: "sneaker-move", inputmode: "numeric", step: "1", min: "0", value: amount, label: minutes ? "סך דקות ההליכה ביום" : "סך הצעדים ביום",
-    hint: minutes ? "מקלידות ביד את כל דקות ההליכה ביום, כולל הליכות שכבר נרשמו ב״הוספת פעילות״." : "מקלידות ביד, למשל ממד הצעדים בטלפון. המספר כולל גם הליכות שרשמת ב״הוספת פעילות״." }), about,
+    hint: minutes ? "המספר מוקלד ידנית: סך דקות ההליכה ביום, כולל הליכות שכבר נרשמו ב״הוספת פעילות״." : "המספר מוקלד ידנית, למשל ממד הצעדים בטלפון. הוא כולל גם הליכות שרשמת ב״הוספת פעילות״." }), about,
   el("button", { class: "btn", type: "submit" }, "שמירה"),
   amount !== undefined && el("button", { class: "btn-text self-start !px-0", type: "button", onclick: () => { keep({ [unit]: null }, minutes ? "הדקות נמחקו." : "הצעדים נמחקו."); leave(); } }, icon("trash", 20), "מחיקת המספר"));
   guess();
