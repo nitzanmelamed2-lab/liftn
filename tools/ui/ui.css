@@ -231,6 +231,13 @@
   /* שני כרטיסים זה ליד זה: קלוריות ומים */
   .duo { @apply grid gap-3; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
   .duo > .card { @apply p-3.5; }
+  /* שתי הכניסות במסך "אימונים" */
+  .duo > .tile { @apply flex flex-col items-center gap-1.5 p-3 text-center text-text no-underline; }
+  .tile > .thumb { width: 44px; height: 44px; }
+  .tile > .thumb > svg { width: 26px; height: 26px; }
+  .tile > .words { @apply flex flex-col min-w-0 leading-snug; }
+  .tile .name { @apply font-strong text-lead; }
+  .tile .name + span { @apply text-small text-muted; }
   .duo:has(> .card .balance, > .card details) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
   .dial.large { width: 7.5rem; height: 7.5rem; }
   .dial .big { @apply text-title font-title; line-height: 1.1; }

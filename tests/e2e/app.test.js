@@ -1921,6 +1921,20 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await openPage(page, "nutrition"); await page.getByRole("button", { name: /בחירת יום אחר/ }).click(); await page.clock.setFixedTime(new Date("2027-01-02T22:30:00Z")); await back(); await page.locator("dialog.dates").waitFor({ state: "detached" }); await page.getByRole("button", { name: /^היום, יום ראשון, 3.1/ }).waitFor(); await at(page, "nutrition");
   });
 
+  test("״אימונים״: סרטונים והוספת פעילות זה לצד זה, מעל ״השבוע שלי״, ובלי פנייה ל-YouTube (WRK-06, WRK-13)", async () => {
+    const { page, email } = await signedUp({ width: 360, height: 640 }); await finish(page); const asked = []; page.on("request", (r) => { if (!r.url().startsWith(app.url) && /youtube|ytimg|googlevideo/.test(r.url())) asked.push(r.url()); });
+    const videos = page.locator("main a[href='#/workouts/videos']"), add = page.locator("main a[href='#/workouts/activity/new']"), top = (x) => x.evaluate((e) => e.getBoundingClientRect().top + scrollY);
+    const pair = async (name) => { await videos.waitFor(); assert.equal(await videos.count(), 1, name); assert.equal(await add.count(), 1, name); const [a, b] = [await videos.boundingBox(), await add.boundingBox()]; return { a, b }; };
+    const side = ({ a, b }) => { assert.equal(Math.round(a.y), Math.round(b.y)); assert.ok(Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1); };
+    await page.goto(`${app.url}#/workouts`); side(await pair("בלי תוכנית")); await checkPage(page, "אימונים בלי תוכנית");
+    await page.getByRole("link", { name: /סרטונים/ }).click(); await at(page, "workouts/videos"); await page.goBack(); await add.click(); await at(page, "workouts/activity/new"); await page.goBack(); await at(page, "workouts");
+    await page.check("[name=experience][value=some]"); await page.locator("main form [type=submit]").click(); await page.getByRole("heading", { name: "השבוע שלי" }).waitFor();
+    await put(`users/${await uidOf(email)}/workouts/o1`, { date: { stringValue: todayInIsrael() }, sessionId: { stringValue: "full-a" }, name: { stringValue: "כל הגוף" }, status: { stringValue: "in_progress" }, exercises: { arrayValue: {} }, pain: { arrayValue: { values: [{ mapValue: { fields: { area: { stringValue: "knee" }, level: { integerValue: "5" } } } }] } } });
+    await page.reload(); const resume = page.getByRole("link", { name: /^להמשיך את האימון/ }); await resume.waitFor(); const both = await pair("עם תוכנית"); side(both); assert.ok(await top(resume) < await top(videos)); assert.ok(await top(page.locator(".notice").first()) < await top(videos)); assert.ok(await top(videos) < await top(page.locator("#week")));
+    assert.equal(await page.locator("main > *").last().locator("a[href='#/workouts/videos']").count(), 0); await checkPage(page, "אימונים");
+    await page.addStyleTag({ content: "html{font-size:200%}" }); const { a, b } = await pair("200%"); assert.ok(b.y >= a.y + a.height); await checkPage(page, "אימונים 200%"); assert.deepEqual(asked, []);
+  });
+
   test("אימונים אחרונים: תמונה או אייקון, מספר, כותרות זמן, ״לא בוצע״ ו״להציג עוד״ (WRK-13)", async () => {
     const { page, email } = await planned({ width: 360, height: 740 }), uid = await uidOf(email), past = page.locator("[aria-labelledby=past]"), rows = past.locator("a.row"), sunday = new Date(day(0)).getUTCDay();
     const workout = (n, sessionId, name, sets, status = "done") => put(`users/${uid}/workouts/r${n}`, { date: str(day(n)), sessionId: str(sessionId), name: str(name), status: str(status), startedAt: whole(daysAgo(n).getTime()), pain: some([]), exercises: some(sets ? [obj({ exerciseId: str("leg-press"), name: str("x"), sets: some(Array.from({ length: sets }, () => obj({ weightKg: { doubleValue: 40 }, reps: whole(10) }))) })] : []) });

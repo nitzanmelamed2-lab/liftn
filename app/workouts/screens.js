@@ -131,7 +131,6 @@ function markable(item, i, activities, today) {
   return el("div", {}, planRow(item, i),
     el("a", { class: "btn-text", href: `#/workouts/activity/new/plan/${item.type}/${date}`, "data-key": `plan-${item.type}-${item.weekday}` }, icon("check", 22), "לסמן כבוצע", el("span", { class: "sr-only" }, `: ${name}, ${day}`)));
 }
-const addActivity = () => el("a", { class: "btn btn-outline", href: "#/workouts/activity/new", "data-key": "add-activity" }, icon("plus", 22), "הוספת פעילות");
 
 // אימונים ופעילויות ביחד, מהחדש לישן, תחת כותרות זמן. בלי סכום לשבוע, כדי לא להשוות
 const MORE = 10;
@@ -161,13 +160,14 @@ function recent(workouts, activities, plan, coach) {
   return el("section", { class: "stack", "aria-labelledby": "past" }, el("h2", { id: "past" }, "אימונים אחרונים"), lists, button);
 }
 
-// הכניסה לסרטונים (WRK-06), גם כשעוד אין תוכנית
-const videosRow = () => el("a", { class: "row plain", href: "#/workouts/videos" }, el("span", { class: "text-action" }, icon("monitor-play", 24)), words("סרטונים", "יוגה, פילאטיס וכוח בבית"), goIcon());
+// שתי הכניסות מעל "השבוע שלי", גם כשעוד אין תוכנית: סרטונים (WRK-06) והוספת פעילות (WRK-13). קישורים בלבד, ושום דבר לא נטען מ-YouTube
+const tile = (href, look, name, text, key) => el("a", { class: "card tile", href, "data-key": key }, iconThumb(look), words(name, text));
+const entries = () => el("div", { class: "duo" }, tile("#/workouts/videos", ["monitor-play", 1], "סרטונים", "יוגה, פילאטיס וכוח", "videos"), tile("#/workouts/activity/new", ["plus", 2], "הוספת פעילות", "הליכה, ריצה ועוד", "add-activity"));
 
 export function week({ profile, store, activities, draw }) {
-  const say = speak(profile.address), plan = store.plan(), today = TODAY(), screen = (...content) => el("main", { class: "page with-nav" }, headline("אימונים"), ...content, videosRow());
-  const past = () => [recent(store.workouts(), activities.list(), plan, coachOf(profile)), syncStatus(store, activities)], noPlan = (...content) => screen(...content, addActivity(), ...past());
-  if (!store.loaded() && !plan) return screen(el("p", { role: "status" }, "טוענים את התוכנית…"));
+  const say = speak(profile.address), plan = store.plan(), today = TODAY(), screen = (...content) => el("main", { class: "page with-nav" }, headline("אימונים"), ...content);
+  const past = () => [recent(store.workouts(), activities.list(), plan, coachOf(profile)), syncStatus(store, activities)], noPlan = (...content) => screen(...content, entries(), ...past());
+  if (!store.loaded() && !plan) return screen(el("p", { role: "status" }, "טוענים את התוכנית…"), entries());
 
   const missing = profile.partial ? [] : missingAnswers(profile);
   const askAnswers = () => el("div", { class: "card stack" }, el("p", {}, `כדי לבנות תוכנית חסרים ${missing.length > 1 ? "ימי האימון וסוגי האימון" : missing[0] === "schedule" ? "ימי האימון" : "סוגי האימון"}.`),
@@ -206,7 +206,7 @@ export function week({ profile, store, activities, draw }) {
       canRenew ? renew("עדכון התוכנית", experience) : experienceForm({ say, button: "עדכון התוכנית", submit: (answer) => build(answer, plan) }))),
     canStepUp(plan, profile, today, pain.areas.length > 0) && el("div", { class: "card stack" }, el("h2", {}, "לעבור ל-3 סטים?"),
       el("p", {}, "עברו שבועיים מאז שהתחלת עם 2 סטים בכל תרגיל. אם הולך טוב, אפשר לעלות. אפשר גם להישאר ככה, וההצעה תחכה כאן."), renew("מעבר ל-3 סטים", "some")),
-    alert, addActivity(),
+    alert, entries(),
     el("section", { class: "stack", "aria-labelledby": "week" }, el("h2", { id: "week" }, "השבוע שלי"), isAdapted(plan, store.weeks(), today) && el("p", { class: "hint" }, "השבוע הזה מותאם לפי הצעה שאישרת. ", el("a", { href: "#/agent" }, "להצעה")), el("ul", { class: "stack !gap-3 wide-2" }, days.map((item, i) => el("li", {}, markable(item, i, log, today))))),
     notes.map((note) => el("p", { class: "hint" }, NOTES[note])),
     notes.some((note) => ["rest", "types-left-out", "gym-days", "few-focus"].includes(note)) && el("a", { class: "btn-text self-start !px-0", href: "#/start/schedule" }, "שינוי הימים"),
