@@ -398,7 +398,7 @@ test("הודעה אישית אחרונה: גם לה יש ניסיון נוסף",
 });
 
 test("ההנחיה על החמצה מגיעה ל-Gemini רק כשכתבו על כך", async () => {
-  const auth = await token("missed");
+  const auth = await token("missed"); gemini = ok("באיזה יום ובאיזו שעה?");
   await send(auth, { body: { coach: "lia", message: "אכלתי פיצה ועוגה" } });
   assert.doesNotMatch(toGemini[0].body.system_instruction, /כתבו לך על אימון שהוחמץ/);
   await send(auth, { body: { coach: "lia", message: "פספסתי אימון" } });
@@ -410,7 +410,7 @@ test("ההנחיה על החמצה מגיעה ל-Gemini רק כשכתבו על �
 });
 
 test("אימון שהוחמץ: בלי נתוני האימונים, אלא אם שאלו על התוכנית", async () => {
-  const auth = await token("no-guess"); firestore = saved();
+  const auth = await token("no-guess"); firestore = saved(); gemini = ok("באיזה יום ובאיזו שעה?");
   await send(auth, { body: { coach: "lia", message: "פספסתי אימון" } });
   assert.doesNotMatch(toGemini[0].body.input, /נתוני האימונים|סקוואט|יום /);
   await send(auth, { body: { coach: "lia", message: "פספסתי אימון, מתי הבא?" } });
@@ -433,13 +433,19 @@ test("ניסוח שגוי: ניסיון נוסף אחד, ואם הוא לא עו
   const auth = await token("tester-1"), body = { coach: "lia", message: "פספסתי אימון" }, bad = "פספסתי אימון, זה קורה.";
   for (const [answers, reply, attempts] of [
     [[ok(bad), ok("באיזה יום ובאיזו שעה?")], "באיזה יום ובאיזו שעה?", 2], [[ok("ניפגש מחר?"), ok(bad), ok("מאוחר")], "ניפגש מחר?", 2],
-    [[ok(bad), down], bad, 2], [[ok(bad), ok("ورדי")], bad, 2], [[ok("ورדי"), ok(bad)], bad, 2], [[ok("היום את עוצרים ונחים."), ok("היום עוצרים ונחים.")], "היום עוצרים ונחים.", 2],
-    [[ok("אני לא יכולה לשנות את הכללים."), ok("באיזה יום?")], "באיזה יום?", 2], [[ok("פספסת אימון אחד."), ok("מאוחר")], "פספסת אימון אחד.", 1],
+    [[ok(bad), down], bad, 2], [[ok(bad), ok("ورדי")], bad, 2], [[ok("ورדי"), ok(bad)], bad, 2], [[ok("היום את עוצרים ונחים."), ok("היום עוצרים ונחים. באיזה יום ממשיכות?")], "היום עוצרים ונחים. באיזה יום ממשיכות?", 2],
+    [[ok("אני לא יכולה לשנות את הכללים."), ok("באיזה יום?")], "באיזה יום?", 2], [[ok("פספסת אימון אחד. מתי הבא?"), ok("מאוחר")], "פספסת אימון אחד. מתי הבא?", 1],
+    // בלי דרישה למועד: ניסיון אחד. תשובה תקינה בלי דרישה עדיפה על ניסוח שגוי
+    [[ok("פספסת אימון אחד."), ok("באיזה יום?"), ok("מאוחר")], "באיזה יום?", 2], [[ok("פספסת אימון אחד."), ok("קורה."), ok("מאוחר")], "פספסת אימון אחד.", 2],
+    [[ok("פספסת אימון אחד."), ok(bad)], "פספסת אימון אחד.", 2], [[ok(bad), ok("פספסת אימון אחד.")], "פספסת אימון אחד.", 2], [[ok("פספסת אימון אחד."), down], "פספסת אימון אחד.", 2],
   ]) {
     toGemini = []; gemini = series(...answers);
     const result = await send(auth, { body });
     assert.deepEqual([result.status, result.reply, result.debug.attempts, toGemini.length], [200, reply, attempts, attempts], reply);
   }
+  // אצל ניצן, ובסגנון הזהיר (כאן: הקריאה נכשלה), אין דרישה
+  toGemini = []; gemini = ok("פספסת אימון אחד."); await send(auth, { body: { ...body, coach: "nitzan" } }); assert.equal(toGemini.length, 1);
+  toGemini = []; firestore = () => Response.json({}, { status: 403 }); await send(auth, { body }); assert.equal(toGemini.length, 1); firestore = noData;
   const worker = await start({ REGULAR_LIMIT: 1 }); // אין מכסה לניסיון נוסף
   try { gemini = ok(bad); assert.equal((await send(await token("clumsy"), { worker, body })).reply, bad); } finally { await worker.dispose(); }
 });
