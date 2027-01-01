@@ -1,11 +1,16 @@
 // צעדים או דקות הליכה ביום (WRK-14), בלי מסך ובלי רשת. בלי קלוריות, ובלי חיבור לפעילויות או לאימונים.
 import { addDays } from "../activities/types.js";
+import { bmi } from "../avatar/body.js";
+import { LOW_BMI } from "../nutrition/target.js";
+import { withGoals } from "../onboarding/flow.js";
 
 // most, goal: [הצעה]. usual: Ding ואחרים, Lancet Public Health 2025. בדקות אין ברירת מחדל: המחקר סופר את כל הצעדים ביום
 export const UNITS = {
   steps: { most: 100_000, goalKey: "stepsGoal", goal: [1000, 30_000], usual: 7000, title: "צעדים", one: "צעד אחד", many: "צעדים" },
   minutes: { most: 1440, goalKey: "minutesGoal", goal: [5, 300], usual: 0, title: "הליכה", one: "דקה אחת", many: "דקות" },
 };
+// למי שרוצה לרדת במשקל [הצעה]: קרוב לממוצע של מי שירדו 5% עד 10%, Creasy ואחרים, 2018
+export const LOSS_STEPS = 8500;
 const PER_MINUTE = 100; // קצב בינוני: Tudor-Locke ואחרים, 2018
 export const estimate = (minutes) => minutes * PER_MINUTE;
 export const shownNumber = (n) => n.toLocaleString("he-IL");
@@ -15,8 +20,18 @@ const known = (x) => x !== undefined && x !== null;
 const lastOn = (days, date, key) => { const [day] = Object.keys(days).filter((d) => d <= date && known(days[d][key])).sort().reverse(); return day && days[day][key]; };
 // מה שנבחר לאחרונה עד אותו יום. יום שלפני הבחירה הראשונה: הבחירה הראשונה
 export const unitOn = (days, date) => lastOn(days, date, "unit") ?? days[Object.keys(days).filter((d) => days[d].unit).sort()[0]]?.unit ?? "steps";
-// 0: בלי יעד
-export const goalOn = (days, date, unit) => lastOn(days, date, UNITS[unit].goalKey) ?? UNITS[unit].usual;
+// האם האפליקציה מאפשרת ירידה במשקל: לא מתחת ל-BMI 18.5, ולא כשחסר משקל או גובה (SAF-01). undefined: המשקל עוד לא נטען
+export const lossAllowed = ({ heightCm }, weight) => (weight === undefined ? undefined : Boolean(weight?.weightKg && heightCm && bmi({ height: heightCm, weight: weight.weightKg }) >= LOW_BMI));
+// היעד ההתחלתי בצעדים, למי שלא בחרה. לא נשמר. undefined: עוד לא ידוע
+export function startGoal(profile, weight) {
+  if (!withGoals(profile).goals?.includes("loss")) return UNITS.steps.usual;
+  const allowed = lossAllowed(profile, weight);
+  return allowed === undefined ? undefined : allowed ? LOSS_STEPS : UNITS.steps.usual;
+}
+// 0: בלי יעד. undefined: עוד לא ידוע. start: היעד ההתחלתי בצעדים
+export const goalOn = (days, date, unit, start) => lastOn(days, date, UNITS[unit].goalKey) ?? (unit === "steps" ? start : UNITS[unit].usual);
+// השמירה הזאת הגיעה ליעד. מי שכבר הייתה בו, לא
+export const reached = (before, now, goal) => goal > 0 && (before ?? 0) < goal && now >= goal;
 // מה שנבחר ובתוקף ביום הזה, בלי ברירות מחדל
 export const chosenOn = (days, date) => Object.fromEntries(["unit", "stepsGoal", "minutesGoal"].map((key) => [key, lastOn(days, date, key)]).filter(([, x]) => known(x)));
 // מה נרשם ביום. אם היחידה הוחלפה, מוצג מה שנרשם בפועל, בלי המרה. null: לא נרשם

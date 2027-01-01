@@ -68,6 +68,8 @@ export function createStepStore({ uid, remote, storage = globalThis.localStorage
     status: () => (!waiting() ? "saved" : problem === "refused" ? "refused" : "waiting"),
     loaded: () => read().loaded,
     days: () => Object.fromEntries(Object.entries(read().days).map(([date, { pending, base, rev, ...day }]) => [date, day])),
+    // פעם אחת ביום, גם אחרי "ביטול" או פתיחה מחדש. נשמר רק בטלפון
+    firstTime(date) { if (read().celebrated === date) return false; write({ celebrated: date }); return true; },
     // goals: מותר לשמור יעד. מה שבתוקף נכתב גם ביום הזה אם הוא חסר בו, כדי שלא ייעלם כשהבחירה ישנה מהימים שנטענים.
     // מחזירה "ביטול" שמחזיר רק את השדות שהשתנו
     save(date, changes, { goals = false } = {}) {

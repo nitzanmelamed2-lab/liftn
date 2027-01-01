@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { UNITS, amountOf, amountProblem, estimate, goalOn, goalProblem, pointsOf, recentDays, recordedOn, unitOn } from "../app/steps/logic.js";
+import { LOSS_STEPS, UNITS, amountOf, amountProblem, estimate, goalOn, goalProblem, lossAllowed, pointsOf, reached, recentDays, recordedOn, startGoal, unitOn } from "../app/steps/logic.js";
 import { createStepStore } from "../app/steps/store.js";
 import { axisRange } from "../app/ui/chart.js";
 
@@ -11,7 +11,7 @@ const T = "2026-12-30", Y = "2026-12-29", B = "2026-12-28";
 test("הגבולות זהים לכללים, וברירת המחדל היא 7,000 צעדים. בדקות אין ברירת מחדל", () => {
   const rules = readFileSync("firestore.rules", "utf8");
   for (const [name, { most, goalKey, goal: [low, high] }] of Object.entries(UNITS)) { assert.ok(rules.includes(`count(d, '${name}', ${most})`)); assert.ok(rules.includes(`goal(d, '${goalKey}', ${low}, ${high})`)); }
-  assert.equal(goalOn({}, T, "steps"), 7000); assert.equal(goalOn({}, T, "minutes"), 0); assert.equal(unitOn({}, T), "steps");
+  assert.equal(goalOn({}, T, "steps", 7000), 7000); assert.equal(goalOn({}, T, "minutes"), 0); assert.equal(unitOn({}, T), "steps");
   for (const [unit, n, ok] of [["steps", 0, true], ["steps", 100000, true], ["steps", 100001], ["steps", -1], ["steps", 1.5], ["steps", NaN], ["steps", undefined], ["minutes", 1440, true], ["minutes", 1441]]) assert.equal(!amountProblem(unit, n), Boolean(ok), `${unit} ${n}`);
   for (const [unit, n, ok] of [["steps", 1000, true], ["steps", 999], ["steps", 30001], ["steps", undefined, true], ["steps", 0], ["minutes", 5, true], ["minutes", 301], ["minutes", NaN]]) assert.equal(!goalProblem(unit, n), Boolean(ok), `${unit} ${n}`);
   assert.equal(estimate(30), 3000); assert.equal(amountOf("steps", 7000), "7,000 צעדים"); assert.equal(amountOf("minutes", 1), "דקה אחת");
@@ -31,6 +31,23 @@ test("הגרף: נקודה לכל יום שנרשם. יום חסר הוא לא �
   assert.deepEqual(pointsOf(days, T, "steps").map((p) => [p.date, p.value]), [[B, 4000], [T, 0]]); assert.deepEqual(pointsOf(days, T, "minutes").map((p) => p.value), [30]);
   assert.deepEqual(recentDays(days, T), [B, Y, T]);
   for (const values of [[4012, 8833], [0, 3], [99999, 100000]]) { const [from, to] = axisRange(values, 1000, 100); assert.ok(from <= values[0] && to >= values[1] && from >= 0 && to - from >= 1000 && from % 100 === 0 && (to + from) / 2 % 100 === 0, `${from} ${to}`); }
+});
+
+test("היעד ההתחלתי: 8,500 רק כשנבחרה ירידה והאפליקציה מאפשרת אותה. בכל מצב אחר 7,000 (SAF-01)", () => {
+  const H = 170, weigh = (index) => ({ id: "w", weightKg: index * (H / 100) ** 2 }), loss = { heightCm: H, goals: ["strength", "loss"] };
+  assert.equal(LOSS_STEPS, 8500); assert.equal(startGoal(loss, weigh(24)), 8500); assert.equal(startGoal({ heightCm: H, goal: "loss" }, weigh(24)), 8500); // פרופיל ישן
+  for (const goals of [["keep"], ["gain"], ["strength", "habit"], [], undefined]) assert.equal(startGoal({ heightCm: H, goals }, weigh(24)), 7000); assert.equal(startGoal({}, undefined), 7000);
+  assert.equal(startGoal(loss, weigh(18.4)), 7000); assert.equal(startGoal(loss, weigh(18.51)), 8500);
+  for (const [profile, weight, allowed] of [[loss, weigh(18.4), false], [loss, weigh(18.51), true], [loss, null, false], [{ goals: ["loss"] }, weigh(24), false], [loss, undefined, undefined]]) assert.equal(lossAllowed(profile, weight), allowed);
+  assert.equal(startGoal(loss, null), 7000); assert.equal(startGoal(loss, undefined), undefined); // עוד נטען: בלי יעד, ולא 7,000 שיתחלף
+});
+
+test("יעד שנבחר ידנית נשאר כשהמטרה משתנה, וגם ״בלי יעד״. בדקות אין יעד התחלתי", () => {
+  for (const start of [7000, 8500, undefined]) { assert.equal(goalOn({ [B]: { stepsGoal: 6000 } }, T, "steps", start), 6000); assert.equal(goalOn({ [B]: { stepsGoal: 0 } }, T, "steps", start), 0); assert.equal(goalOn({}, T, "steps", start), start); assert.equal(goalOn({}, T, "minutes", start), 0); }
+});
+
+test("הגעה ליעד: רק כשהשמירה חוצה אותו", () => {
+  for (const [before, now, goal, yes] of [[undefined, 7000, 7000, true], [null, 9000, 7000, true], [6999, 7000, 7000, true], [6000, 6999, 7000], [7000, 8000, 7000], [9000, 7500, 7000], [0, 50, 0], [0, 50, undefined], [0, 0, 7000]]) assert.equal(reached(before, now, goal), Boolean(yes), `${before} ${now} ${goal}`);
 });
 
 // ---- הטלפון והשרת ----
@@ -84,4 +101,9 @@ test("הקלדה בזמן הטעינה לא נדרסת, חשבון אחר לא �
   s.during = async () => { s.during = null; x.save(T, { steps: 77 }); await x.sync(); }; await x.refresh(); await settle(x); assert.equal(x.days()[T].steps, 77); assert.equal(s.days[T].steps, 77);
   const other = phone(server(), storage, "noa"); assert.deepEqual(other.days(), {}); assert.ok(!Object.keys(storage).some((k) => k.includes("dana")));
   await other.clear(); assert.deepEqual(Object.keys(storage), []);
+});
+
+test("הסימון שכבר חגגנו: פעם ביום, שורד פתיחה מחדש וטעינה, ולא נשלח לשרת", async () => {
+  const s = server(), storage = memory(), x = phone(s, storage); assert.deepEqual([x.firstTime(Y), x.firstTime(Y), x.firstTime(T), x.firstTime(T)], [true, false, true, false]);
+  await x.refresh(); x.save(T, { steps: 5 }); await settle(x); assert.equal(phone(s, storage).firstTime(T), false); assert.ok(!JSON.stringify(s.days).includes("celebrated")); assert.equal(phone(s, memory()).firstTime(T), true);
 });

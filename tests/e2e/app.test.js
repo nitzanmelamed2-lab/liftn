@@ -1980,6 +1980,56 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     assert.equal(await box.locator("figure").evaluate((x) => getComputedStyle(x).backgroundImage === getComputedStyle(document.createElement("i")).backgroundImage), false); await page.addStyleTag({ content: "html{font-size:200%}" }); await checkPage(page, "גרף צעדים 200%");
   });
 
+  // ---- יעד לפי המטרה, מד שעולה וקונפטי (WRK-14) ----
+  const REACHED = "הגעת ליעד של היום!", toast = (page, text) => page.locator(".toast[role=status]").getByText(text, { exact: true }).waitFor();
+  const addGoals = async (uid, goals, more = {}) => { const path = `users/${uid}/profile/main`, now = (await allDocuments())[path]; await put(path, { ...now, goals: { arrayValue: { values: goals.map(word) } }, ...more }); };
+  // סופר כמה פעמים הופיע קונפטי
+  const counting = (page) => page.addInitScript(() => { window.parties = 0; new MutationObserver((all) => { for (const { addedNodes } of all) for (const node of addedNodes) if (node.className === "confetti") window.parties += 1; }).observe(document, { childList: true, subtree: true }); });
+  const parties = (page) => page.evaluate(() => window.parties), record = async (page, n, date = DAY(0)) => { await openPage(page, `steps/${date}`); await page.locator("#amount").waitFor(); await type(page, n); };
+
+  test("היעד ההתחלתי לפי המטרה, שתי הצעות, ובחירה ידנית שנשארת (WRK-14, SAF-01)", async () => {
+    const { page, email } = await planned({ width: 360, height: 740 }), uid = await uidOf(email), small = page.getByRole("button", { name: "לשמור על המשקל: 7,000", exact: true }), big = page.getByRole("button", { name: "לרדת במשקל: 8,500", exact: true });
+    await addGoals(uid, ["loss"]); await addSteps(uid, DAY(0), { steps: int(4250) }); await openPage(page, "today"); await page.reload(); await onCard(page, "מתוך 8,500 צעדים"); assert.equal((await stepsOf(email, DAY(0))).stepsGoal, undefined);
+    await openPage(page, `steps/${DAY(0)}`); await big.waitFor(); assert.equal(await big.getAttribute("aria-pressed"), "true"); assert.equal(await page.inputValue("#goal"), "8500"); await page.getByText("8,500: נקודת התחלה, ולא הבטחה לירידה במשקל.", { exact: false }).waitFor(); await checkPage(page, "הצעות ליעד");
+    await page.addStyleTag({ content: "html{font-size:200%}" }); await checkPage(page, "הצעות ליעד 200%"); assert.ok(await big.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
+    await addGoals(uid, ["keep"]); await page.reload(); await page.waitForFunction(() => document.querySelector("#goal")?.value === "7000"); // המטרה השתנתה, והיעד לא נבחר ידנית
+    await addGoals(uid, ["loss"]); await page.reload(); await big.waitFor(); await small.focus(); await page.keyboard.press("Enter"); await toast(page, "היעד נשמר."); assert.equal(await small.getAttribute("aria-pressed"), "true"); assert.ok(await small.evaluate((x) => x === document.activeElement)); await eventually(async () => assert.equal((await stepsOf(email, DAY(0))).stepsGoal, 7000));
+    await openPage(page, "today"); await page.reload(); await onCard(page, "מתוך 7,000 צעדים"); // המטרה היא ירידה, והבחירה נשארת
+    await openPage(page, `steps/${DAY(0)}`); await page.fill("#goal", "9100"); await press(page, "שמירת היעד"); await toast(page, "היעד נשמר."); assert.deepEqual([await small.getAttribute("aria-pressed"), await big.getAttribute("aria-pressed")], ["false", "false"]); await press(page, "ביטול"); await page.waitForFunction(() => document.querySelector("#goal")?.value === "7000");
+    await page.locator("label.choice", { hasText: "דקות הליכה ביום" }).click(); await page.getByText("סך דקות ההליכה ביום", { exact: true }).waitFor(); assert.equal(await small.count() + await big.count(), 0); assert.equal(await page.inputValue("#goal"), "");
+  });
+
+  test("BMI מתחת ל-18.5: בלי הצעה לירידה, והיעד ההתחלתי 7,000 (WRK-14, SAF-01)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email); await addGoals(uid, ["loss"], { heightCm: int(190) }); await addSteps(uid, DAY(0), { steps: int(100) }); await openPage(page, "today"); await page.reload(); await onCard(page, "מתוך 7,000 צעדים");
+    await openPage(page, `steps/${DAY(0)}`); await page.getByRole("button", { name: /^לשמור על המשקל/ }).waitFor(); assert.ok(!/8,500|לרדת/.test(await page.locator("main").innerText()));
+  });
+
+  test("מד שעולה מהערך הקודם, וקונפטי פעם אחת כשהשמירה חוצה את היעד (WRK-14)", async () => {
+    const { page, email } = await planned({ width: 390, height: 844, motion: true }), uid = await uidOf(email); await counting(page); await addSteps(uid, DAY(0), { steps: int(3000) }); await openPage(page, "today"); await page.reload(); await onCard(page, "3,000"); assert.equal(await parties(page), 0);
+    await page.evaluate(() => { window.seen = []; const look = () => { const big = document.querySelector(".walk .big"); if (big) window.seen.push(Number(big.textContent.replace(/\D/g, ""))); requestAnimationFrame(look); }; look(); });
+    await record(page, 5000); await at(page, "today"); await page.waitForFunction(() => window.seen.at(-1) === 5000); const seen = await page.evaluate(() => window.seen.slice(window.seen.lastIndexOf(3000))); assert.ok(seen.some((x) => x > 3000 && x < 5000), seen.join()); assert.ok(seen.every((x) => x >= 3000 && x <= 5000)); await toast(page, "הצעדים נשמרו."); assert.equal(await parties(page), 0);
+    assert.ok(await stepsCard(page).evaluate((x) => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })); // רואים את הטבעת עולה
+    await record(page, 7000); await at(page, "today"); await page.locator(".confetti").waitFor({ state: "attached" }); await toast(page, REACHED);
+    assert.deepEqual(await page.locator(".confetti").evaluate((x) => [getComputedStyle(x).pointerEvents, x.getAttribute("aria-hidden"), x.clientWidth === innerWidth && x.clientHeight === innerHeight]), ["none", "true", true]);
+    assert.ok(await page.locator(".confetti").evaluate(async (x) => { await new Promise((r) => { setTimeout(r, 300); }); return new Set(x.getContext("2d").getImageData(0, 0, x.width, x.height).data.filter((_, i) => i % 4 === 3)).size > 1; }));
+    await press(page, "ביטול"); await page.locator(".confetti").waitFor({ state: "detached" }); await onCard(page, "5,000"); // לחיצה עובדת בזמן הקונפטי, ועוצרת אותו
+    await record(page, 7500); await at(page, "today"); await toast(page, "הצעדים נשמרו."); await page.reload(); await onCard(page, "7,500"); await record(page, 3); await at(page, "today"); await record(page, 8000); await at(page, "today"); await toast(page, "הצעדים נשמרו."); await page.waitForTimeout(300); assert.equal(await parties(page), 0); // אחרי רענון המונה מתאפס, ואין חגיגה שנייה
+  });
+
+  test("קונפטי בדקות, ולא ביום קודם, אחרי הנמכת יעד או מעבר ליעד (WRK-14)", async () => {
+    const { page, email } = await planned({ motion: true }), uid = await uidOf(email); await counting(page); await addSteps(uid, DAY(0), { minutes: int(20), unit: word("minutes"), minutesGoal: int(30) }); await addSteps(uid, DAY(1), { steps: int(10) }); await openPage(page, "today"); await page.reload(); await onCard(page, "מתוך 30 דקות");
+    await record(page, 9000, DAY(1)); await toast(page, "הצעדים נשמרו."); assert.equal(await parties(page), 0);
+    await openPage(page, `steps/${DAY(0)}`); await page.fill("#goal", "15"); await press(page, "שמירת היעד"); await toast(page, "היעד נשמר."); await type(page, 25); await toast(page, "הדקות נשמרו."); assert.equal(await parties(page), 0);
+    await openPage(page, `steps/${DAY(0)}`); await page.fill("#goal", "40"); await press(page, "שמירת היעד"); await toast(page, "היעד נשמר."); await type(page, 40); await toast(page, REACHED); await page.waitForFunction(() => window.parties === 1); await page.locator(".confetti").waitFor({ state: "detached" }); assert.ok(!/כל הכבוד|עוד|המשיכי|המשך/.test(await stepsCard(page).innerText())); // נעלם לבד
+  });
+
+  test("קונפטי: עם ״הפחתת תנועה״ רק המשפט. בכאב וב״ללא יעדים״ כלום (WRK-14, SAF-02, SAF-05)", async () => {
+    const calm = await planned(); await counting(calm.page); await calm.page.reload(); await record(calm.page, 7000); await toast(calm.page, REACHED); await onCard(calm.page, "7,000"); await calm.page.waitForTimeout(300); assert.equal(await parties(calm.page), 0); await checkPage(calm.page, "הגעה ליעד");
+    const quiet = async (page, name) => { await counting(page); await page.reload(); await record(page, 60000); await toast(page, "הצעדים נשמרו."); await onCard(page, "60,000"); await page.waitForTimeout(300); assert.equal(await parties(page), 0, name); assert.equal(await page.locator(".walk :is(.arc, .track, [data-from])").count(), 0, name); await openPage(page, `steps/${DAY(0)}`); await page.locator("#amount").waitFor(); assert.equal(await page.locator(".picks, #goal").count(), 0, name); };
+    const hurt = await planned({ motion: true }); await put(`users/${await uidOf(hurt.email)}/workouts/p`, { date: word(DAY(1)), sessionId: word("full-a"), name: word("כל הגוף"), status: word("done"), exercises: { arrayValue: {} }, pain: { arrayValue: { values: [{ mapValue: { fields: { area: word("knee"), level: int(5) } } }] } } }); await openPage(hurt.page, "today"); await hurt.page.reload(); await stepsCard(hurt.page).waitFor(); await quiet(hurt.page, "כאב");
+    const { page } = await signedUp({ motion: true }); await finish(page, { safety: "yes" }); await stepsCard(page).waitFor(); await quiet(page, "ללא יעדים");
+  });
+
   test("״אימונים״: סרטונים והוספת פעילות זה לצד זה, מעל ״השבוע שלי״, ובלי פנייה ל-YouTube (WRK-06, WRK-13)", async () => {
     const { page, email } = await signedUp({ width: 360, height: 640 }); await finish(page); const asked = []; page.on("request", (r) => { if (!r.url().startsWith(app.url) && /youtube|ytimg|googlevideo/.test(r.url())) asked.push(r.url()); });
     const videos = page.locator("main a[href='#/workouts/videos']"), add = page.locator("main a[href='#/workouts/activity/new']"), top = (x) => x.evaluate((e) => e.getBoundingClientRect().top + scrollY);
