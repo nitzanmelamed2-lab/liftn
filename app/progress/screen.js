@@ -1,6 +1,6 @@
 // מסך "התקדמות" (WRK-10, PRG-01 עד PRG-04): דמויות, שקילות, תרגילים, פעילויות וסיכומי שבוע. עובדות בלבד, בלי הערה ובלי השוואה (SAF-04).
 // כל חלק נטען ומתעדכן לבד, כדי שתקלה באחד לא תעצור אחר, והדמויות לא ייטענו שוב.
-import { typeName } from "../activities/types.js";
+import { addDays, typeName } from "../activities/types.js";
 import { SUMMARIES, WEIGHTS, WORKOUTS, loadSummaries, loadWeights } from "../data.js";
 import { speak } from "../onboarding/flow.js";
 import { figurePlace, offers } from "../screens/figures.js";
@@ -12,6 +12,7 @@ import { headline } from "../ui/parts.js";
 import { EXERCISES } from "../workouts/exercises.js";
 import { hurts, painNow, todayInIsrael } from "../workouts/log.js";
 import { amount, count, nameOf, painText, setText } from "../workouts/screens.js";
+import { CHART_DAYS, UNITS as WALK_UNITS, amountOf, pointsOf, recentDays, unitOn } from "../steps/logic.js";
 import { WEEKS, exerciseSeries, monthStart, recentActivities, recordedExercises } from "./series.js";
 
 const day = (date) => `${Number(date.slice(8))}.${Number(date.slice(5, 7))}.${date.slice(0, 4)}`;
@@ -91,7 +92,7 @@ function exercises({ store, profile }) {
     if (!list.some((x) => x.exerciseId === chosen)) chosen = list[0].exerciseId;
     const view = el("div", { class: "stack" }), draw = () => view.replaceChildren(...exerciseView(workouts, chosen, pain, state).flat().filter(Boolean));
     const select = selectField({ name: "exercise", label: "איזה תרגיל?", icon: "barbell", options: list.map((e) => [e.exerciseId, nameOf(e)]), value: chosen });
-    select.addEventListener("change", ({ target }) => { chosen = target.value; state = { month: state.month }; draw(); });
+    select.addEventListener("change", ({ target }) => { chosen = target.value; state = { range: state.range }; draw(); });
     draw();
     return [note, select, view, workouts.length >= WORKOUTS && el("p", { class: "hint" }, `לפי ${WORKOUTS} האימונים האחרונים.`)];
   });
@@ -108,6 +109,20 @@ const activityList = ({ activities }) => live(activities, () => [activities.list
     el("figure", { class: "tint" }, el("figcaption", { class: "font-strong" }, "דקות לפי סוג פעילות"), el("ul", { class: "bars" }, sum.types.map((x) => el("li", {},
       line(x.type === "other" ? "פעילות אחרת" : typeName(x.type), `${count(x.count, "פעם אחת", "פעמים")}, ${minutes(x.minutes)}`), bar(x.minutes / sum.types[0].minutes * 100)))))];
 });
+
+// ---- צעדים או דקות הליכה (PRG-05). נקודה לכל יום שנרשם, בלי יעד, ממוצע או השוואה בין שבועות ----
+function walking({ steps }) {
+  const state = { range: "week" };
+  return live(steps, () => [steps.days(), steps.loaded()], () => {
+    const today = todayInIsrael(), days = steps.days(), unit = unitOn(days, today), points = pointsOf(days, today, unit), { many } = WALK_UNITS[unit], open = button(`#/steps/${today}`, unit === "steps" ? "להקלדת הצעדים" : "להקלדת הדקות");
+    const list = recentDays(days, today).reverse().map((date) => [date, ...["steps", "minutes"].filter((x) => (days[date][x] ?? null) !== null).map((x) => amountOf(x, days[date][x]))]).filter((x) => x.length > 1);
+    if (!list.length) return [el("p", {}, steps.loaded() ? `לא נרשמו צעדים או דקות הליכה ב-${CHART_DAYS} הימים האחרונים.` : "הצעדים עוד לא נטענו מהחשבון."), open];
+    return [el("p", { class: "hint" }, "מספרים שהוקלדו ביד. יום שלא נרשם לא מופיע."),
+      points.length > 1 ? chart({ id: "steps-chart", tone: "walk", title: `${unit === "steps" ? "צעדים" : "דקות הליכה"} בכל יום`, unit: many, what: many, points, state, min: unit === "steps" ? 1000 : 10, round: unit === "steps" ? 100 : 1,
+        ranges: [["week", "שבוע אחרון", addDays(today, -6), "ב-7 הימים האחרונים"], ["month", "חודש אחרון", addDays(today, 1 - CHART_DAYS), `ב-${CHART_DAYS} הימים האחרונים`]] }) : el("p", { class: "hint" }, "הגרף יופיע אחרי יום נוסף."),
+      longList(list, 7, ([date, ...values]) => line(day(date), ...values), "הימים שנרשמו"), open];
+  });
+}
 
 // ---- סיכומי שבוע (PRG-04). כמו שנשמרו, בלי חישוב מחדש ----
 function summaries({ store, profile, user }) {
@@ -133,5 +148,6 @@ export function progress(context) {
       numbers && section("weights", "שקילות", loading({ load: () => loadWeights(user.uid), show: weighings, what: "השקילות" })),
       section("exercises", "תרגילים", exercises(context)),
       section("activities", "פעילויות", activityList(context)),
+      section("walking", "צעדים והליכה", walking(context)),
       section("summaries", "סיכומי שבוע קודמים", summaries(context))));
 }

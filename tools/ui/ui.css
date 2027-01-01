@@ -275,10 +275,32 @@
   @container (min-width: 17rem) {
     .show > .view { @apply flex-row justify-center gap-6; }
     .show .spare { display: block; }
+    .walk .links { @apply flex-nowrap; }
     .water { @apply grow-0 w-auto px-4; }
   }
   .btn-round[aria-disabled="true"] { background: var(--off) !important; color: var(--on-off) !important; cursor: default; }
   .drops { @apply shrink-0; fill: var(--drop); stroke: var(--drop-edge); stroke-width: 1.5; }
+  /* צעדים: אותה משפחה כמו קלוריות ומים, בגוון אפרסק. אותו גוון בגרף */
+  .walk { @apply relative; --outline: var(--text-muted); background: linear-gradient(150deg, var(--thumb-peach-1), var(--thumb-peach-2)); }
+  .walk :is(.hint, .btn-text, .date, .plot) { color: var(--text); }
+  .walk .dial { width: 6rem; height: 6rem; }
+  .walk .dial > span { @apply relative; }
+  .walk .ask { @apply flex flex-wrap items-center justify-between gap-3; }
+  .walk .ask > p { @apply text-lead font-strong; }
+  .chart.walk .halo { stroke: var(--thumb-peach-1); }
+  .walk .links { @apply flex flex-wrap justify-center gap-x-4; }
+  .walk .links > a { @apply whitespace-nowrap px-0; }
+  .walk .links > a { @apply underline underline-offset-4; }
+  /* כל הכרטיס לחיץ, דרך קישור אחד */
+  .whole::after { content: ""; @apply absolute inset-0 rounded-card; }
+  .walk .links > :not(.whole) { @apply relative z-1; }
+  /* טקסט מוגדל: בלי האייקון, כדי שהמילים לא יישברו */
+  .walk-settings { container-type: inline-size; }
+  @container (max-width: 15rem) { .walk-settings .choice > .badge { display: none; } }
+  .shoe { @apply shrink-0; }
+  .shoe > .in { fill: var(--thumb-peach-2); }
+  .shoe > .edge { fill: var(--action); }
+  .walk h2 > .shoe > .in { fill: var(--surface); }
   /* סימון "נאכל": ✓ ולא רק צבע */
   .tick { @apply inline-flex items-center justify-center size-11 shrink-0 cursor-pointer bg-surface; border: 2px solid var(--outline); border-radius: 14px; }
   .tick > svg { visibility: hidden; }

@@ -11,6 +11,7 @@ import { todayCard } from "../agent/screens.js";
 import { doneFor, stillAhead } from "../activities/types.js";
 import { ACTIVITIES, DAYS, planRow, week } from "../workouts/screens.js";
 import { weekStrip } from "./day.js";
+import { stepsCard } from "./steps.js";
 import { careful, todayCalories, waterCard } from "./diary.js";
 import { summaryCard } from "./summary.js";
 
@@ -81,6 +82,7 @@ export function today(context) {
     weekStrip(context),
     addRow(store, activities, date),
     el("div", { class: "duo" }, !careful(profile) && todayCalories(context), waterCard(context)),
+    stepsCard(context),
     summaryCard({ profile, store }),
     ahead(store, activities, date));
 }

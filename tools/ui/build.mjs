@@ -21,7 +21,7 @@ const token = (name) => read("app/theme.css").match(new RegExp(`--${name}:\\s*([
 save("app/ui.css", execFileSync(process.execPath, [`${root}node_modules/@tailwindcss/cli/dist/index.mjs`, "-i", "tools/ui/ui.css", "--minify"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
 
 // 2. אייקונים: רק אלה שבשימוש
-const ICONS = ["house", "barbell", "fork-knife", "chart-bar", "chats", "gear", "arrow-right", "caret-left", "check",
+const ICONS = ["house", "barbell", "sneaker-move", "sneaker-move-fill", "fork-knife", "chart-bar", "chats", "gear", "arrow-right", "caret-left", "check",
   "cake", "envelope-simple", "lock-simple", "user", "ruler", "scales", "percent", "target", "shield-check",
   "gender-female", "gender-male", "check-circle", "x-circle", "trend-down", "trend-up", "equals", "calendar-check",
   "armchair", "person-simple-walk", "person-simple-run", "person-simple-tai-chi", "house-line", "flower-lotus",
@@ -31,7 +31,7 @@ const ICONS = ["house", "barbell", "fork-knife", "chart-bar", "chats", "gear", "
   "question", "hourglass-medium", "list-checks", "brain", "warning-circle", "magic-wand",
   "magnifying-glass", "book-open", "users", "coffee", "bowl-food", "cooking-pot", "carrot", "cookie", "leaf", "eye", "eye-slash", "drop", "caret-right", "star", "camera", "image", "person-simple", "person-simple-bike", "person-simple-swim"];
 const paths = ICONS.map((name) => {
-  const svg = readFileSync(`${root}node_modules/@phosphor-icons/core/assets/regular/${name}.svg`, "utf8");
+  const svg = readFileSync(`${root}node_modules/@phosphor-icons/core/assets/${name.endsWith("-fill") ? "fill" : "regular"}/${name}.svg`, "utf8");
   return `  "${name}": "${svg.match(/<path d="([^"]+)"/)[1]}",`;
 });
 save("app/ui/icons.js", `// נוצר ב-npm run build:ui. Phosphor, רישיון MIT: icons-LICENSE.txt\nexport const ICONS = {\n${paths.join("\n")}\n};\n`);

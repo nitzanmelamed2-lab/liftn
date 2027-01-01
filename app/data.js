@@ -103,6 +103,19 @@ export const activityRemote = (uid) => ({
   remove: (id) => deleteDoc(doc(db, "users", uid, "activityLog", id)),
 });
 
+// ---- צעדים או דקות הליכה, שהוקלדו ביד (WRK-14). מסמך לכל יום ----
+const STEP_DAYS = 60;
+export const stepsRemote = (uid) => ({
+  load: async () => (await getDocs(query(mine(uid, "steps"), orderBy("date", "desc"), limit(STEP_DAYS)))).docs.map((d) => plain(d.data())),
+  // changes: מה שהשתנה, null מוחק. base: מה שבתוקף, ונכתב רק אם הוא חסר בשרת
+  save: (date, changes, base) => runTransaction(db, async (tx) => {
+    const ref = doc(db, "users", uid, "steps", date), saved = plain((await tx.get(ref)).data() ?? {});
+    const day = Object.fromEntries(Object.entries({ ...base, ...saved, ...changes }).filter(([name, x]) => name !== "date" && x !== null && x !== undefined));
+    tx.set(ref, { ...day, date, updatedAt: serverTimestamp() });
+    return day;
+  }),
+});
+
 // ---- תזונה (NUT-01 עד NUT-04, NUT-17 עד NUT-19). המבנה: PRD 4.2 ----
 const MANY_DAYS = 60, MANY_ITEMS = 1500, MANY_TARGETS = 100, MANY_MEALS = 200, MANY_OWN = 500;
 const prefsOf = ({ kosher = false, vegetarian = false, favorites = [] } = {}) => ({ kosher, vegetarian, favorites });

@@ -12,6 +12,7 @@ import { sundayOf } from "../workouts/week.js";
 import { LETTERS, dayNav } from "./dates.js";
 import { careful, dayPath, openDay, otherDay } from "./diary.js";
 import { art } from "./pictures.js";
+import { stepsRow } from "./steps.js";
 
 const MOST = { mostWorkouts: 60, mostActivities: 300 }; // WORKOUTS ו-MANY_ACTIVITIES ב-app/data.js. בדיקה מוודאת שהם זהים
 const short = (date) => `${Number(date.slice(8))}.${Number(date.slice(5, 7))}`;
@@ -67,19 +68,20 @@ function water({ food }, date, full) {
 const NAMES = { [-1]: "אתמול", 0: "היום", 1: "מחר" };
 export function dayScreen(context, date) {
   if (!openDay(date)) return null;
-  const { profile, store, food, activities } = context, today = todayInIsrael(), future = date > today, full = !careful(profile);
+  const { profile, store, food, activities, steps } = context, today = todayInIsrael(), future = date > today, full = !careful(profile);
   const name = NAMES[(Date.parse(date) - Date.parse(today)) / 864e5] ?? `יום ${DAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]}`;
   const data = dataOf(context), on = trainingOn(data, date, today, MOST), rows = logRows({ ...data, workouts: on.workouts, activities: on.activities }, coachOf(profile));
-  const meals = full && eaten(context, date, future), cups = !future && water(context, date, full);
-  const loaded = store.loaded() && activities.loaded() && food.daysLoaded() && (!full || food.loaded()), empty = !meals && !cups && !rows.length && !on.planned.length;
+  const meals = full && eaten(context, date, future), cups = !future && water(context, date, full), walked = future ? {} : stepsRow(context, date);
+  const loaded = store.loaded() && activities.loaded() && steps.loaded() && food.daysLoaded() && (!full || food.loaded()), empty = !meals && !cups && !walked.found && !rows.length && !on.planned.length;
   // רק כשבטוח. אחרת כתוב מה עוד לא ידוע
   const unsure = [profile.partial && "חלק מהמידע צריך חיבור לאינטרנט.", !loaded && "לא כל הנתונים נטענו מהחשבון, ולכן ייתכן שמשהו חסר כאן.", on.cut && "בטלפון נשמרים רק האימונים האחרונים, ולכן ייתכן שאימון מהיום הזה לא מופיע כאן."].filter(Boolean);
   return el("main", { class: "page with-nav" }, headline(name), dayNav(date, pagePath), otherDay(date, { href: "#/today" }),
-    meals, cups,
+    meals, cups, walked.found && walked.view,
     rows.length > 0 && el("section", { class: "part", "aria-labelledby": "moved" }, el("h2", { id: "moved" }, "אימונים ופעילויות"), el("ul", { class: "stack !gap-3 wide-2" }, rows.map((r) => logRow(r)))),
     on.planned.length > 0 && el("section", { class: "part", "aria-labelledby": "planned" }, el("h2", { id: "planned" }, future ? "אימונים מתוכננים" : "מתוכנן להיום"), el("ul", { class: "stack !gap-3 wide-2" }, on.planned.map((item, i) => el("li", {}, planRow(item, i))))),
     empty && !unsure.length && el("div", { class: "card stack" }, el("p", {}, future ? "לא מתוכנן כלום ביום הזה." : "לא נרשם כלום ביום הזה.")),
     unsure.map((text) => el("p", { class: "notice" }, text)),
     full && !meals && el("a", { class: "btn btn-outline", href: `#/${dayPath(date)}`, "data-key": "to-diary" }, "ליומן של היום הזה"),
-    syncStatus(store, activities, food));
+    !walked.found && walked.view,
+    syncStatus(store, activities, food, steps));
 }
