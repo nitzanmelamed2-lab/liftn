@@ -136,15 +136,20 @@ const addActivity = () => el("a", { class: "btn btn-outline", href: "#/workouts/
 // אימונים ופעילויות ביחד, מהחדש לישן, תחת כותרות זמן. בלי סכום לשבוע, כדי לא להשוות
 const MORE = 10;
 let shown = MORE;
-const bigNumber = (n, one, many) => el("span", { class: "count big" }, String(n), el("span", {}, n === 1 ? one : many));
-function recent(workouts, activities, plan, coach) {
-  const today = TODAY(), gym = (w) => { const area = areaOf(w, plan); return area ? coachThumb(coach, area) : iconThumb(GYM_LOOK); };
-  const rows = [
-    ...workouts.filter((w) => w.status !== "in_progress").map((w) => ({ date: w.date, at: w.startedAt ?? 0, href: `#/workouts/log/${w.id}`, name: w.name, picture: () => gym(w), more: [w.status === "missed" && "לא בוצע"], number: w.status !== "missed" && [setCount(w), "סט", "סטים"] })),
+export const bigNumber = (n, one, many) => el("span", { class: "count big" }, String(n), el("span", {}, n === 1 ? one : many));
+// שורות של מה שנרשם, מהחדש לישן. גם בדף של יום
+export function logRows({ workouts, activities, plan }, coach) {
+  const gym = (w) => { const area = areaOf(w, plan); return area ? coachThumb(coach, area) : iconThumb(GYM_LOOK); }, STATE = { missed: "לא בוצע", in_progress: "אימון פתוח" };
+  return [
+    ...workouts.map((w) => ({ date: w.date, at: w.startedAt ?? 0, href: `#/workouts/log/${w.id}`, name: w.name, picture: () => gym(w), more: [STATE[w.status]], number: w.status !== "missed" && [setCount(w), "סט", "סטים"] })),
     ...activities.map((a) => ({ date: a.date, at: a.createdAt, href: `#/workouts/activity/${a.id}`, name: activityName(a), picture: () => iconThumb(activityLook(a.type)), more: [a.distanceKm !== undefined && `${a.distanceKm} ק״מ`, `מאמץ ${EFFORTS[a.effort]}`], number: [a.minutes, "דקה", "דקות"] })),
   ].sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
+}
+export const logRow = (r, when) => el("li", {}, el("a", { class: "row", href: r.href }, r.picture(), words(r.name, [when, ...r.more].filter(Boolean).join(", ")), r.number && bigNumber(...r.number)));
+function recent(workouts, activities, plan, coach) {
+  const today = TODAY(), rows = logRows({ workouts: workouts.filter((w) => w.status !== "in_progress"), activities, plan }, coach);
   if (!rows.length) return null;
-  const row = (r) => el("li", {}, el("a", { class: "row", href: r.href }, r.picture(), words(r.name, [showDate(r.date), ...r.more].filter(Boolean).join(", ")), r.number && bigNumber(...r.number)));
+  const row = (r) => logRow(r, showDate(r.date));
   const lists = el("div", { class: "stack" }), button = el("button", { class: "btn-text self-start !px-0", type: "button", "data-key": "more-past", onclick: () => { const from = shown; shown += MORE; draw(); lists.querySelectorAll("a")[from].focus(); } }, "להציג עוד");
   const draw = () => {
     const groups = new Map();

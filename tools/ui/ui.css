@@ -283,17 +283,54 @@
   .hand { @apply font-hand font-body leading-none; font-size: var(--size-hand); }
 
   /* ימי השבוע ב"היום" */
-  .week { @apply grid rounded-card shadow-card p-2 text-center; grid-template-columns: repeat(7, minmax(0, 1fr)); background: linear-gradient(100deg, var(--week-from), var(--week-to)); }
-  .week > li { @apply flex flex-col items-center py-1.5 font-strong text-lead leading-snug; border-radius: 13px; }
-  .week small { @apply text-small font-medium text-muted leading-snug; }
-  .week .dot { @apply mt-1 size-[7px] rounded-full; border: 1.5px solid transparent; }
-  .week .planned > .dot { border-color: var(--action); }
-  .week .done > .dot { border-color: var(--action); background: var(--action); }
+  .week-box { @apply flex flex-col -mb-[3px]; }
+  /* הכותרת עולה אל הרווח שמעליה, כדי ש"היום" לא יתארך */
+  .week-box > .head { @apply flex items-center justify-between -mt-3.5; }
+  .week-box .middle { @apply flex flex-wrap items-center justify-center gap-x-1 min-w-0 text-center text-small font-strong; }
+  .week-box .middle > .btn-text { @apply min-h-11 px-2 text-small underline underline-offset-4; }
+  .week-box .btn-square { @apply size-11; background: none; }
+  .btn-square[aria-disabled="true"] { @apply text-muted cursor-default; opacity: 0.35; }
+  .week { @apply grid rounded-card shadow-card p-0.5 text-center; grid-template-columns: repeat(7, minmax(0, 1fr)); background: linear-gradient(100deg, var(--week-from), var(--week-to)); }
+  .week > li { border-radius: 20px; }
+  .week > li > * { @apply flex flex-col items-center justify-center min-h-12 py-0.5 font-strong text-lead leading-none text-inherit no-underline; border-radius: inherit; }
+  .week > li > .closed { @apply font-body text-muted; }
+  .week small { @apply text-small font-medium text-muted leading-none; }
+  .week .dot { @apply mt-0.5 size-[7px] rounded-full; border: 1.5px solid transparent; }
+  .week .planned .dot { border-color: var(--action); }
+  .week .done .dot { border-color: var(--action); background: var(--action); }
   .week > .now { @apply burgundy; }
   .week > .now small { @apply text-on-dark; }
-  .week > .now > .dot { border-color: transparent; }
-  .week > .now.planned > .dot, .week > .now.done > .dot { border-color: var(--on-dark); }
-  .week > .now.done > .dot { background: var(--on-dark); }
+  .week > .now .dot { border-color: transparent; }
+  .week > .now.planned .dot, .week > .now.done .dot { border-color: var(--on-dark); }
+  .week > .now.done .dot { background: var(--on-dark); }
+
+  /* התאריך, והחלון שבוחרים בו יום */
+  .day-nav { container-type: inline-size; }
+  .day-nav > div { @apply flex flex-wrap items-center justify-between gap-2; }
+  .day-nav .btn-square, .day-nav .gap { @apply size-13 shrink-0; }
+  .day-nav .btn-square { @apply text-action shadow-card; }
+  .day-nav .pick { @apply -order-1 basis-full min-w-0 min-h-13 px-3 py-1.5 flex items-center justify-center gap-2 rounded-button bg-surface shadow-card text-lead font-strong text-text leading-tight cursor-pointer; border: 1.5px solid var(--action); }
+  .pick > svg { @apply shrink-0 text-action; }
+  .pick > span { @apply min-w-0; }
+  @container (min-width: 15rem) { .day-nav .pick { @apply order-none basis-0 grow; } }
+  .dates { @apply p-[12px]; width: calc(100% - 1rem); container-type: inline-size; }
+  .dates[open] { @apply flex flex-col gap-2; }
+  .dates .letters, .dates li { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .dates .letter { display: none; }
+  /* טקסט גדול מאוד: שלושה ימים בשורה, והאות ליד כל מספר */
+  @container (max-width: 15rem) {
+    .dates ul { @apply flex flex-col gap-2; }
+    .dates li { @apply gap-1; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .dates .letters, .dates li > span { display: none; }
+    .dates .letter { display: block; }
+  }
+  .dates .letters { @apply text-center text-small font-medium text-muted; }
+  .dates li > a { @apply flex flex-col items-center justify-center min-h-11 font-strong text-lead text-text no-underline leading-none; border-radius: 13px; border: 2px solid transparent; }
+  .dates li > a:focus-visible { outline-offset: 0; }
+  .dates small { @apply text-small font-medium; }
+  .dates li > .now { @apply burgundy; }
+  .dates li > [aria-current] { border-color: var(--action); }
+  .dates li > .now[aria-current] { outline: 2px solid var(--action); outline-offset: 1px; }
 
   /* כפתורים */
   .btn { @apply burgundy inline-flex items-center justify-center gap-2 min-h-14.5 px-6 py-2 rounded-button shadow-button font-strong text-lead no-underline text-center cursor-pointer leading-tight; }

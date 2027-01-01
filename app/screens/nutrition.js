@@ -11,7 +11,8 @@ import { GRAM, amountProblem, fromFood, fromRecipe, mealNow, mealOfRecipe } from
 import { MINE } from "../nutrition/own.js";
 import { pictureOf } from "../nutrition/pictures.js";
 import { recipeOf } from "../nutrition/recipes.js";
-import { addForm, careful, dayCard, dayNav, dayPath, itemScreen, mealList, openDay, otherDay, targetOffer, valuesText, waterCard } from "./diary.js";
+import { dayNav } from "./dates.js";
+import { addForm, careful, dayCard, dayPath, itemScreen, mealList, openDay, otherDay, targetOffer, valuesText, waterCard } from "./diary.js";
 import { MEALS_PATH, NEW, draftOf, mealEditor, mealScreen, mealsScreen, partForm } from "./meals.js";
 import { prepare, search } from "../nutrition/search.js";
 import { menuPath, menuScreen } from "./menu.js";

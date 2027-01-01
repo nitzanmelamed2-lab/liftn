@@ -1845,6 +1845,82 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await part(page, "exercises").getByText("לפי 60 האימונים האחרונים.").waitFor(); await page.addStyleTag({ content: "html{font-size:200%}" }); await checkPage(page, "התקדמות בגופן 200%");
   });
 
+
+  // ---- ימים קודמים (UX-15) ----
+  const word = (stringValue) => ({ stringValue }), int = (n) => ({ integerValue: String(n) }), DAY = (n) => todayInIsrael(new Date(Date.now() - n * 864e5));
+  const addItem = (uid, id, date, meal, name, kcal, status = "eaten") => put(`users/${uid}/foodLog/${id}`, { date: word(date), meal: word(meal), status: word(status), kind: word("food"), ref: word("15"), name: word(name), unit: word("גרם"), amount: int(1), per: { mapValue: { fields: Object.fromEntries(["kcal", "protein", "fat", "carbs"].map((x) => [x, int(kcal)])) } }, createdAt: int(Date.now()) });
+  const addGym = (uid, id, date, name = "כל הגוף", status = "done") => put(`users/${uid}/workouts/${id}`, { date: word(date), sessionId: word("full-a"), name: word(name), status: word(status), exercises: { arrayValue: {} }, pain: { arrayValue: {} } });
+  const addCups = (uid, date, cups) => put(`users/${uid}/nutritionDays/${date}`, { date: word(date), cups: int(cups) });
+  const addWalk = (uid, id, date) => put(`users/${uid}/activityLog/${id}`, { type: word("walk"), date: word(date), minutes: int(40), effort: word("easy"), createdAt: { timestampValue: new Date().toISOString() } });
+  const openPage = async (page, path) => { await page.goto(`${app.url}#/${path}`); await at(page, path); }, sure = (page) => page.getByText("לא נרשם כלום ביום הזה.");
+
+  test("שורת השבוע: כל יום קישור, חצים עד הגבולות, והשבוע נשמר בחזרה (UX-15)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email); await addGym(uid, "x9", DAY(9)); await openPage(page, "today"); await page.reload();
+    const strip = page.locator(".week"), before = page.getByRole("button", { name: "השבוע הקודם" }), after = page.getByRole("button", { name: "השבוע הבא" });
+    await strip.waitFor(); assert.equal(await strip.locator("li").count(), 7); assert.equal(await strip.locator("a[aria-current=date]").getAttribute("href"), `#/day/${DAY(0)}`); assert.equal(await page.getByRole("button", { name: "חזרה להיום" }).count(), 0);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(".week a, .week-box .btn-square")].map((x) => x.getBoundingClientRect()).filter((x) => x.width < 44 || x.height < 44)), []);
+    await before.focus(); await page.keyboard.press("Enter"); await strip.locator(".now").waitFor({ state: "detached" }); assert.ok(await before.evaluate((x) => x === document.activeElement)); await checkPage(page, "שבוע קודם");
+    while (!(await strip.locator(`[href="#/day/${DAY(9)}"]`).count())) await before.click();
+    const day = strip.locator(`[href="#/day/${DAY(9)}"]`); assert.match(await day.innerText(), /בוצע אימון/); assert.ok(await strip.locator(".done .dot").first().evaluate((x) => getComputedStyle(x).backgroundColor !== "rgba(0, 0, 0, 0)"));
+    await day.click(); await at(page, `day/${DAY(9)}`); await page.getByRole("link", { name: /^כל הגוף/ }).waitFor(); await page.goBack(); await at(page, "today"); await strip.locator(`[href="#/day/${DAY(9)}"]`).waitFor(); // אותו שבוע
+    const links = new Set(), collect = async () => { for (const a of await strip.locator("a").all()) links.add(await a.getAttribute("href")); };
+    for (const arrow of [before, after]) { await collect(); while ((await arrow.getAttribute("aria-disabled")) !== "true") { await arrow.click(); await collect(); } }
+    assert.deepEqual([...links].sort(), Array.from({ length: 38 }, (_, i) => `#/day/${DAY(30 - i)}`)); // 30 אחורה, 7 קדימה
+    await press(page, "חזרה להיום"); await strip.locator(".now").waitFor(); assert.ok(await strip.locator(".now a").evaluate((x) => x === document.activeElement));
+    for (const bad of [DAY(31), DAY(-8), "2026-02-30", "x"]) { await page.goto(`${app.url}#/day/${bad}`); await at(page, "today"); }
+  });
+
+  test("דף יום: אוכל, מים ואימונים, קישורים לתיקון, יום ריק ויום עתידי (UX-15)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email), y = DAY(1);
+    await Promise.all([addItem(uid, "a", y, "breakfast", "לחם", 200), addItem(uid, "b", y, "dinner", "מרק", 300), addItem(uid, "c", y, "dinner", "תפוח", 50, "planned"), addItem(uid, "d", DAY(-7), "lunch", "סלט", 90, "planned"), addCups(uid, y, 5), addGym(uid, "g", y), addGym(uid, "m", y, "רגליים", "missed"), addWalk(uid, "w", y)]);
+    await openPage(page, `day/${y}`); await page.reload(); const main = page.locator("main"); await main.getByText("500 קלוריות", { exact: true }).waitFor(); await main.getByRole("link", { name: /^הליכה/ }).waitFor();
+    assert.equal(await heading(page), "אתמול"); assert.equal(await main.locator(".art").count(), 3); assert.equal(await main.locator(".thumb").count(), 4); await main.getByText("1 גרם · מתוכנן").waitFor();
+    assert.ok(!/יעד|מתוך|עוד \d|רצף|ציון/.test(await main.innerText())); assert.equal(await main.locator(".tick, .ring, .dial, input").count(), 0); await checkPage(page, "דף יום");
+    for (const [name, path] of [["ליומן של היום הזה", `nutrition/day/${y}`], [/^מים/, `nutrition/day/${y}`], [/^כל הגוף/, "workouts/log/g"], [/^רגליים, לא בוצע|^רגליים/, "workouts/log/m"], [/^הליכה/, "workouts/activity/w"]]) { await main.getByRole("link", { name }).click(); await at(page, path); await page.goBack(); await at(page, `day/${y}`); }
+    await page.addStyleTag({ content: "html{font-size:200%}" }); await checkPage(page, "דף יום 200%"); await page.reload();
+    await openPage(page, `day/${DAY(3)}`); await sure(page).waitFor(); await checkPage(page, "יום ריק");
+    await openPage(page, `day/${DAY(-7)}`); await main.getByText("סלט").waitFor(); assert.equal(await sure(page).count(), 0); assert.equal(await main.getByText("קלוריות").count(), 0); assert.equal(await main.getByRole("link", { name: /^מים/ }).count(), 0); assert.ok(!/נאכל|בוצע|נרשם/.test(await main.innerText())); await checkPage(page, "יום עתידי");
+    await main.getByRole("link", { name: "להיום", exact: true }).click(); await at(page, "today");
+  });
+
+  test("דף יום בלי חיבור, ומה שלא בטוח לא כתוב כריק (UX-15, UX-05)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email), old = DAY(20); await addCups(uid, DAY(1), 4); await openPage(page, `day/${DAY(1)}`); await page.reload(); await page.getByRole("link", { name: /^מים/ }).waitFor(); await openPage(page, `day/${old}`); await sure(page).waitFor();
+    await app.disconnect(page); await page.getByRole("link", { name: /^היום הבא/ }).click(); await at(page, `day/${DAY(19)}`); await sure(page).waitFor(); await openPage(page, `day/${DAY(1)}`); await page.getByRole("link", { name: /^מים/ }).waitFor(); await app.disconnect(page, false);
+    await Promise.all(Array.from({ length: 60 }, (_, i) => addGym(uid, `n${i}`, DAY(1 + (i % 10))))); await openPage(page, `day/${old}`); await page.reload();
+    await page.getByText("בטלפון נשמרים רק האימונים האחרונים", { exact: false }).waitFor(); assert.equal(await sure(page).count(), 0);
+    await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith("liftn-activity:")) localStorage.removeItem(key); }); await page.route(/127\.0\.0\.1:8080/, (route) => route.abort()); await page.reload();
+    await page.getByText("לא כל הנתונים נטענו מהחשבון", { exact: false }).waitFor({ timeout: 15000 }); assert.equal(await sure(page).count(), 0);
+  });
+
+  test("חלון התאריכים: גבולות, Escape, ״חזרה״ סוגרת רק אותו, ובחירה ביומן ובדף היום (UX-15)", async () => {
+    const { page } = await signedUp(); await finish(page); await openPage(page, "nutrition"); const open = page.getByRole("button", { name: /בחירת יום אחר/ }), box = page.locator("dialog.dates");
+    const shut = async (path) => { await box.waitFor({ state: "detached" }); await at(page, path); };
+    await open.click(); await box.waitFor(); assert.equal(await box.locator("a").count(), 38); assert.ok(await box.locator("[aria-current=date]").evaluate((x) => x === document.activeElement)); await checkPage(page, "חלון תאריכים");
+    await page.keyboard.press("Escape"); await shut("nutrition"); assert.ok(await open.evaluate((x) => x === document.activeElement));
+    await page.keyboard.press("Enter"); await box.waitFor(); await page.goBack(); await shut("nutrition"); await open.waitFor(); // "חזרה" של הטלפון
+    await open.click(); await press(page, "ביטול"); await shut("nutrition"); await open.click(); await box.waitFor(); await page.mouse.click(5, 5); await shut("nutrition");
+    await open.click(); await box.locator(`[href="#/nutrition/day/${DAY(30)}"]`).click(); await shut(`nutrition/day/${DAY(30)}`); assert.equal(await page.getByRole("link", { name: /^היום הקודם/ }).count(), 0); await page.goBack(); await at(page, "nutrition"); // צעד אחד בלבד
+    await openPage(page, `day/${DAY(2)}`); await open.click(); await box.locator(`[href="#/day/${DAY(-7)}"]`).focus(); await page.keyboard.press("Enter"); await shut(`day/${DAY(-7)}`); assert.equal(await page.getByRole("link", { name: /^היום הבא/ }).count(), 0);
+    await page.addStyleTag({ content: "html{font-size:200%}" }); await open.click(); await box.waitFor(); await checkPage(page, "חלון תאריכים 200%");
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("dialog.dates a, .pick, .day-nav .btn-square")].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent)), []);
+  });
+
+  test("״ללא יעדים״: דף יום בלי אוכל וקלוריות, והמים בלי קישור (UX-15, SAF-05)", async () => {
+    const { page, email } = await signedUp(); await finish(page, { safety: "yes" }); const uid = await uidOf(email), y = DAY(1); await Promise.all([addItem(uid, "a", y, "lunch", "לחם", 200), addCups(uid, y, 3), addWalk(uid, "w", y)]);
+    await openPage(page, `day/${y}`); await page.reload(); const main = page.locator("main"); await main.getByRole("link", { name: /^הליכה/ }).waitFor(); await main.getByText("מים", { exact: true }).waitFor();
+    assert.ok(!/קל׳|קלוריות|חלבון|לחם|יומן|יעד/.test(await main.innerText())); assert.equal(await main.getByRole("link", { name: /^מים/ }).count(), 0); await checkPage(page, "יום ללא יעדים");
+    await openPage(page, `day/${DAY(2)}`); await sure(page).waitFor();
+  });
+
+  test("חצות, ומעבר שנה: ״היום״ מתעדכן כשחוזרים לאפליקציה (UX-15)", async () => {
+    const { page } = await planned(); await page.clock.setFixedTime(new Date("2026-12-31T21:30:00Z")); await openPage(page, "today"); await page.reload(); const now = page.locator(".week .now a");
+    await now.waitFor(); assert.equal(await now.getAttribute("href"), "#/day/2026-12-31"); await page.getByText("27.12 עד 2.1", { exact: true }).waitFor(); await page.evaluate(() => { window.sameLoad = true; });
+    const back = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.clock.setFixedTime(new Date("2026-12-31T22:30:00Z")); await back(); await page.locator('.week .now a[href="#/day/2027-01-01"]').waitFor(); assert.ok(await page.evaluate(() => window.sameLoad));
+    await openPage(page, "day/2026-12-31"); assert.equal(await heading(page), "אתמול"); await page.getByRole("link", { name: /^היום הבא/ }).click(); await page.getByRole("heading", { name: "היום", exact: true }).waitFor(); await at(page, "day/2027-01-01");
+    await openPage(page, "nutrition"); await page.getByRole("button", { name: /בחירת יום אחר/ }).click(); await page.clock.setFixedTime(new Date("2027-01-02T22:30:00Z")); await back(); await page.locator("dialog.dates").waitFor({ state: "detached" }); await page.getByRole("button", { name: /^היום, יום ראשון, 3.1/ }).waitFor(); await at(page, "nutrition");
+  });
+
   test("אימונים אחרונים: תמונה או אייקון, מספר, כותרות זמן, ״לא בוצע״ ו״להציג עוד״ (WRK-13)", async () => {
     const { page, email } = await planned({ width: 360, height: 740 }), uid = await uidOf(email), past = page.locator("[aria-labelledby=past]"), rows = past.locator("a.row"), sunday = new Date(day(0)).getUTCDay();
     const workout = (n, sessionId, name, sets, status = "done") => put(`users/${uid}/workouts/r${n}`, { date: str(day(n)), sessionId: str(sessionId), name: str(name), status: str(status), startedAt: whole(daysAgo(n).getTime()), pain: some([]), exercises: some(sets ? [obj({ exerciseId: str("leg-press"), name: str("x"), sets: some(Array.from({ length: sets }, () => obj({ weightKg: { doubleValue: 40 }, reps: whole(10) }))) })] : []) });

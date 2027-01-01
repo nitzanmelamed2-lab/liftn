@@ -4,7 +4,7 @@ import { todayInIsrael } from "../workouts/log.js";
 import { MOST_FAVORITES, addDays, chosenGoal, clampCups, recentOf, targetOn } from "./diary.js";
 
 const KEY = "liftn-food:", RETRY_MS = 20_000;
-const EMPTY = { items: {}, days: {}, targets: [], meals: {}, own: {}, prefs: {}, loaded: false, refused: "" };
+const EMPTY = { items: {}, days: {}, targets: [], meals: {}, own: {}, prefs: {}, loaded: false, daysLoaded: false, refused: "" };
 export const DAYS_BACK = 30, DAYS_AHEAD = 7; // הימים שנשמרים בטלפון, ושאפשר לפתוח
 
 // remote: loadItems, saveItem, deleteItem, loadMeals, saveMeal, deleteMeal, loadOwn, saveOwn, deleteOwn, loadPrefs, savePrefs, loadDays, saveDay, loadTargets, loadWeight (app/data.js)
@@ -85,7 +85,7 @@ export function createFoodStore({ uid, remote, storage = globalThis.localStorage
       ...(food ? [remote.loadItems(addDays(today, -DAYS_BACK)), remote.loadTargets(), remote.loadWeight(), remote.loadMeals(), remote.loadOwn(), remote.loadPrefs()] : [])]);
     if (closed) return;
     if (!isNewest()) return newest; // התחילה טעינה חדשה יותר, אולי אחרי מעבר ל"ללא יעדים". מחכים לה
-    const state = read(), next = { days: Object.fromEntries(days.map(({ date, ...day }) => [date, day])) };
+    const state = read(), next = { daysLoaded: true, days: Object.fromEntries(days.map(({ date, ...day }) => [date, day])) };
     // מה שהשתנה כאן בזמן הטעינה, או עוד לא נשלח, נשאר
     for (const [date, day] of Object.entries(state.days)) if (dirtyDay(day) || JSON.stringify(day) !== JSON.stringify(before.days[date])) next.days[date] = dirtyDay(day) && next.days[date] ? { ...next.days[date], ...day, cups: next.days[date].cups } : day;
     if (food) {
@@ -123,6 +123,7 @@ export function createFoodStore({ uid, remote, storage = globalThis.localStorage
     waiting, sync,
     status: () => (!waiting() ? "saved" : problem === "refused" ? "refused" : "waiting"),
     loaded: () => read().loaded,
+    daysLoaded: () => read().daysLoaded, // המים. גם ב"ללא יעדים"
     snapshot: () => JSON.stringify([read(), weight]),
 
     // ---- יומן ----
