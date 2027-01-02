@@ -1,4 +1,5 @@
 // כל הקריאות והכתיבות ל-Firestore. ההרשאות עצמן נאכפות ב-firestore.rules.
+import { pack, unpack } from "./activities/extras.js";
 import {
   collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-lite.js";
@@ -94,6 +95,21 @@ export const workoutsRemote = (uid) => ({
     return { pain: all };
   }),
 });
+
+// ---- מה שנוסף ביד לשבוע (WRK-15). מסמך נפרד ליד התוכנית, ולכן בנייה מחדש לא מוחקת אותו ----
+const extrasOf = ({ items = [], skipped = [] } = {}) => ({ items: items.map(unpack), skipped });
+export const extrasRemote = (uid) => {
+  const ref = doc(db, "users", uid, "trainingPlan", "extras");
+  return {
+    load: async () => extrasOf((await getDoc(ref)).data()),
+    // הקריאה והכתיבה יחד, ולכן שני מכשירים לא דורסים זה את זה
+    change: (change) => runTransaction(db, async (tx) => {
+      const next = change(extrasOf((await tx.get(ref)).data()));
+      tx.set(ref, { items: next.items.map(pack), skipped: next.skipped, updatedAt: serverTimestamp() });
+      return next;
+    }),
+  };
+};
 
 // ---- פעילות שנרשמה ביד (WRK-07, WRK-13). בנפרד מהאימונים, ולכן לא משפיעה על סטים, עומסים או כאב ----
 const MANY_ACTIVITIES = 300;

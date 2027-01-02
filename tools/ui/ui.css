@@ -133,6 +133,14 @@
   .row .count { @apply shrink-0 me-1.5 ms-auto text-center font-strong text-lead leading-tight; }
   .row .count > span { @apply block text-small font-medium text-muted; }
   .row .count.big { font-size: 1.5rem; }
+  /* פעולות מתחת לשורה, ויום עם שני אימונים */
+  .row-actions, .out-actions { @apply flex flex-wrap items-center gap-x-4; }
+  .row-actions > .btn-text { @apply px-1; }
+  .out-actions > .btn { @apply grow w-auto; }
+  .day-group { @apply p-3 rounded-card; border: 1.5px solid var(--outline); }
+  .day-group > .head { @apply flex flex-wrap items-baseline justify-between gap-x-3 mb-2.5; }
+  .day-group > .head > h3 { @apply font-strong text-lead; }
+  .day-group > .head > span { @apply text-small font-medium text-muted; }
   .row.plain { @apply px-4 py-3 min-h-14.5; }
   /* שורה שנפתחת */
   .more { @apply box; }

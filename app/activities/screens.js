@@ -5,7 +5,8 @@ import { backButton, me } from "../ui/parts.js";
 import { speak } from "../onboarding/flow.js";
 import { painNow, todayInIsrael } from "../workouts/log.js";
 import { count, offerUndo, painText } from "../workouts/screens.js";
-import { EFFORTS, GROUPS, LIMITS, WITH_DISTANCE, addDays, dateAllowed, doneFor, isType, nameOf, planId, planned, typeName } from "./types.js";
+import { withExtras } from "./extras.js";
+import { EFFORTS, GROUPS, LIMITS, WITH_DISTANCE, addDays, dateAllowed, doneFor, inLine, isType, keyOf, marksOn, nameOf, planId, planned, typeName } from "./types.js";
 
 export const PATH = "workouts/activity";
 const QUICK = [15, 30, 45, 60];
@@ -14,28 +15,31 @@ const TALK = { easy: "אפשר לדבר ולשיר בלי להתנשף", medium:
 const SOURCE = "https://www.betterhealth.vic.gov.au/health/healthyliving/exercise-intensity";
 
 const chip = (text, props) => el("label", { class: "chip" }, el("input", { type: "radio", ...props }), icon("check", 18), text);
-const typeField = (value) => el("div", { class: "stack !gap-3", role: "radiogroup", "aria-labelledby": "type-name", "aria-describedby": "type-problem" },
-  el("h2", { id: "type-name" }, "מה עשית?"),
+export const typeField = (value, title = "מה עשית?") => el("div", { class: "stack !gap-3", role: "radiogroup", "aria-labelledby": "type-name", "aria-describedby": "type-problem" },
+  el("h2", { id: "type-name" }, title),
   GROUPS.map(([group, types], i) => el("div", { role: "group", "aria-labelledby": `group-${i}` }, el("p", { class: "group-label mb-1.5", id: `group-${i}` }, group),
     el("div", { class: "chips" }, Object.entries(types).map(([type, text]) => chip(text, { name: "type", value: type, checked: type === value, "aria-label": typeName(type) }))))),
   el("p", { class: "problem", id: "type-problem" }));
 
-// rest: מה שאחרי workouts/activity בכתובת. new, new/plan/<סוג בתוכנית>/<תאריך>, new/<סוג>/<דקות>, או מזהה של רישום
-function startOf(rest, activities, today) {
+// rest: מה שאחרי workouts/activity בכתובת. new, new/plan/<סוג בתוכנית, או מזהה של מה שנוסף ביד>/<תאריך>, new/<סוג>/<דקות>, או מזהה של רישום
+function startOf(rest, { activities, store, extras }, today) {
   const [first, second, third, fourth] = rest;
   if (first !== "new") { const saved = rest.length === 1 && activities.item(first); return saved ? { saved, values: saved } : null; }
   if (rest.length === 1) return { values: { date: today } };
   if (second === "plan") {
-    if (rest.length !== 4 || !planned(third) || !dateAllowed(fourth, today)) return null;
-    const done = doneFor(activities.list(), third, fourth);
-    return done ? { move: `${PATH}/${done.id}` } : { plan: third, values: { type: planned(third), date: fourth } };
+    const extra = extras.item(third);
+    if (rest.length !== 4 || !(extra || planned(third)) || !dateAllowed(fourth, today)) return null;
+    // באותו יום יכולות להיות שתי פעילויות, וכל אחת נפתחת עם הרישום שלה
+    const mine = (withExtras(store.plan(), extras.items())?.activities ?? []).filter((a) => a.weekday === new Date(fourth).getUTCDay()), item = mine.find((a) => keyOf(a) === third);
+    const done = item ? marksOn(mine, activities.list(), fourth).get(item) : !extra && doneFor(activities.list(), third, fourth);
+    return done ? { move: `${PATH}/${done.id}` } : { plan: third, values: { type: extra?.type ?? planned(third), date: fourth, label: extra?.label } };
   }
   return rest.length === 3 && isType(second) && /^\d{1,3}$/.test(third) ? { values: { type: second, date: today, minutes: Number(third) }, video: true } : null;
 }
 
 // null: אין מסך כזה. { move }: הפעילות מהתוכנית כבר נרשמה, ופותחים אותה
-export function activityScreen({ profile, store, activities, leave, redraw }, rest) {
-  const today = todayInIsrael(), start = startOf(rest, activities, today);
+export function activityScreen({ profile, store, activities, extras, leave, redraw }, rest) {
+  const today = todayInIsrael(), start = startOf(rest, { activities, store, extras }, today);
   if (!start || start.move) return start;
   const { saved, values, plan, video } = start, pain = painNow(store.workouts(), today).areas;
   const send = el("button", { class: "btn", type: "submit" }), twice = el("p", { class: "notice", role: "status", hidden: true });
@@ -54,7 +58,7 @@ export function activityScreen({ profile, store, activities, leave, redraw }, re
     // אותו סוג באותו יום כבר נרשם: לא חוסמים, כי אפשר לעשות שניים, אבל אומרים
     const same = !saved && type && activities.list().find((x) => x.type === type && x.date === get("date") && x.type !== "other");
     twice.hidden = !same;
-    twice.replaceChildren(...(same ? [`כבר נרשם ביום הזה: ${nameOf(same)}, ${count(same.minutes, "דקה אחת", "דקות")}. `, el("a", { href: `#/${PATH}/${same.id}` }, "לרישום הקיים")] : []));
+    twice.replaceChildren(...(same ? [`כבר נרשם ביום הזה: ${inLine(nameOf(same))}, ${count(same.minutes, "דקה אחת", "דקות")}. `, el("a", { href: `#/${PATH}/${same.id}` }, "לרישום הקיים")] : []));
     send.textContent = same ? "לשמור כפעילות נוספת" : "שמירה";
   }
 
@@ -80,7 +84,7 @@ export function activityScreen({ profile, store, activities, leave, redraw }, re
       if (!get("effort")) problems.effort = "צריך לבחור מאמץ.";
       if (!showProblems(form, problems)) return;
       send.disabled = true; // לחיצה כפולה שומרת פעם אחת
-      const same = plan && planned(plan) === type && values.date === on;
+      const same = plan && values.type === type && values.date === on;
       const undo = activities.save({ id: saved?.id, ...(same && { wish: planId(plan, on) }), type, date: on, minutes: long, effort: get("effort"), distanceKm: far, label: name });
       finish(saved ? "הפעילות עודכנה." : "הפעילות נשמרה.", undo);
     } },

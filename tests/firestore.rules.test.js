@@ -9,6 +9,7 @@ import {
   collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch,
 } from "firebase/firestore";
 
+import { pack } from "../app/activities/extras.js";
 import { TYPES, WITH_DISTANCE } from "../app/activities/types.js";
 import { OWNED } from "../app/owned.js";
 import { PAIN_AREAS } from "../app/workouts/log.js";
@@ -362,6 +363,22 @@ test("תוכנית: הבעלים שומרת תוכנית מהאפליקציה, �
     await assertFails(getDoc(doc(other, PLAN_PATH)));
     await assertFails(savePlan(other));
   }
+});
+
+test("מה שנוסף ביד לשבוע: מסמך נפרד, ורק במבנה הזה. התוכנית לא משתנה (WRK-15)", async () => {
+  const db = as("dana"), path = "users/dana/trainingPlan/extras", full = Array.from({ length: 14 }, (_, i) => pack({ id: `x${i}`.padEnd(16, "a"), type: "other", weekday: 6, label: "א".repeat(40) }));
+  const save = (more, to = db, at = path) => setDoc(doc(to, at), { items: ["xabc123|studio-trx|2"], skipped: [], updatedAt: serverTimestamp(), ...more });
+  await assertSucceeds(savePlan(db)); await assertSucceeds(save());
+  for (const type of TYPES) await assertSucceeds(save({ items: [pack({ id: "x1", type, weekday: 0, label: "ריקוד | סלסה" })] }));
+  await assertSucceeds(save({ items: full, skipped: ["yoga", "home-pilates", "machines"] })); await assertSucceeds(save({ items: [] }));
+  await assertSucceeds(getDoc(doc(db, path))); assert.equal((await getDoc(doc(db, PLAN_PATH))).data().sessions.length, 7);
+  for (const bad of ["x1|gym|2", "x1|toString|2", "x1|run|7", "x1|run|-1", "x1|run|1.5", "x1|run|", "x1|run", "abc|run|2", "x|run|2", "x/../a|run|2", `x${"a".repeat(16)}|run|2`, "x1|run|2|שם", "x1|other|2", "x1|other|2|", `x1|other|2|${"א".repeat(41)}`, "", " x1|run|2", "x1|run|2\nx2|run|3", 5, null, { id: "x1", type: "run", weekday: 2 }]) {
+    for (const at of [0, 13]) await assertFails(save({ items: full.map((x, i) => (i === at ? bad : x)) }), JSON.stringify(bad));
+  }
+  for (const bad of [{ items: [...full, "x1|run|2"] }, { items: "x1|run|2" }, { skipped: ["gym"] }, { skipped: ["yoga", "yoga", "yoga", "yoga"] }, { skipped: "yoga" }, { note: "x" }, { updatedAt: Timestamp.fromMillis(0) }]) await assertFails(save(bad), JSON.stringify(bad));
+  await assertFails(save({}, db, PLAN_PATH)); await assertFails(savePlan(db, {}, path)); // כל מסמך והמבנה שלו
+  for (const other of [as("noa"), guest()]) { await assertFails(getDoc(doc(other, path))); await assertFails(save({}, other)); }
+  await assertFails(deleteDoc(doc(db, path))); await assertSucceeds(deleteDoc(doc(as("dana", 10), path)));
 });
 
 const WORKOUT = "users/dana/workouts/w1";

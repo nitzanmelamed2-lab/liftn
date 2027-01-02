@@ -1673,6 +1673,67 @@ describe("האפליקציה", { concurrency: 4 }, () => {
     await page.goto(`${app.url}#/today`); await row.getByText("הוספת פעילות").waitFor(); assert.match(await page.locator(".week .now").innerText(), /בוצע אימון/);
   });
 
+  // ---- להוסיף לשבוע שלי (WRK-15) ----
+  // 4 ימים, וכולם חדר כושר: יוגה ופילאטיס מכשירים לא נכנסים
+  async function crowded(options) {
+    const { page, email } = await signedUp(options);
+    await answer(page, "name", () => page.fill("#nickname", "נועה")); await answer(page, "safety", () => page.check("[name=safety][value=no]"));
+    await answer(page, "body", async () => { await page.fill("#heightCm", "165"); await page.fill("#weightKg", "65"); await page.check("[name=sex][value=f]"); }); await answer(page, "composition");
+    await answer(page, "goal", () => page.check("[value=strength]")); await answer(page, "target", () => page.fill("#targetWeightKg", "62"));
+    await answer(page, "schedule", async () => { for (const day of [0, 1, 3, 4]) await page.check(`[name=days][value="${day}"]`); });
+    await answer(page, "types", async () => { for (const type of ["gym", "yoga", "machines"]) await page.check(`[value=${type}]`); });
+    await answer(page, "gym", () => page.check('[name=gymDays][value="4"]')); await answer(page, "pain", () => page.check("[name=pain][value=no]")); await answer(page, "coach", () => page.check("[value=lia]")); await at(page, "today");
+    await page.goto(`${app.url}#/workouts`); await page.check("[name=experience][value=some]"); await press(page, "בניית התוכנית"); await page.getByRole("heading", { name: "השבוע שלי" }).waitFor();
+    return { page, email };
+  }
+  const extrasOf = async (email) => { const d = (await documentsOf(email))["trainingPlan/extras"]; return d ? plain({ mapValue: { fields: d } }) : { items: [], skipped: [] }; };
+  const addExtras = (uid, ...items) => put(`users/${uid}/trainingPlan/extras`, { items: { arrayValue: { values: items.map((stringValue) => ({ stringValue })) } }, skipped: { arrayValue: {} } });
+  const choose = async (page, type, weekday) => { if (type) await page.check(`[name=type][value=${type}]`); await page.check(`[name=weekday][value="${weekday}"]`); };
+  const group = (page, day) => page.locator(".day-group", { has: page.getByRole("heading", { name: `יום ${day}`, exact: true }) });
+
+  test("מה לא נכנס: שם וסיבה, להוסיף ליום, לוותר, וביטול. התוכנית עצמה לא משתנה (WRK-15, WRK-01)", async () => {
+    const { page, email } = await crowded(), out = page.locator("[aria-labelledby=left-out]"), before = (await documentsOf(email))["trainingPlan/current"];
+    await out.getByText("יוגה לא נכנסה, כי 4 ימי חדר כושר תפסו את כל הימים שבחרת.").waitFor(); await out.getByText("פילאטיס מכשירים לא נכנס, כי 4 ימי חדר כושר").waitFor(); await checkPage(page, "מה לא נכנס"); await page.getByRole("link", { name: "שינוי הימים" }).waitFor();
+    await out.getByRole("link", { name: /^להוסיף ליום\s*: יוגה/ }).click(); await at(page, "workouts/extra/new/home-yoga"); assert.ok(await page.isChecked("[value=home-yoga]")); await page.check("[value=studio-yoga]"); await choose(page, null, 1); await page.getByText(/ביום שני כבר יש: .*שניהם יופיעו ביחד/).waitFor();
+    await press(page, "להוסיף"); await at(page, "workouts"); await saidSaved(page, "יוגה בסטודיו: נוסף ליום שני, בכל שבוע."); await group(page, "שני").getByText("יוגה בסטודיו", { exact: true }).waitFor(); assert.equal(await group(page, "שני").locator("li").count(), 2); assert.equal(await out.getByText("יוגה").count(), 0);
+    await out.getByRole("button", { name: /^לוותר\s+על פילאטיס מכשירים/ }).click(); await saidSaved(page, "הוויתור נשמר"); assert.equal(await out.count(), 0); assert.equal(await page.getByRole("link", { name: "שינוי הימים" }).count(), 0);
+    await press(page, "ביטול"); await out.getByText("פילאטיס מכשירים").first().waitFor(); await out.getByRole("button", { name: /^לוותר/ }).press("Enter"); await synced(page);
+    await eventually(async () => { const saved = await extrasOf(email); assert.match(saved.items[0], /^x[a-z0-9]+\|studio-yoga\|1$/); assert.deepEqual(saved.skipped, ["machines"]); });
+    assert.deepEqual((await documentsOf(email))["trainingPlan/current"], before); await page.reload(); await group(page, "שני").waitFor(); assert.equal(await out.count(), 0);
+  });
+
+  test("להוסיף לשבוע: שגיאות, TRX ו-Body Pump, מנוחה, העברה, הסרה וביטול. נשמר גם אחרי בנייה מחדש (WRK-15)", async () => {
+    const { page, email } = await planned({ width: 360, height: 740 }); await page.getByRole("link", { name: "להוסיף לשבוע שלי" }).click(); await at(page, "workouts/extra/new"); await page.locator("[name=weekday]").first().waitFor(); await checkPage(page, "להוסיף לשבוע");
+    await press(page, "להוסיף"); await page.getByText("צריך לבחור סוג.").waitFor(); await page.getByText("צריך לבחור יום.").waitFor(); await checkPage(page, "שגיאות");
+    assert.deepEqual(await page.getByRole("group", { name: "סטודיו" }).locator("input").evaluateAll((all) => all.slice(-2).map((x) => x.value)), ["studio-trx", "studio-body-pump"]);
+    await page.check("[value=other]"); await press(page, "להוסיף"); await page.getByText("צריך לכתוב שם קצר.").waitFor();
+    await choose(page, "studio-trx", 5); assert.equal(await page.getByText("כדאי להשאיר מנוחה").count(), 0); await choose(page, "studio-trx", 1); await page.getByText("כדאי להשאיר מנוחה לאותם שרירים").waitFor(); // יום שני, ליד ראשון
+    await choose(page, "studio-trx", 0); await press(page, "להוסיף"); await at(page, "workouts"); const trx = group(page, "ראשון"); await trx.getByText("TRX", { exact: true }).waitFor(); await page.getByText(/TRX.*: יש אימון חדר כושר באותו יום/).waitFor(); await checkPage(page, "יום עם שני אימונים"); await large(page, "השבוע שלי"); await page.setViewportSize({ width: 360, height: 740 });
+    await page.getByRole("link", { name: "להוסיף לשבוע שלי" }).click(); await page.locator("[name=weekday]").first().waitFor(); await choose(page, "studio-trx", 0); await press(page, "להוסיף"); await page.getByText("כבר מופיע ביום הזה").waitFor(); await choose(page, "studio-body-pump", 0); await press(page, "להוסיף"); await at(page, "workouts"); await trx.getByText("3 אימונים").waitFor();
+    await page.getByRole("link", { name: /^להעביר\s*: TRX, יום ראשון/ }).click(); await page.getByRole("heading", { name: /להעביר ליום אחר/ }).waitFor(); assert.ok(await page.isChecked('[name=weekday][value="0"]')); assert.equal(await page.locator("[name=type]").count(), 0); await checkPage(page, "להעביר"); await choose(page, null, 5); await press(page, "להעביר"); await at(page, "workouts"); await saidSaved(page, "עבר ליום שישי"); await page.getByText("יום שישי", { exact: true }).waitFor();
+    await press(page, "ביטול"); await trx.getByText("TRX", { exact: true }).waitFor(); await page.getByRole("button", { name: /^להסיר\s*: TRX, יום ראשון/ }).click(); await saidSaved(page, "הפעילות הוסרה מהשבוע"); assert.equal(await trx.getByText("TRX", { exact: true }).count(), 0); await press(page, "ביטול"); await trx.getByText("TRX", { exact: true }).waitFor(); await synced(page);
+    const since = (await documentsOf(email))["trainingPlan/current"].updatedAt.timestampValue; await page.getByText(/^ניסיון: יש לי ניסיון/).click(); await page.check("[name=experience][value=new]"); await page.locator("details").getByRole("button", { name: "שמירה" }).click(); await eventually(async () => assert.notEqual((await documentsOf(email))["trainingPlan/current"].updatedAt.timestampValue, since));
+    await trx.getByText("TRX", { exact: true }).waitFor(); await page.reload(); await trx.getByText("3 אימונים").waitFor(); assert.equal((await extrasOf(email)).items.length, 2);
+  });
+
+  test("שני אימונים ביום: כל אחד מסומן לבד, ב״היום״, בדף של יום וב״השבוע שלי״ (WRK-15, WRK-07)", async () => {
+    const { page, email } = await planned(), uid = await uidOf(email), weekday = new Date(todayInIsrael()).getUTCDay(); await planToday(email, ["yoga"], true); await addExtras(uid, `x1|studio-trx|${weekday}`, `x2|home-yoga|${weekday}`); await openPage(page, "today"); await page.reload();
+    const row = page.locator("[data-key=add-activity]"), strip = page.locator(".week .now"); await page.locator("[aria-labelledby=ahead]").getByText("TRX", { exact: true }).waitFor(); await row.getByText("לסמן כבוצע: יוגה").waitFor(); await checkPage(page, "היום עם שני אימונים");
+    await page.goto(`${app.url}#/workouts/activity/new/plan/x2/${todayInIsrael()}`); await page.locator("#minutes").waitFor(); assert.ok(await page.isChecked("[name=type][value=home-yoga]")); await pick(page, { minutes: 30, effort: "easy" }); await press(page, "שמירה"); await saidSaved(page); await openPage(page, "workouts");
+    await page.locator(`a.row[data-key="plan-x2-${weekday}"]`).getByText("בוצע").waitFor(); for (const key of ["yoga", "x1"]) assert.match(await page.locator(`[data-key="plan-${key}-${weekday}"]`).innerText(), /לסמן כבוצע/); // היוגה מהתוכנית לא סומנה
+    await page.locator(`[data-key="plan-x1-${weekday}"]`).click(); await page.locator("#minutes").waitFor(); assert.ok(await page.isChecked("[name=type][value=studio-trx]")); await pick(page, { minutes: 40, effort: "hard" }); await press(page, "שמירה"); await at(page, "workouts"); await saidSaved(page);
+    await openPage(page, `day/${todayInIsrael()}`); const waiting = page.locator("[aria-labelledby=planned]"); await waiting.getByText("יוגה", { exact: true }).waitFor(); assert.equal(await waiting.locator("li").count(), 2); await page.locator("[aria-labelledby=moved]").getByText("TRX", { exact: true }).waitFor(); await checkPage(page, "דף יום עם שני אימונים");
+    await openPage(page, "today"); assert.match(await strip.innerText(), /מתוכנן אימון/); await row.click(); await page.locator("#minutes").waitFor(); await pick(page, { minutes: 20, effort: "easy" }); await press(page, "לשמור כפעילות נוספת"); await at(page, "today"); await row.getByText("הוספת פעילות").waitFor(); assert.match(await strip.innerText(), /מתוכנן אימון/); // חדר הכושר עוד מחכה
+    await addGym(uid, "g", DAY(0)); await page.reload(); await eventually(async () => assert.match(await strip.innerText(), /בוצע אימון/)); assert.equal((await activitiesOf(email)).length, 3);
+  });
+
+  test("להוסיף לשבוע: בלי חיבור, עם כאב וב״ללא יעדים״ (WRK-15, UX-05, SAF-05)", async () => {
+    const { page, email } = await signedUp(); await finish(page, { safety: "yes" }); const uid = await uidOf(email); await page.getByRole("link", { name: "לבניית התוכנית" }).click(); await page.check("[name=experience][value=some]"); await press(page, "בניית התוכנית"); await page.getByRole("heading", { name: "השבוע שלי" }).waitFor();
+    await hurtIn(uid, "knee"); await page.reload(); await page.locator(".notice").filter({ hasText: "דיווחת על כאב" }).waitFor(); await page.getByRole("link", { name: "להוסיף לשבוע שלי" }).click(); await page.locator(".notice").filter({ hasText: "לא לאמץ את האזור" }).waitFor(); assert.ok(!/קלוריות|יעד/.test(await page.locator("main").innerText()));
+    await app.disconnect(page); await choose(page, "studio-body-pump", 2); await press(page, "להוסיף"); await at(page, "workouts"); await page.getByText("Body Pump", { exact: true }).waitFor(); await page.locator(".sync").filter({ hasText: /חיבור/ }).waitFor(); assert.deepEqual((await extrasOf(email)).items, []);
+    await app.disconnect(page, false); await page.evaluate(() => dispatchEvent(new Event("online"))); await eventually(async () => assert.equal((await extrasOf(email)).items.length, 1)); await synced(page);
+  });
+
   test("אימון משקולות או פול באדי בסטודיו לא מסמן אימון חדר כושר מהתוכנית (WRK-13)", async () => {
     const { page, email } = await planned(); await planToday(email, [], true); await page.goto(`${app.url}#/today`); await page.reload();
     const name = await page.locator(".hero h1").innerText(), start = page.getByRole("link", { name: "להתחיל", exact: true }); await start.waitFor();

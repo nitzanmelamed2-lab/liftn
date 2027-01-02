@@ -15,12 +15,16 @@ import {
 import { GYM_LOOK, activityLook, areaOf, periodOf } from "./recent.js";
 import { needsRest } from "./rest.js";
 import { comingUp, isAdapted, sundayOf, thisWeek } from "./week.js";
-import { EFFORTS, addDays, doneFor, nameOf as activityName } from "../activities/types.js";
+import { leftOut, restLine, withExtras } from "../activities/extras.js";
+import { EFFORTS, addDays, inLine, keyOf, marksOn, nameOf as activityName, planned } from "../activities/types.js";
 import { restBox } from "./rest-box.js";
 import { demoBox, leaveDemo, playingDemo } from "./demo.js";
 
 export const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 export const ACTIVITIES = { yoga: ["יוגה", "flower-lotus"], "home-pilates": ["פילאטיס בבית", "house-line"], machines: ["פילאטיס מכשירים", "person-simple-tai-chi"] };
+// פעילות מהתוכנית, או כזאת שנוספה ביד ויש לה id (WRK-15)
+export const planName = (item) => (item.id ? activityName(item) : ACTIVITIES[item.type][0]);
+export const videosFor = ({ id, type }) => { const kind = id ? { "home-yoga": "yoga", "home-pilates": "home-pilates" }[type] : type !== "machines" && type; return kind && `#/workouts/videos/type/${kind}`; };
 const TODAY = () => todayInIsrael();
 const showDate = (date) => new Date(date).toLocaleDateString("he-IL", { timeZone: "UTC", weekday: "long", day: "numeric", month: "numeric" });
 
@@ -94,7 +98,6 @@ const warmUp = (first) => more("warm-up", "חימום של 5 דקות",
 // ---- התוכנית השבועית ----
 const NOTES = {
   "gym-days": "ביקשת יותר ימי חדר כושר ממספר הימים שבחרת, ולכן יש אימון בכל אחד מהם.",
-  "types-left-out": "אין מספיק ימים לכל סוגי האימון שבחרת, ולכן חלק מהם לא מופיעים.",
   "free-days": "בחלק מהימים שבחרת אין אימון. הם נשארים למנוחה.",
   rest: "בימים שבחרת אין 48 שעות מנוחה בין כל שני אימונים של אותם שרירים. כדאי לבחור פחות ימים, או ימים מרוחקים יותר.",
   "few-sets": "במספר הסטים הזה חלק מקבוצות השרירים מקבלות פחות מ-4 סטים בשבוע. זה בסדר להתחלה או לשבוע קל.",
@@ -114,22 +117,47 @@ function experienceForm({ say, value, button, submit }) {
 }
 
 // שורה של אימון או פעילות מהתוכנית. גם ב"היום". לפעילות אין משך ידוע, ולכן גם אין טבעת
-export function planRow(item, i) {
-  const day = `יום ${DAYS[item.weekday]}`, activity = item.type && ACTIVITIES[item.type];
-  if (activity && item.type === "machines") return el("div", { class: "row" }, thumb([], i), words(activity[0], `${day}, אימון בסטודיו`));
-  if (activity) return el("a", { class: "row", href: `#/workouts/videos/type/${item.type}` }, thumb([], i), words(activity[0], `${day}, לבחירת סרטון`), goIcon());
+// bare: היום כבר כתוב מעל השורה
+const picture = (item, i) => (item.id ? iconThumb(activityLook(item.type)) : thumb([], i));
+export function planRow(item, i, { bare } = {}) {
+  const day = !bare && `יום ${DAYS[item.weekday]}`, line = (...parts) => parts.filter(Boolean).join(", ");
+  if (item.type) {
+    const videos = videosFor(item), name = planName(item);
+    return videos ? el("a", { class: "row", href: videos }, picture(item, i), words(name, line(day, "לבחירת סרטון")), goIcon()) : el("div", { class: "row" }, picture(item, i), words(name, line(day, item.type === "machines" && "אימון בסטודיו")));
+  }
   const [title, sub] = splitName(item.name);
-  return el("a", { class: "row", href: `#/workouts/session/${item.sessionId}` }, thumb(item.exercises, i), words(title, [day, sub].filter(Boolean).join(", ")), minutesRing(item.minutes));
+  return el("a", { class: "row", href: `#/workouts/session/${item.sessionId}` }, thumb(item.exercises, i), words(title, line(day, sub)), minutesRing(item.minutes));
 }
 
-// יוגה או פילאטיס מהתוכנית, מיום ראשון ועד היום: אפשר לסמן, או לפתוח את מה שנרשם. יום שלא סומן נשאר בלי הערה (WRK-07)
-function markable(item, i, activities, today) {
-  const date = addDays(sundayOf(today), item.weekday);
-  if (!item.type || date > today) return planRow(item, i);
-  const [name] = ACTIVITIES[item.type], day = `יום ${DAYS[item.weekday]}`, done = doneFor(activities, item.type, date);
-  if (done) return el("a", { class: "row", href: `#/workouts/activity/${done.id}`, "data-key": `plan-${item.type}-${item.weekday}` }, thumb([], i), words(name, `${day}, בוצע`), el("span", { class: "go text-action" }, icon("check-circle", 24)));
-  return el("div", {}, planRow(item, i),
-    el("a", { class: "btn-text", href: `#/workouts/activity/new/plan/${item.type}/${date}`, "data-key": `plan-${item.type}-${item.weekday}` }, icon("check", 22), "לסמן כבוצע", el("span", { class: "sr-only" }, `: ${name}, ${day}`)));
+// פעילות מיום ראשון ועד היום: אפשר לסמן, או לפתוח את מה שנרשם. יום שלא סומן נשאר בלי הערה (WRK-07).
+// מה שנוסף ביד אפשר גם להעביר ולהסיר (WRK-15)
+function weekRow(item, i, { marks, today, bare, remove }) {
+  if (!item.type) return planRow(item, i, { bare });
+  const date = addDays(sundayOf(today), item.weekday), name = planName(item), day = `יום ${DAYS[item.weekday]}`, key = keyOf(item), done = marks.get(item), more = el("span", { class: "sr-only" }, `: ${name}, ${day}`);
+  const row = done ? el("a", { class: "row", href: `#/workouts/activity/${done.id}`, "data-key": `plan-${key}-${item.weekday}` }, picture(item, i), words(name, [!bare && day, "בוצע"].filter(Boolean).join(", ")), el("span", { class: "go text-action" }, icon("check-circle", 24))) : planRow(item, i, { bare });
+  const actions = [!done && date <= today && el("a", { class: "btn-text", href: `#/workouts/activity/new/plan/${key}/${date}`, "data-key": `plan-${key}-${item.weekday}` }, icon("check", 22), "לסמן כבוצע", more),
+    item.id && el("a", { class: "btn-text", href: `#/workouts/extra/${item.id}`, "data-key": `move-${item.id}` }, "להעביר", more.cloneNode(true)),
+    item.id && el("button", { class: "btn-text", type: "button", onclick: () => remove(item) }, "להסיר", more.cloneNode(true))].filter(Boolean);
+  return actions.length ? el("div", {}, row, el("div", { class: "row-actions" }, actions)) : row;
+}
+// יום עם שני אימונים: כותרת אחת, והשורות מתחתיה
+function weekList(items, options) {
+  const days = new Map();
+  for (const item of items) days.set(item.weekday, [...(days.get(item.weekday) ?? []), item]);
+  let i = 0;
+  return el("ul", { class: "stack !gap-3 wide-2" }, [...days].map(([weekday, mine]) => {
+    if (mine.length === 1) return el("li", {}, weekRow(mine[0], i++, options));
+    const id = `day-${weekday}`;
+    return el("li", { class: "day-group" }, el("div", { class: "head" }, el("h3", { id }, `יום ${DAYS[weekday]}`), el("span", {}, mine.length === 2 ? "שני אימונים" : `${mine.length} אימונים`)),
+      el("ul", { class: "stack !gap-2.5", "aria-labelledby": id }, mine.map((item) => el("li", {}, weekRow(item, i++, { ...options, bare: true })))));
+  }));
+}
+
+// מה נבחר בשאלון ולא נכנס, ולמה (WRK-15)
+function whyOut(type, plan) {
+  const gym = plan.sessions.length, others = [...new Set((plan.activities ?? []).map(planName))], fell = type === "yoga" ? "לא נכנסה" : "לא נכנס";
+  const why = plan.basis.days.length <= gym ? (gym === 1 ? "יום חדר הכושר תפס את היום היחיד שבחרת" : `${gym} ימי חדר כושר תפסו את כל הימים שבחרת`) : `הימים שנשארו כבר תפוסים: ${others.join(", ")}`;
+  return `${ACTIVITIES[type][0]} ${fell}, כי ${why}.`;
 }
 
 // אימונים ופעילויות ביחד, מהחדש לישן, תחת כותרות זמן. בלי סכום לשבוע, כדי לא להשוות
@@ -164,9 +192,9 @@ function recent(workouts, activities, plan, coach) {
 const tile = (href, look, name, text, key) => el("a", { class: "card tile", href, "data-key": key }, iconThumb(look), words(name, text));
 const entries = () => el("div", { class: "duo" }, tile("#/workouts/videos", ["monitor-play", 1], "סרטונים", "יוגה, פילאטיס וכוח", "videos"), tile("#/workouts/activity/new", ["plus", 2], "הוספת פעילות", "הליכה, ריצה ועוד", "add-activity"));
 
-export function week({ profile, store, activities, draw }) {
+export function week({ profile, store, activities, extras, draw, redraw }) {
   const say = speak(profile.address), plan = store.plan(), today = TODAY(), screen = (...content) => el("main", { class: "page with-nav" }, headline("אימונים"), ...content);
-  const past = () => [recent(store.workouts(), activities.list(), plan, coachOf(profile)), syncStatus(store, activities)], noPlan = (...content) => screen(...content, entries(), ...past());
+  const past = () => [recent(store.workouts(), activities.list(), plan, coachOf(profile)), syncStatus(store, activities, extras)], noPlan = (...content) => screen(...content, entries(), ...past());
   if (!store.loaded() && !plan) return screen(el("p", { role: "status" }, "טוענים את התוכנית…"), entries());
 
   const missing = profile.partial ? [] : missingAnswers(profile);
@@ -175,6 +203,7 @@ export function week({ profile, store, activities, draw }) {
   const build = async (experience, old) => {
     const answers = { experience, since: today };
     await store.replacePlan(old ? rebuildPlan(old, profile, answers) : buildPlan(profile, answers).plan);
+    extras.keepSkips(profile.workoutTypes ?? []);
     draw();
     // החזרה לתוכנית הקודמת במדויק
     if (old) offerUndo("התוכנית עודכנה.", () => store.replacePlan(old).then(draw, () => offerUndo("הביטול לא הצליח. צריך חיבור לאינטרנט.", () => {})));
@@ -197,7 +226,12 @@ export function week({ profile, store, activities, draw }) {
   // ניסיון שלא ידוע: לא בונים לפי ניחוש
   const experience = plan.basis?.experience, canRenew = !missing.length && (experience || !needsExperience(profile));
 
-  const days = [...thisWeek(plan, store.weeks(), workouts, today).sessions, ...(plan.activities ?? [])].sort((a, b) => a.weekday - b.weekday), log = activities.list();
+  const { sessions } = thisWeek(plan, store.weeks(), workouts, today), added = extras.items(), full = withExtras(plan, added), log = activities.list(), sunday = sundayOf(today);
+  const days = [...sessions, ...full.activities].sort((a, b) => a.weekday - b.weekday), marks = new Map(DAYS.flatMap((_, weekday) => [...marksOn(full.activities.filter((a) => a.weekday === weekday), log, addDays(sunday, weekday))]));
+  const again = (undo, key) => () => { undo(); if (location.hash === "#/workouts") redraw(key); };
+  const remove = (item) => { const undo = extras.drop(item.id); redraw("add-extra"); offerUndo(`הפעילות הוסרה מהשבוע: ${inLine(planName(item))}.`, again(undo, `move-${item.id}`)); };
+  const skip = (type) => { const undo = extras.skip(type); redraw("add-extra"); offerUndo(`${ACTIVITIES[type][0]}: הוויתור נשמר.`, again(undo, `skip-${type}`)); };
+  const out = known && !changed ? leftOut(plan, extras.state()) : [], rest = restLine(added, sessions);
   return screen(
     pain.areas.length > 0 && el("p", { class: "notice" }, painText(pain.areas, say)),
     known && plan.basis.light && el("p", { class: "notice" }, lightText(say)),
@@ -207,9 +241,13 @@ export function week({ profile, store, activities, draw }) {
     canStepUp(plan, profile, today, pain.areas.length > 0) && el("div", { class: "card stack" }, el("h2", {}, "לעבור ל-3 סטים?"),
       el("p", {}, "עברו שבועיים מאז שהתחלת עם 2 סטים בכל תרגיל. אם הולך טוב, אפשר לעלות. אפשר גם להישאר ככה, וההצעה תחכה כאן."), renew("מעבר ל-3 סטים", "some")),
     alert, entries(),
-    el("section", { class: "stack", "aria-labelledby": "week" }, el("h2", { id: "week" }, "השבוע שלי"), isAdapted(plan, store.weeks(), today) && el("p", { class: "hint" }, "השבוע הזה מותאם לפי הצעה שאישרת. ", el("a", { href: "#/agent" }, "להצעה")), el("ul", { class: "stack !gap-3 wide-2" }, days.map((item, i) => el("li", {}, markable(item, i, log, today))))),
-    notes.map((note) => el("p", { class: "hint" }, NOTES[note])),
-    notes.some((note) => ["rest", "types-left-out", "gym-days", "few-focus"].includes(note)) && el("a", { class: "btn-text self-start !px-0", href: "#/start/schedule" }, "שינוי הימים"),
+    el("section", { class: "stack", "aria-labelledby": "week" }, el("h2", { id: "week" }, "השבוע שלי"), isAdapted(plan, store.weeks(), today) && el("p", { class: "hint" }, "השבוע הזה מותאם לפי הצעה שאישרת. ", el("a", { href: "#/agent" }, "להצעה")), weekList(days, { marks, today, remove }),
+      rest && el("p", { class: "hint" }, rest), el("a", { class: "btn btn-outline", href: "#/workouts/extra/new", "data-key": "add-extra" }, icon("plus", 22), "להוסיף לשבוע שלי")),
+    out.length > 0 && el("section", { class: "stack", "aria-labelledby": "left-out" }, el("h2", { id: "left-out" }, "מה לא נכנס"), out.map((type) => el("div", { class: "card stack" }, el("p", {}, whyOut(type, plan)),
+      el("div", { class: "out-actions" }, el("a", { class: "btn btn-outline", href: `#/workouts/extra/new/${planned(type)}` }, "להוסיף ליום", el("span", { class: "sr-only" }, `: ${ACTIVITIES[type][0]}`)),
+        el("button", { class: "btn-text", type: "button", "data-key": `skip-${type}`, onclick: () => skip(type) }, "לוותר", el("span", { class: "sr-only" }, ` על ${ACTIVITIES[type][0]}`)))))),
+    notes.map((note) => NOTES[note] && el("p", { class: "hint" }, NOTES[note])),
+    (out.length > 0 || notes.some((note) => ["rest", "gym-days", "few-focus"].includes(note))) && el("a", { class: "btn-text self-start !px-0", href: "#/start/schedule" }, "שינוי הימים"),
     experience && !changed && !profile.partial && more("experience", `ניסיון: ${experience === "new" ? say("אני מתחילה", "אני מתחיל", "אני בתחילת הדרך") : "יש לי ניסיון"}. שינוי`,
       experienceForm({ say, value: experience, button: "שמירה", submit: (answer) => (answer === experience ? draw() : build(answer, plan)) })),
     ...past());
