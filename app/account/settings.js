@@ -11,7 +11,7 @@ import { passwordError } from "./errors.js";
 
 const row = (href, title, text) => el("a", { class: "row plain", href }, words(title, text), go());
 
-export function settings({ user, profile, store, food, steps, back }) {
+export function settings({ user, profile, store, food, activities, extras, steps, back }) {
   const alert = el("p", { class: "alert", role: "alert" }), leave = async (button) => {
     try { await busy(button, async () => { await signOut(auth); }); } catch { alert.textContent = "היציאה לא הצליחה. אפשר לנסות שוב."; }
   };
@@ -33,8 +33,8 @@ export function settings({ user, profile, store, food, steps, back }) {
     alert,
     el("button", { class: "btn btn-outline", type: "button", onclick: async (event) => {
       const button = event.currentTarget;
-      const unsent = () => store.waiting() + food.waiting() + steps.waiting();
-      if (unsent()) await busy(button, () => Promise.race([Promise.all([store.sync(), food.sync(), steps.sync()]), new Promise((resolve) => { setTimeout(resolve, 5000); })]));
+      const stores = [store, food, activities, extras, steps], unsent = () => stores.reduce((sum, x) => sum + x.waiting(), 0);
+      if (unsent()) await busy(button, () => Promise.race([Promise.all(stores.map((x) => x.sync())), new Promise((resolve) => { setTimeout(resolve, 5000); })]));
       if (!unsent()) return leave(button);
       dialog.returnValue = "";
       dialog.addEventListener("close", () => { if (dialog.returnValue === "leave") leave(button); }, { once: true });
@@ -42,7 +42,7 @@ export function settings({ user, profile, store, food, steps, back }) {
     } }, "יציאה"), dialog);
 }
 
-export function deleteAccount({ user, store, food, activities, steps, setNotice }) {
+export function deleteAccount({ user, store, food, activities, extras, steps, setNotice }) {
   const alert = el("p", { class: "alert", role: "alert" }), status = el("p", { class: "hint", role: "status" });
   const send = el("button", { class: "btn", type: "submit" }, "המשך למחיקה");
   const dialog = el("dialog", { class: DIALOG, "aria-labelledby": "sure" },
@@ -71,12 +71,12 @@ export function deleteAccount({ user, store, food, activities, steps, setNotice 
         if (!await confirmed()) return;
         try {
           status.textContent = "מוחקים את הנתונים…";
-          await Promise.all([store.pause(), food.pause(), activities.pause(), steps.pause()]); // שום רישום לא נשלח אחרי שהנתונים נמחקו
+          await Promise.all([store.pause(), food.pause(), activities.pause(), extras.pause(), steps.pause()]); // שום רישום לא נשלח אחרי שהנתונים נמחקו
           await deleteAllData(user.uid);
           setNotice("החשבון וכל הנתונים נמחקו.");
           await deleteUser(user);
         } catch {
-          store.resume(); food.resume(); activities.resume(); steps.resume();
+          store.resume(); food.resume(); activities.resume(); extras.resume(); steps.resume();
           setNotice("");
           status.textContent = "";
           alert.textContent = "המחיקה לא הושלמה. החשבון עדיין קיים, וייתכן שחלק מהנתונים כבר נמחקו. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.";

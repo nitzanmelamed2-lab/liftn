@@ -7,7 +7,7 @@ const PINK = 0, LILAC = 1, PEACH = 2; // data-tone ב-ui.css
 const LOOKS = {
   walk: ["person-simple-walk", PEACH], run: ["person-simple-run", PEACH], bike: ["person-simple-bike", PEACH], swim: ["person-simple-swim", PEACH], intervals: ["timer", PEACH], hiit: ["timer", PEACH],
   "studio-yoga": ["flower-lotus", LILAC], "home-yoga": ["flower-lotus", LILAC], "studio-machines": ["person-simple-tai-chi", LILAC], "home-pilates": ["person-simple-tai-chi", LILAC], "studio-barre": ["person-simple-tai-chi", LILAC],
-  "studio-weights": ["barbell", PINK], "studio-full-body": ["barbell", PINK], "home-strength": ["barbell", PINK], other: ["person-simple", PINK],
+  "studio-weights": ["barbell", PINK], "studio-full-body": ["barbell", PINK], "studio-trx": ["barbell", PINK], "studio-body-pump": ["barbell", PINK], "home-strength": ["barbell", PINK], other: ["person-simple", PINK],
 };
 export const activityLook = (type) => (Object.hasOwn(LOOKS, type) ? LOOKS[type] : LOOKS.other);
 export const GYM_LOOK = ["barbell", PINK]; // אימון שלא ברור איזה אזור הוא

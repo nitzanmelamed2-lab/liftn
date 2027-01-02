@@ -14,6 +14,7 @@ test("הסוגים והמאמץ זהים לכללים", () => {
   const rules = readFileSync("firestore.rules", "utf8"), block = rules.slice(rules.indexOf("/activityLog/"));
   const listOf = (start) => [...block.slice(block.indexOf(start) + start.length).split("]")[0].matchAll(/'([\w-]+)'/g)].map((m) => m[1]);
   assert.deepEqual(listOf("a.type in ["), TYPES);
+  assert.deepEqual([...rules.match(/\(\((walk[^)]+)\)/)[1].split("|"), "other"], TYPES); // וגם מה שנוסף ביד לשבוע (WRK-15)
   assert.deepEqual(listOf("a.effort in ["), Object.keys(EFFORTS));
   assert.deepEqual(listOf("'distanceKm' in a) || (a.type in ["), WITH_DISTANCE);
 });
@@ -32,7 +33,7 @@ test("WRK-07: רק יוגה ופילאטיס מסמנים את התוכנית, �
 
 test("אימון משקולות או פול באדי בסטודיו לא מסמן אימון חדר כושר מהתוכנית", () => {
   const gym = { sessionId: "full-a", in: 0 }, yoga = { type: "yoga", in: 0 }, days = [{ date: today, weekday: 3, state: "planned" }], plan = { sessions: [{ weekday: 3 }], activities: [] };
-  for (const type of ["studio-weights", "studio-full-body", "home-strength"]) {
+  for (const type of ["studio-weights", "studio-full-body", "studio-trx", "studio-body-pump", "home-strength"]) {
     const list = [item({ type })];
     assert.deepEqual(stillAhead([gym, yoga], list, today), [gym, yoga], type);
     assert.equal(markDays(days, list, plan)[0].state, "planned", type);

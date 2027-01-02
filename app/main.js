@@ -1,7 +1,7 @@
 // נקודת הכניסה: מצב הכניסה, כתובות (UX-02) והחלפת מסכים.
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { auth } from "./firebase.js";
-import { activityRemote, agentRemote, loadGoalAndWeight, loadProfile, nutritionRemote, saveAnswers, saveCoach, saveNutritionTarget, saveWeight, stepsRemote, workoutsRemote } from "./data.js";
+import { activityRemote, agentRemote, extrasRemote, loadGoalAndWeight, loadProfile, nutritionRemote, saveAnswers, saveCoach, saveNutritionTarget, saveWeight, stepsRemote, workoutsRemote } from "./data.js";
 import { el } from "./ui/dom.js";
 import { logo } from "./ui/logo.js";
 import { enter as animateIn, placesIn } from "./ui/motion.js";
@@ -16,6 +16,8 @@ import { forgetNutrition, nutritionScreen } from "./screens/nutrition.js";
 import { createFoodStore } from "./nutrition/store.js";
 import { createStore } from "./workouts/store.js";
 import { createActivityStore } from "./activities/store.js";
+import { createExtrasStore } from "./activities/extras-store.js";
+import { extraScreen } from "./screens/extra.js";
 import { activityScreen } from "./activities/screens.js";
 import { todayInIsrael } from "./workouts/log.js";
 import { createStepStore } from "./steps/store.js";
@@ -37,7 +39,7 @@ const TAB_NAMES = ["today", "workouts", "nutrition", "progress", "coaches"];
 const WEEK_PATHS = /^(today$|day\/|nutrition\/(day|item)\/|steps\/|workouts\/(log|session|activity)\/)/;
 const root = document.getElementById("app");
 
-let user = null, profile = null, store = null, food = null, activities = null, steps = null, chat = null, agent = null, notice = "";
+let user = null, profile = null, store = null, food = null, activities = null, extras = null, steps = null, chat = null, agent = null, notice = "";
 let state = "loading"; // loading, guest, failed, ready
 let draft = null, editing = false, onlyGoals = false; // onlyGoals: "שינוי מטרות" מהפרופיל
 let saved = null; // מה נשמר עכשיו, ובאיזה מסך להציג: { at, text }
@@ -204,7 +206,7 @@ async function render({ quiet } = {}) {
   dropDraft(); // יצאו מהשאלון באמצע עדכון: השינויים לא נשמרים
   remember();
   const context = {
-    user, profile, store, food, activities, steps, agent, go, saveTarget, redraw: (key) => { nextFocus = key; return render({ quiet: true }); }, chooseCoach, setNotice: (text) => { notice = text; }, draw: () => render(),
+    user, profile, store, food, activities, extras, steps, agent, go, saveTarget, redraw: (key) => { nextFocus = key; return render({ quiet: true }); }, chooseCoach, setNotice: (text) => { notice = text; }, draw: () => render(),
     back: (to, key) => { nextFocus = key; if (path() === to) render(); else back(to); },
   };
   if (first === "profile" && second === "weight" && !rest.length && !profile.partial && profile.noTargets === false) return show(weightScreen({ load: () => loadGoalAndWeight(user.uid), save: keepWeight, leave: () => back(formHome()), leaveText: homeText() }), null);
@@ -246,6 +248,12 @@ async function render({ quiet } = {}) {
     const before = visited.at(-2), leave = () => (before && /^(today|day\/|workouts)/.test(before) ? history.back() : redirect("workouts"));
     const screen = activityScreen({ ...context, leave }, rest);
     return !screen ? redirect("workouts") : screen.move ? redirect(screen.move) : show(screen, first, { focus });
+  }
+  if (first === "workouts" && second === "extra") {
+    if (!profile.partial && !store.loaded()) return show(waiting(), first);
+    const before = visited.at(-2), leave = (key) => { nextFocus = key; if (/^workouts$/.test(before)) history.back(); else redirect("workouts"); };
+    const screen = extraScreen({ ...context, leave }, rest);
+    return screen ? show(screen, first, { focus }) : redirect("workouts");
   }
   if (first === "nutrition") {
     const screen = nutritionScreen(context, [second, ...rest].filter((x) => x !== undefined));
@@ -299,6 +307,13 @@ async function refreshActivities() {
   if (mine !== activities || state !== "ready") return;
   redrawActivities(JSON.stringify(mine.list()) !== before);
 }
+// מה שנוסף ביד לשבוע (WRK-15)
+async function refreshExtras() {
+  const mine = extras, before = JSON.stringify([mine?.state(), mine?.loaded()]);
+  if (!mine) return;
+  try { await mine.refresh(); } catch { return; } // נשאר מה שבטלפון
+  if (mine === extras && state === "ready" && JSON.stringify([mine.state(), mine.loaded()]) !== before && /^(today|day\/.*|workouts)$/.test(path())) render({ quiet: true });
+}
 function redrawActivities(changed) {
   if (path().startsWith("workouts/activity") && !root.querySelector("h1")) return render();
   if (changed && /^(today|day\/.*|workouts)$/.test(path())) render({ quiet: true });
@@ -323,6 +338,7 @@ async function refresh() {
   agent?.refresh();
   refreshFood();
   refreshActivities();
+  refreshExtras();
   refreshSteps();
   const mine = store, before = mine && snapshot(mine);
   if (!mine) return;
@@ -342,7 +358,7 @@ async function renewSummary() {
 // החיבור חזר, או חזרו לאפליקציה
 async function reconnect() {
   if (state !== "ready" || !store) return;
-  if (!profile?.partial) { store.sync(); agent.refresh(); refreshFood(); refreshActivities(); refreshSteps(); return renewSummary(); }
+  if (!profile?.partial) { store.sync(); agent.refresh(); refreshFood(); refreshActivities(); refreshExtras(); refreshSteps(); return renewSummary(); }
   try { const full = await loadProfile(user.uid); if (full) { profile = full; store.keepProfile(full); } } catch { return; }
   if (["profile", "progress"].includes(path()) || FOOD_PATHS.test(path())) render({ quiet: true });
   refresh();
@@ -387,6 +403,7 @@ async function enter(next) {
   store ??= createStore({ uid: next.uid, remote: workoutsRemote(next.uid) });
   food ??= createFoodStore({ uid: next.uid, remote: nutritionRemote(next.uid) });
   activities ??= createActivityStore({ uid: next.uid, remote: activityRemote(next.uid) });
+  extras ??= createExtrasStore({ uid: next.uid, remote: extrasRemote(next.uid) });
   steps ??= createStepStore({ uid: next.uid, remote: stepsRemote(next.uid) });
   agent ??= createAgent({ remote: agentRemote(next.uid), trigger: () => triggerAgent(next), onChange: agentChanged, watching: () => !document.hidden && /^(today|agent)(\/proposal\/.*)?$/.test(path()) });
   render();
@@ -422,10 +439,10 @@ document.addEventListener("visibilitychange", () => { newDay(); if (!document.hi
 onAuthStateChanged(auth, (next) => {
   if (next) return enter(next);
   if (user) { dropDraft(); visited.length = 0; history.replaceState(null, "", "#/welcome"); }
-  store?.clear(); food?.clear(); activities?.clear(); steps?.clear(); clearRest(); // יציאה: שום דבר לא נשאר בטלפון
+  store?.clear(); food?.clear(); activities?.clear(); extras?.clear(); steps?.clear(); clearRest(); // יציאה: שום דבר לא נשאר בטלפון
   if (chat) chat.close(); else forgetChat(sessionStorage);
   training.hideToast(); training.forgetTyped(); forgetVideos(); forgetNutrition(); forgetWeek(); forgetAgent(); agent?.close(); keepFrom(null);
-  user = profile = store = food = activities = steps = chat = agent = null;
+  user = profile = store = food = activities = extras = steps = chat = agent = null;
   state = "guest";
   render();
 });
